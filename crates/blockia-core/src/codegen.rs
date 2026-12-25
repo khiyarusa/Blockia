@@ -301,7 +301,7 @@ pub fn validate_block_files(files: &BTreeMap<String, Vec<u8>>, block: &BlockNode
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture::{fixed_block_uuid, fixed_item_uuid, slice_project};
+    use crate::fixture::{fixed_block_uuid, slice_project};
 
     fn base_block(project: &ModProject) -> BlockNode {
         match project.nodes.get(&fixed_block_uuid()).unwrap() {
@@ -396,6 +396,6 @@ mod tests {
             tag_json["values"],
             serde_json::json!(["firecraft:ember_block", "firecraft:ember_brick"])
         );
-        assert!(files.contains_key("data/firecraft/tags/block/custom_tag.json") == false);
+        assert!(!files.contains_key("data/firecraft/tags/block/custom_tag.json"));
     }
 }
