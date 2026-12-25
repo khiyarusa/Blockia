@@ -1,0 +1,13 @@
+[package]
+name = "blockia-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Blockia heavy core: IR, Command Bus, validation, codegen, boot-test"
+
+[dependencies]
+
+[dev-dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "blockia-devserver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local Rust bridge + static server for Blockia UI development and screenshots"
+
+[dependencies]
+blockia-core = { path = "../blockia-core" }
+serde_json.workspace = true
+tiny_http.workspace = true
+
+[lints]
+workspace = true

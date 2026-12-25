@@ -17,10 +17,11 @@ in the same commit. Nothing enters the repo without a row here.
 | Fabric Loom (Gradle plugin `net.fabricmc.fabric-loom`) | 1.20 (release; template snapshot not used) | FabricMC/fabric-loom | MIT |
 | Gradle wrapper | 9.9.4 | services.gradle.org | Apache-2.0 |
 | JDK for mod builds | Temurin 25 (or any JDK 25) | Adoptium | GPL-2.0+CE |
-| Tauri | 2.x latest stable at stage 00, then pin exact | tauri.app | MIT/Apache-2.0 |
-| Rust | stable channel, `rust-toolchain.toml` pin at stage 00 | rust-lang.org | MIT/Apache-2.0 |
-| Svelte / TypeScript / Vite | 5.x / 5.x / current, exact pins in lockfile stage 00 | npm | MIT |
-| Three.js | current stable, exact pin stage 04 | npm | MIT |
+| Tauri / tauri-build | 2.13.1 / 2.8.1 (`src-tauri/Cargo.toml`) | tauri.app | MIT/Apache-2.0 |
+| Rust toolchain | 1.101.0 (`rust-toolchain.toml`, cargo 1.101.0) | rust-lang.org | MIT/Apache-2.0 |
+| Node / pnpm (build tools only, not shipped) | 24.24.0 / 10.28.0 | nodejs.org, pnpm.io | MIT |
+| Svelte / TypeScript / Vite | 5.63.0 / 5.9.3 / 8.4.6, `@sveltejs/vite-plugin-svelte` 7.4.0, `svelte-check` 4.8.2, `vitest` 5.1.2 (`frontend/pnpm-lock.yaml`) | npm | MIT |
+| Three.js | 0.188.0 + `@types/three` 0.188.0 (`frontend/pnpm-lock.yaml`) | npm | MIT |
 | CodeMirror 6 | current stable, lazy-loaded, exact pin stage 39 | npm | MIT |
 
 Verification notes (2026-12-25): Minecraft 26.4 released 2026-12-08,

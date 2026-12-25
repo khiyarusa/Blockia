@@ -1,0 +1,21 @@
+[package]
+name = "blockia-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Blockia Tauri 2 desktop shell"
+
+[workspace]
+
+[lib]
+name = "blockia_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.1", features = [] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+blockia-core = { path = "../crates/blockia-core" }

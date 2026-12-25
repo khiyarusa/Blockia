@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/blockia-core", "crates/blockia-devserver"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde_json = "=1.0.157"
+tiny_http = "=0.12.0"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.lints.cargo]
+unused_dependencies = "allow"
