@@ -28,7 +28,12 @@ const scenarios = [
   },
   { name: 'stage03-history-1024x640', width: 1024, height: 640, demo: true, screen: 'history', select: 'firecraft:ember_shard' },
   { name: 'stage03-settings-1280x800', width: 1280, height: 800, demo: true, screen: 'settings' },
-  { name: 'stage03-settings-1024x640', width: 1024, height: 640, demo: true, screen: 'settings' }
+  { name: 'stage03-settings-1024x640', width: 1024, height: 640, demo: true, screen: 'settings' },
+  { name: 'stage04-item-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_shard' },
+  { name: 'stage04-item-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_shard' },
+  { name: 'stage04-block-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
+  { name: 'stage04-block-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
+  { name: 'stage04-topview-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block', camera: 'top' }
 ];
 
 async function startServer(mode, port) {
@@ -109,7 +114,7 @@ async function run() {
   const servers = new Map();
   let port = 4310;
   for (const mode of modes) servers.set(mode, await startServer(mode, port++));
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
   const report = [];
   let failed = false;
 
@@ -150,6 +155,13 @@ async function run() {
     }
     if (sc.eval) {
       await page.evaluate(sc.eval);
+    }
+    if (sc.camera) {
+      await page.evaluate((cam) => window.__blockiaPreview.flightTo(cam), sc.camera);
+      for (let i = 0; i < 7; i++) {
+        await page.screenshot({ type: 'jpeg', quality: 20 });
+        await sleep(110);
+      }
     }
     await page.waitForTimeout(650);
     const checks = await evaluateChecks(page);

@@ -8,6 +8,7 @@
   import SettingsPanel from './components/SettingsPanel.svelte';
   import ComingSoon from './components/ComingSoon.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
+  import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode } from './lib/types';
 
@@ -284,6 +285,7 @@
           </div>
         </div>
       {:else if selected}
+        <Preview3D panelOpen={!app.panelCollapsed} />
         <div class="stage-chip">
           <span class="pill accent">{kindLabel(selected)}</span>
           <div class="stage-chip-meta">
@@ -293,12 +295,6 @@
           {#if selectedTex}
             <PixelSwatch pixels={selectedTex.pixels} size={selectedTex.size} display={34} radius={6} label="بافت" />
           {/if}
-        </div>
-        <div class="hero mark-only">
-          <div class="hero-mark big-mark">
-            <img src={logoUrl} alt="" width="84" height="84" />
-          </div>
-          <p class="stage-note">بوم آماده‌ست؛ شیء بعدی رو از لیست سمت راست انتخاب کن.</p>
         </div>
         {#if app.snapshot}
           <div class="stage-stats">
@@ -731,8 +727,8 @@
   }
   .stage-chip {
     position: absolute;
-    top: 14px;
-    right: 14px;
+    top: 46px;
+    left: 12px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -763,8 +759,8 @@
   }
   .stage-stats {
     position: absolute;
-    bottom: 12px;
-    right: 14px;
+    bottom: 10px;
+    left: 128px;
     display: flex;
     gap: 6px;
     z-index: 5;

@@ -1,0 +1,750 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import * as THREE from 'three';
+  import { app } from '../lib/state.svelte';
+  import type { Node, TextureNode } from '../lib/types';
+  import Icon from './Icon.svelte';
+
+  interface Props {
+    panelOpen?: boolean;
+  }
+  let { panelOpen = true }: Props = $props();
+
+  let host: HTMLDivElement | undefined = $state();
+  let live = $state(false);
+
+  let renderer: THREE.WebGLRenderer | null = null;
+  let scene: THREE.Scene | null = null;
+  let camera: THREE.PerspectiveCamera | null = null;
+  let spin: THREE.Group | null = null;
+  let mesh: THREE.Mesh | null = null;
+  let pedestalRing: THREE.Mesh | null = null;
+  let accentLight: THREE.PointLight | null = null;
+  let dust: THREE.Points | null = null;
+  let dustBase: Float32Array | null = null;
+  let currentMeshKey = '';
+  let currentTextureUuid = '';
+  let currentDataTexture: THREE.DataTexture | null = null;
+  let currentMaterial: THREE.MeshStandardMaterial | null = null;
+  let currentExtraMaterials: THREE.MeshStandardMaterial[] = [];
+  let raf = 0;
+  let resizeObserver: ResizeObserver | null = null;
+  let disposed = false;
+
+  // Camera orbit parameters
+  const DEFAULT = { az: 0.72, polar: 1.08, dist: 4.25 };
+  let az = DEFAULT.az;
+  let polar = DEFAULT.polar;
+  let dist = DEFAULT.dist;
+  let targetAz = az;
+  let targetPolar = polar;
+  let targetDist = dist;
+  const lookTarget = new THREE.Vector3(0, 0.62, 0);
+  let flight: {
+    fromAz: number;
+    toAz: number;
+    fromPolar: number;
+    toPolar: number;
+    fromDist: number;
+    toDist: number;
+    start: number;
+    duration: number;
+  } | null = null;
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  let autoRotate = true;
+  let interactionPauseUntil = 0;
+  let lastPointerUp = 0;
+
+  // Adaptive quality metrics
+  let qualityScale = 1;
+  let frameCount = 0;
+  let frameAccum = 0;
+  let lastFrameTime = 0;
+  let lastQualityCheck = 0;
+  let fps = 60;
+  let lastSwapMs = 0;
+  let basePixelRatio = 1;
+
+  const metrics = {
+    fps: 60,
+    qualityScale: 1,
+    lastSwapMs: 0,
+    maxFps: 60,
+    samples: 0
+  };
+
+  function previewTarget(node: Node | null): { node: Node | null; texture: TextureNode | null } {
+    if (!node || !app.snapshot) return { node: null, texture: null };
+    let target: Node | null = node;
+    if (node.kind === 'recipe') {
+      target = node.result ? app.snapshot.project.nodes[node.result] ?? null : null;
+    } else if (node.kind === 'lang_entry') {
+      target = app.sortedNodes().find((n) => n.kind === 'item' || n.kind === 'block') ?? null;
+    }
+    if (!target) return { node: null, texture: null };
+    if (target.kind === 'texture') return { node: target, texture: target };
+    if ((target.kind === 'item' || target.kind === 'block') && target.textureRef) {
+      const t = app.snapshot.project.nodes[target.textureRef];
+      if (t && t.kind === 'texture') return { node: target, texture: t };
+    }
+    return { node: target, texture: null };
+  }
+
+  function fallbackPixels(size = 16): number[] {
+    const out: number[] = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const on = ((x >> 2) + (y >> 2)) % 2 === 0;
+        if (on) out.push(255, 180, 84, 255);
+        else out.push(42, 52, 70, 255);
+      }
+    }
+    return out;
+  }
+
+  function makeDataTexture(pixels: number[], size: number): THREE.DataTexture {
+    const data = new Uint8Array(size * size * 4);
+    if (pixels.length >= data.length) {
+      for (let i = 0; i < data.length; i++) data[i] = pixels[i];
+    } else {
+      const fb = fallbackPixels(size);
+      for (let i = 0; i < data.length; i++) data[i] = fb[i] ?? 0;
+    }
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function applyPixelsToTexture(tex: THREE.DataTexture, pixels: number[], size: number): number {
+    const start = performance.now();
+    const data = tex.image.data as Uint8Array;
+    const expected = size * size * 4;
+    if (data && data.length === expected && pixels.length >= expected) {
+      for (let i = 0; i < expected; i++) data[i] = pixels[i];
+    } else {
+      const replacement = makeDataTexture(pixels, size);
+      const newData = replacement.image.data as Uint8Array;
+      data.set(newData);
+      tex.dispose();
+      replacement.dispose();
+    }
+    tex.needsUpdate = true;
+    const elapsed = performance.now() - start;
+    lastSwapMs = elapsed;
+    metrics.lastSwapMs = Number(elapsed.toFixed(3));
+    return elapsed;
+  }
+
+  function disposeMesh() {
+    if (!mesh || !scene) return;
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+    if (Array.isArray(mesh.material)) {
+      for (const m of mesh.material) m.dispose();
+    } else {
+      mesh.material.dispose();
+    }
+    mesh = null;
+    currentMaterial = null;
+    currentExtraMaterials = [];
+  }
+
+  function rebuildObject() {
+    if (!scene || !spin) return;
+    const { node, texture } = previewTarget(app.selectedNode());
+    const texKey = texture ? `${texture.uuid}:${texture.size}` : 'none';
+    const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}`;
+
+    // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
+    if (key === currentMeshKey && mesh && currentDataTexture && texture && texture.uuid === currentTextureUuid) {
+      applyPixelsToTexture(currentDataTexture, texture.pixels, texture.size);
+      return;
+    }
+
+    disposeMesh();
+    currentMeshKey = key;
+    currentTextureUuid = texture?.uuid ?? '';
+
+    if (currentDataTexture) {
+      currentDataTexture.dispose();
+      currentDataTexture = null;
+    }
+
+    if (!node) {
+      spin.visible = false;
+      return;
+    }
+    spin.visible = true;
+
+    let dataTex: THREE.DataTexture | null = null;
+    if (texture) {
+      currentDataTexture = makeDataTexture(texture.pixels, texture.size);
+      dataTex = currentDataTexture;
+    } else {
+      currentDataTexture = makeDataTexture(fallbackPixels(16), 16);
+      dataTex = currentDataTexture;
+    }
+
+    let built: THREE.Mesh;
+    if (node.kind === 'block') {
+      const light = node.light ?? 0;
+      const material = new THREE.MeshStandardMaterial({
+        map: dataTex,
+        roughness: 0.82,
+        metalness: 0.08,
+        emissive: new THREE.Color(light > 0 ? 0xffa24a : 0x000000),
+        emissiveIntensity: light > 0 ? (light / 15) * 0.55 : 0,
+        emissiveMap: light > 0 ? dataTex : null
+      });
+      currentMaterial = material;
+      const geo = new THREE.BoxGeometry(1.06, 1.06, 1.06, 2, 2, 2);
+      built = new THREE.Mesh(geo, material);
+      built.castShadow = true;
+      built.receiveShadow = true;
+      built.rotation.y = 0;
+      if (accentLight) {
+        accentLight.intensity = light > 0 ? 1.2 + (light / 15) * 8 : 0.55;
+        accentLight.color.set(light > 0 ? 0xff9a3c : 0x7fb2ff);
+      }
+      if (pedestalRing) {
+        (pedestalRing.material as THREE.MeshBasicMaterial).color.set(0xffb454);
+      }
+    } else if (node.kind === 'item') {
+      const edge = new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.62, metalness: 0.35 });
+      const face = new THREE.MeshStandardMaterial({
+        map: dataTex,
+        roughness: 0.58,
+        metalness: 0.1,
+        emissive: new THREE.Color(node.glint ? 0x7a5220 : 0x000000),
+        emissiveIntensity: node.glint ? 0.32 : 0
+      });
+      currentMaterial = face;
+      currentExtraMaterials = [edge];
+      const geo = new THREE.BoxGeometry(0.96, 0.96, 0.11);
+      // 6 material groups: +x, -x, +y, -y, +z, -z; texture on front/back faces.
+      built = new THREE.Mesh(geo, [edge, edge, edge, edge, face, face]);
+      built.castShadow = true;
+      built.receiveShadow = true;
+      built.rotation.set(-0.08, 0, -0.14);
+      if (accentLight) {
+        accentLight.intensity = 0.9;
+        accentLight.color.set(0xffb454);
+      }
+    } else {
+      const material = new THREE.MeshStandardMaterial({
+        map: dataTex,
+        roughness: 0.7,
+        metalness: 0.15,
+        emissive: new THREE.Color(0xffb454),
+        emissiveIntensity: 0.12
+      });
+      currentMaterial = material;
+      const geo = new THREE.BoxGeometry(0.94, 0.94, 0.12);
+      built = new THREE.Mesh(geo, material);
+      built.castShadow = true;
+      built.receiveShadow = true;
+    }
+    mesh = built;
+    spin.add(built);
+  }
+
+  function resetCamera() {
+    flight = null;
+    targetAz = DEFAULT.az;
+    targetPolar = DEFAULT.polar;
+    targetDist = DEFAULT.dist;
+    autoRotate = true;
+    interactionPauseUntil = 0;
+  }
+
+  function flyTo(params: { az: number; polar: number; dist: number }, duration = 700) {
+    flight = {
+      fromAz: az,
+      toAz: params.az,
+      fromPolar: polar,
+      toPolar: params.polar,
+      fromDist: dist,
+      toDist: params.dist,
+      start: performance.now(),
+      duration
+    };
+    targetAz = params.az;
+    targetPolar = params.polar;
+    targetDist = params.dist;
+  }
+
+  function flightTo(name: string) {
+    switch (name) {
+      case 'front':
+        flyTo({ az: 0, polar: 1.16, dist: 3.2 });
+        break;
+      case 'back':
+        flyTo({ az: Math.PI, polar: 1.16, dist: 3.4 });
+        break;
+      case 'right':
+        flyTo({ az: 1.35, polar: 1.12, dist: 3.4 });
+        break;
+      case 'left':
+        flyTo({ az: -1.35, polar: 1.12, dist: 3.4 });
+        break;
+      case 'top':
+        flyTo({ az: 0.55, polar: 0.44, dist: 3.9 });
+        break;
+      case 'close':
+      case 'focus':
+        flyTo({ az: 0.6, polar: 1.12, dist: 3.0 });
+        break;
+      case 'reset':
+        resetCamera();
+        break;
+      default:
+        flyTo({ az: 0.72, polar: 1.08, dist: 4.25 });
+    }
+  }
+
+  function focusObject(uuid: string) {
+    app.select(uuid);
+    const node = app.node(uuid);
+    const targetNode = node?.kind === 'recipe' ? app.node(node.result) : node;
+    if (targetNode?.kind === 'block') flyTo({ az: 0.78, polar: 1.05, dist: 4.15 });
+    else flyTo({ az: 0.6, polar: 1.12, dist: 3.4 });
+  }
+
+  onMount(() => {
+    if (!host) return;
+    basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (app.weakMode) basePixelRatio = Math.min(basePixelRatio, 1);
+    const rendererInstance = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer = rendererInstance;
+    rendererInstance.setPixelRatio(basePixelRatio);
+    rendererInstance.setSize(host.clientWidth || 800, host.clientHeight || 600, false);
+    rendererInstance.shadowMap.enabled = !app.weakMode;
+    rendererInstance.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererInstance.toneMapping = THREE.ACESFilmicToneMapping;
+    rendererInstance.toneMappingExposure = 1.06;
+    rendererInstance.outputColorSpace = THREE.SRGBColorSpace;
+    rendererInstance.domElement.style.width = '100%';
+    rendererInstance.domElement.style.height = '100%';
+    rendererInstance.domElement.style.display = 'block';
+    host.appendChild(rendererInstance.domElement);
+
+    const sceneInstance = new THREE.Scene();
+    scene = sceneInstance;
+    camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
+
+    const hemi = new THREE.HemisphereLight(0xc6dcff, 0x1d150f, 0.62);
+    sceneInstance.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff0d2, 2.5);
+    key.position.set(2.8, 4.4, 3.1);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 14;
+    key.shadow.camera.left = -2.4;
+    key.shadow.camera.right = 2.4;
+    key.shadow.camera.top = 2.8;
+    key.shadow.camera.bottom = -2.2;
+    key.shadow.bias = -0.0006;
+    key.shadow.radius = 3;
+    sceneInstance.add(key);
+
+    const fill = new THREE.DirectionalLight(0x6ea8ff, 0.55);
+    fill.position.set(-2.8, 1.3, 2.2);
+    sceneInstance.add(fill);
+
+    const rim = new THREE.PointLight(0xff8c32, 18, 14, 2);
+    rim.position.set(-2.2, 1.7, -2.3);
+    sceneInstance.add(rim);
+
+    const accent = new THREE.PointLight(0xffb454, 0.8, 10, 2);
+    accent.position.set(1.2, 0.55, 1.6);
+    sceneInstance.add(accent);
+    accentLight = accent;
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(7, 64),
+      new THREE.MeshStandardMaterial({ color: 0x0b111a, roughness: 0.94, metalness: 0.08 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    sceneInstance.add(floor);
+
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.32, 1.46, 0.16, 56),
+      new THREE.MeshStandardMaterial({ color: 0x172233, roughness: 0.62, metalness: 0.35 })
+    );
+    pedestal.position.y = 0.08;
+    pedestal.castShadow = true;
+    pedestal.receiveShadow = true;
+    sceneInstance.add(pedestal);
+
+    const topDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.22, 1.22, 0.02, 56),
+      new THREE.MeshStandardMaterial({ color: 0x1f2d41, roughness: 0.48, metalness: 0.45 })
+    );
+    topDisc.position.y = 0.165;
+    topDisc.receiveShadow = true;
+    sceneInstance.add(topDisc);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.3, 0.014, 8, 72),
+      new THREE.MeshBasicMaterial({ color: 0xffb454, transparent: true, opacity: 0.72 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.175;
+    sceneInstance.add(ring);
+    pedestalRing = ring;
+
+    // Loose dust motes (bounded count, original procedural points).
+    const dustCount = app.weakMode ? 0 : 42;
+    if (dustCount > 0) {
+      const positions = new Float32Array(dustCount * 3);
+      for (let i = 0; i < dustCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 5.2;
+        positions[i * 3 + 1] = 0.35 + Math.random() * 2.9;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 4.2;
+      }
+      dustBase = positions.slice();
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: 0xffcf8a,
+        size: 0.022,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      dust = new THREE.Points(geo, mat);
+      sceneInstance.add(dust);
+    }
+
+    spin = new THREE.Group();
+    spin.position.y = 0.62;
+    sceneInstance.add(spin);
+
+    const canvas = rendererInstance.domElement;
+    canvas.style.touchAction = 'none';
+    canvas.setAttribute('aria-label', 'پیش‌نمایش سه‌بعدی زنده');
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      lastPointerUp = performance.now();
+      autoRotate = false;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      flight = null;
+      targetAz -= dx * 0.0085;
+      targetPolar = Math.min(1.48, Math.max(0.32, targetPolar - dy * 0.0065));
+      az = targetAz;
+      polar = targetPolar;
+      lastPointerUp = performance.now();
+    });
+    const endDrag = (e: PointerEvent) => {
+      dragging = false;
+      lastPointerUp = performance.now();
+      interactionPauseUntil = performance.now() + 4500;
+      canvas.style.cursor = 'grab';
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        flight = null;
+        targetDist = Math.min(5.8, Math.max(2.0, targetDist + e.deltaY * 0.0016));
+        interactionPauseUntil = performance.now() + 3500;
+      },
+      { passive: false }
+    );
+    canvas.addEventListener('dblclick', () => resetCamera());
+    canvas.style.cursor = 'grab';
+
+    const resize = () => {
+      if (!host || !renderer || !camera) return;
+      const w = Math.max(1, host.clientWidth);
+      const h = Math.max(1, host.clientHeight);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      // Shift the scene slightly left so the object sits in the visible canvas
+      // beside the floating inspector panel.
+      const overlap = panelOpen ? Math.min(166, w * 0.14) : 0;
+      if (overlap > 0) camera.setViewOffset(w, h, overlap, 0, w, h);
+      else camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(host);
+
+    const previewApi = {
+      flightTo,
+      focusObject,
+      focus_object: focusObject,
+      resetCamera,
+      getMetrics: () => ({ ...metrics, qualityScale, actualPixelRatio: renderer?.getPixelRatio() ?? 1 }),
+      getFps: () => metrics.fps,
+      getCamera: () => ({ az, polar, dist, targetAz, targetPolar, targetDist }),
+      getSceneStats: () => ({
+        calls: renderer?.info.render.calls ?? 0,
+        triangles: renderer?.info.render.triangles ?? 0,
+        geometries: renderer?.info.memory.geometries ?? 0,
+        textures: renderer?.info.memory.textures ?? 0
+      })
+    };
+    (window as unknown as { __blockiaPreview?: unknown }).__blockiaPreview = previewApi;
+    const onCameraEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (typeof detail === 'string') flightTo(detail);
+    };
+    window.addEventListener('blockia:camera', onCameraEvent);
+
+    const clock = new THREE.Clock();
+    const paramNames = ['az', 'polar', 'dist'] as const;
+    void paramNames;
+
+    const animate = (now: number) => {
+      if (disposed) return;
+      raf = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const elapsed = clock.elapsedTime;
+
+      // Adaptive quality: measure frame time, adjust pixel ratio within budget.
+      if (lastFrameTime > 0 && now - lastFrameTime > 0 && !document.hidden) {
+        const frameMs = now - lastFrameTime;
+        frameAccum += frameMs;
+        frameCount += 1;
+      }
+      lastFrameTime = now;
+      if (now - lastQualityCheck > 900 && frameCount > 8) {
+        const avgMs = frameAccum / frameCount;
+        fps = 1000 / Math.max(1, avgMs);
+        metrics.fps = Number(fps.toFixed(1));
+        metrics.samples += 1;
+        metrics.maxFps = Math.max(metrics.maxFps, metrics.fps);
+        // Only throttle when frame time is clearly over budget; keep headroom small.
+        if (fps < 46 && qualityScale > 0.62) {
+          qualityScale = Math.max(0.62, qualityScale - 0.12);
+          renderer?.setPixelRatio(basePixelRatio * qualityScale);
+          if (renderer && fps < 34) renderer.shadowMap.enabled = false;
+        } else if (fps > 57 && qualityScale < 1) {
+          qualityScale = Math.min(1, qualityScale + 0.05);
+          renderer?.setPixelRatio(basePixelRatio * qualityScale);
+        }
+        metrics.qualityScale = Number(qualityScale.toFixed(2));
+        frameAccum = 0;
+        frameCount = 0;
+        lastQualityCheck = now;
+      }
+
+      if (flight && camera) {
+        const t = Math.min(1, (now - flight.start) / flight.duration);
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        az = flight.fromAz + (flight.toAz - flight.fromAz) * e;
+        polar = flight.fromPolar + (flight.toPolar - flight.fromPolar) * e;
+        dist = flight.fromDist + (flight.toDist - flight.fromDist) * e;
+        if (t >= 1) flight = null;
+      } else {
+        az += (targetAz - az) * Math.min(1, dt * 9);
+        polar += (targetPolar - polar) * Math.min(1, dt * 9);
+        dist += (targetDist - dist) * Math.min(1, dt * 7);
+      }
+
+      if (spin) {
+        if (!dragging && autoRotate && now > interactionPauseUntil) {
+          spin.rotation.y += dt * 0.34;
+        } else if (!dragging && !autoRotate && now > interactionPauseUntil && lastPointerUp > 0) {
+          autoRotate = true;
+        }
+      }
+
+      if (dust && dustBase) {
+        const pos = dust.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const arr = pos.array as Float32Array;
+        for (let i = 0; i < arr.length / 3; i++) {
+          arr[i * 3 + 1] = dustBase[i * 3 + 1] + Math.sin(elapsed * 0.6 + i) * 0.12;
+          arr[i * 3] = dustBase[i * 3] + Math.sin(elapsed * 0.25 + i * 1.7) * 0.08;
+        }
+        pos.needsUpdate = true;
+      }
+      if (pedestalRing) {
+        const mat = pedestalRing.material as THREE.MeshBasicMaterial;
+        mat.opacity = 0.58 + Math.sin(elapsed * 1.7) * 0.16;
+      }
+
+      if (camera) {
+        const sinP = Math.sin(polar);
+        camera.position.set(
+          lookTarget.x + dist * sinP * Math.sin(az),
+          lookTarget.y + dist * Math.cos(polar),
+          lookTarget.z + dist * sinP * Math.cos(az)
+        );
+        camera.lookAt(lookTarget);
+      }
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    };
+    raf = requestAnimationFrame(animate);
+    live = true;
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      window.removeEventListener('blockia:camera', onCameraEvent);
+      disposeMesh();
+      if (currentDataTexture) currentDataTexture.dispose();
+      if (pedestalRing) {
+        pedestalRing.geometry.dispose();
+        (pedestalRing.material as THREE.Material).dispose();
+      }
+      if (dust) {
+        dust.geometry.dispose();
+        (dust.material as THREE.Material).dispose();
+      }
+      scene?.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj !== mesh && obj !== pedestalRing) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else (obj.material as THREE.Material).dispose();
+        }
+      });
+      renderer?.dispose();
+      renderer?.domElement.remove();
+      renderer = null;
+      scene = null;
+      camera = null;
+    };
+  });
+
+  // React to snapshot/node/texture changes and to panel/weak toggles.
+  $effect(() => {
+    // Touch state so effect reruns on snapshot changes.
+    const snap = app.snapshot;
+    const selected = app.selectedUuid;
+    const weak = app.weakMode;
+    if (!live || !snap || !selected) return;
+    rebuildObject();
+    if (renderer) {
+      renderer.shadowMap.enabled = !weak && qualityScale > 0.72;
+      basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      if (weak) basePixelRatio = Math.min(basePixelRatio, 1);
+      renderer.setPixelRatio(basePixelRatio * qualityScale);
+    }
+  });
+
+  $effect(() => {
+    if (!live || !camera || !host) return;
+    const w = Math.max(1, host.clientWidth);
+    const h = Math.max(1, host.clientHeight);
+    const overlap = panelOpen ? Math.min(166, w * 0.14) : 0;
+    if (overlap > 0) camera.setViewOffset(w, h, overlap, 0, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  });
+
+</script>
+
+<div class="preview3d" bind:this={host}>
+  <div class="hud">
+    <span class="pill accent live-pill">
+      <span class="live-dot"></span>
+      پیش‌نمایش زنده
+    </span>
+  </div>
+  <div class="hint-bar">
+    <Icon name="info" size={12} />
+    <span>بکش تا بچرخه، اسکرول کن نزدیک‌تر شی</span>
+  </div>
+</div>
+
+<style>
+  .preview3d {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .preview3d :global(canvas) {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+    outline: none;
+  }
+  .hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    gap: 6px;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .live-pill {
+    background: rgba(12, 18, 27, 0.72);
+    backdrop-filter: blur(8px);
+  }
+  .live-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  .hud .pill {
+    background-color: rgba(12, 18, 27, 0.72);
+    backdrop-filter: blur(8px);
+  }
+  .hint-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 99px;
+    background: rgba(8, 12, 18, 0.55);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+    z-index: 6;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+  }
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(0.85);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.12);
+    }
+  }
+</style>

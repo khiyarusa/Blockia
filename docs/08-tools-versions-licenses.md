@@ -22,7 +22,7 @@ in the same commit. Nothing enters the repo without a row here.
 | Node / pnpm (build tools only, not shipped) | 24.24.0 / 10.28.0 | nodejs.org, pnpm.io | MIT |
 | Svelte / TypeScript / Vite | 5.63.0 / 5.9.3 / 8.4.6, `@sveltejs/vite-plugin-svelte` 7.4.0, `svelte-check` 4.8.2, `vitest` 5.1.2 (`frontend/pnpm-lock.yaml`) | npm | MIT |
 | Playwright (dev/visual QA only, never shipped) | 1.66.1 + Chromium 161 (`frontend/devDependencies`) | playwright.dev | Apache-2.0 |
-| Three.js | 0.188.0 + `@types/three` 0.188.0 (`frontend/pnpm-lock.yaml`) | npm | MIT |
+| Three.js | 0.188.0 + `@types/three` 0.188.0 (`frontend/pnpm-lock.yaml`), pinned at stage 00, used in stage 04 | npm | MIT |
 | CodeMirror 6 | current stable, lazy-loaded, exact pin stage 39 | npm | MIT |
 
 Verification notes (2026-12-25): Minecraft 26.4 released 2026-12-08,
