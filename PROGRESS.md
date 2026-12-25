@@ -11,11 +11,12 @@ evidence below (tests / boot log / screenshots). Never the agent's claim.
   branch 26.4.1 @ 3801e90, CC0). See docs/08 for source/license/version.
 - Pins locked: Minecraft 26.4.1, Fabric Loader 0.20.1,
   Fabric API 0.170.1+26.4.1, Loom 1.20, Gradle 9.9.4, JDK 25.
-- Next: stage 01 (IR core and Command Bus), then the rest of the 00–09 slice
-  and the hard stop for Amin's visual approval.
+- Next: stage 02 (project format, save/load, recovery), then the rest of the
+  00–09 slice and the hard stop for Amin's visual approval.
 
 ## Stage log
 
 | Stage | Commit | CI | Evidence |
 |---|---|---|---|
 | 00 | 6337ea0 | success (rust, frontend, docs) | Cargo workspace + Rust core/devserver, Svelte 5 + Vite + TS 5 frontend, Tauri 2 shell manifest, rust-toolchain 1.101.0, `Cargo.lock` + `frontend/pnpm-lock.yaml`, CI fmt/clippy/test + svelte-check + build + bundle budget, `scripts/perf.sh` skeleton, pins in docs/08; local: `cargo test --workspace` pass, `/api/health` returns pinned target |
+| 01 | ff55cb7 | success (rust, frontend, docs) | `blockia-core` IR (Item/Block/Texture/Recipe/LangEntry), typed Command Bus with requires/ensures/inverse, transactions + undo/redo history with Persian labels/actors, canonical JSON `golden/canonical-project.json`; proptest: apply→undo identity, rollback exact, serialize roundtrip, validation no-panic, rename rewrite/refuse; `cargo test` 4 unit + 6 property cases pass |
