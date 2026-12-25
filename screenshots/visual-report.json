@@ -1,6 +1,6 @@
 [
   {
-    "name": "stage06-item-1280x800",
+    "name": "stage07-block-1280x800",
     "size": "1280x800",
     "checks": {
       "canvasShare": 0.9281,
@@ -12,12 +12,12 @@
       "emojiIcons": [],
       "title": "بلاکیا",
       "appName": "Blockia",
-      "screen": "ساخت آیتم"
+      "screen": "ساخت بلوک"
     },
     "pass": true
   },
   {
-    "name": "stage06-item-1024x640",
+    "name": "stage07-block-1024x640",
     "size": "1024x640",
     "checks": {
       "canvasShare": 0.9106,
@@ -29,12 +29,12 @@
       "emojiIcons": [],
       "title": "بلاکیا",
       "appName": "Blockia",
-      "screen": "ساخت آیتم"
+      "screen": "ساخت بلوک"
     },
     "pass": true
   },
   {
-    "name": "stage06-handheld-1280x800",
+    "name": "stage07-light-1280x800",
     "size": "1280x800",
     "checks": {
       "canvasShare": 0.9281,
@@ -46,15 +46,15 @@
       "emojiIcons": [],
       "title": "بلاکیا",
       "appName": "Blockia",
-      "screen": "ساخت آیتم"
+      "screen": "ساخت بلوک"
     },
     "pass": true
   },
   {
-    "name": "stage06-create-1280x800",
-    "size": "1280x800",
+    "name": "stage07-advanced-1024x640",
+    "size": "1024x640",
     "checks": {
-      "canvasShare": 0.9281,
+      "canvasShare": 0.9106,
       "rtl": true,
       "fontLoaded": true,
       "creatorCorner": true,
@@ -63,7 +63,7 @@
       "emojiIcons": [],
       "title": "بلاکیا",
       "appName": "Blockia",
-      "screen": "ساخت آیتم"
+      "screen": "ساخت بلوک"
     },
     "pass": true
   }

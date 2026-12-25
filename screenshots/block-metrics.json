@@ -1,0 +1,30 @@
+{
+  "hardness": 8,
+  "roughnessBefore": 0.9231999999999999,
+  "roughnessAfter": 0.9016,
+  "previewReactsToHardness": true,
+  "light": 15,
+  "emissiveAfter": 0.75,
+  "lightIntensityBefore": 8.833333333333332,
+  "lightIntensityAfter": 12.5,
+  "previewReactsToLight": true,
+  "stageChipShowsLight": true,
+  "tool": "axe",
+  "tier": "diamond",
+  "tags": [
+    "mineable/axe",
+    "needs_diamond_tool"
+  ],
+  "tagsDom": [
+    "mineable/axe",
+    "needs_diamond_tool"
+  ],
+  "mineableTagsCorrect": true,
+  "validationError": "سختی بلوک باید بین ۰ تا ۱۰۰ باشه.",
+  "persianRangeError": true,
+  "tierAfterUndo": "iron",
+  "undoOk": true,
+  "collisionMessage": "این شناسه قبلاً برای یه بلوک دیگه استفاده شده. یه اسم دیگه انتخاب کن.",
+  "persianCollision": true,
+  "rejectedNoExtraBlock": true
+}

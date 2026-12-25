@@ -112,6 +112,8 @@ pub struct Snapshot {
     pub boot: BootView,
     /// UI navigation hint set by the Rust agent tools (open_screen/focus).
     pub focus: Option<FocusHint>,
+    /// Derived effective tags per block uuid (Rust-computed, view only in UI).
+    pub block_tags: std::collections::BTreeMap<String, Vec<String>>,
     pub last_error: Option<BusError>,
 }
 

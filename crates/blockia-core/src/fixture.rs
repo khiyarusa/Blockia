@@ -122,7 +122,7 @@ pub fn slice_project() -> ModProject {
         shape: BlockShape::Cube,
         blockstate_props: props,
         loot_ref: None,
-        tags: vec!["mineable/pickaxe".to_string()],
+        tags: vec![],
         texture_ref: Some(fixed_texture_uuid()),
         creative_tab: "firecraft".to_string(),
     };

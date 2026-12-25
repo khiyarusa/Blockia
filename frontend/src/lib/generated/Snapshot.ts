@@ -12,4 +12,8 @@ export type Snapshot = { project: ModProject, revision: number, validation: Vali
 /**
  * UI navigation hint set by the Rust agent tools (open_screen/focus).
  */
-focus: FocusHint | null, lastError: BusError | null, };
+focus: FocusHint | null, 
+/**
+ * Derived effective tags per block uuid (Rust-computed, view only in UI).
+ */
+blockTags: { [key in string]: Array<string> }, lastError: BusError | null, };

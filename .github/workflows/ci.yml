@@ -107,11 +107,12 @@ jobs:
         run: pnpm exec playwright install chromium
       - name: Visual QA + screenshots (canvas>=90%, RTL, no vertical text)
         run: node scripts/capture.mjs
-      - name: Preview + painter + item behavioral checks
+      - name: Preview + painter + item + block behavioral checks
         run: |
           node scripts/preview-metrics.mjs
           node scripts/painter-test.mjs
           node scripts/item-test.mjs
+          node scripts/block-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

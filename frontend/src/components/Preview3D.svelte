@@ -170,7 +170,13 @@
     if (!scene || !spin) return;
     const { node, texture } = previewTarget(app.selectedNode());
     const texKey = texture ? `${texture.uuid}:${texture.size}` : 'none';
-    const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}`;
+    const extra =
+      node?.kind === 'block'
+        ? `${node.light}:${node.hardness}`
+        : node?.kind === 'item'
+          ? `${node.glint}:${node.fireResistant}:${node.rarity}`
+          : '';
+    const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
     if (key === currentMeshKey && mesh && currentDataTexture && texture && texture.uuid === currentTextureUuid) {
@@ -204,13 +210,16 @@
 
     let built: THREE.Mesh;
     if (node.kind === 'block') {
-      const light = node.light ?? 0;
+      const light = Math.max(0, Math.min(15, node.light ?? 0));
+      const hardness = Math.max(0, Math.min(100, node.hardness ?? 3));
+      const roughness = Math.max(0.3, 0.94 - (hardness / 100) * 0.48);
+      const metalness = Math.min(0.3, 0.06 + (hardness / 100) * 0.16);
       const material = new THREE.MeshStandardMaterial({
         map: dataTex,
-        roughness: 0.82,
-        metalness: 0.08,
+        roughness,
+        metalness,
         emissive: new THREE.Color(light > 0 ? 0xffa24a : 0x000000),
-        emissiveIntensity: light > 0 ? (light / 15) * 0.55 : 0,
+        emissiveIntensity: light > 0 ? (light / 15) * 0.75 : 0,
         emissiveMap: light > 0 ? dataTex : null
       });
       currentMaterial = material;
@@ -220,8 +229,9 @@
       built.receiveShadow = true;
       built.rotation.y = 0;
       if (accentLight) {
-        accentLight.intensity = light > 0 ? 1.2 + (light / 15) * 8 : 0.55;
+        accentLight.intensity = light > 0 ? 1.5 + (light / 15) * 11 : 0.55;
         accentLight.color.set(light > 0 ? 0xff9a3c : 0x7fb2ff);
+        accentLight.position.set(1.2, 0.55 + (light / 15) * 2.2, 1.6);
       }
       if (pedestalRing) {
         (pedestalRing.material as THREE.MeshBasicMaterial).color.set(0xffb454);
@@ -518,6 +528,13 @@
       getMetrics: () => ({ ...metrics, qualityScale, actualPixelRatio: renderer?.getPixelRatio() ?? 1 }),
       getFps: () => metrics.fps,
       getCamera: () => ({ az, polar, dist, targetAz, targetPolar, targetDist }),
+      getBlockVisual: () => ({
+        lightIntensity: accentLight?.intensity ?? 0,
+        lightY: accentLight?.position.y ?? 0,
+        roughness: currentMaterial?.roughness ?? 0,
+        metalness: currentMaterial?.metalness ?? 0,
+        emissiveIntensity: currentMaterial?.emissiveIntensity ?? 0
+      }),
       getSceneStats: () => ({
         calls: renderer?.info.render.calls ?? 0,
         triangles: renderer?.info.render.triangles ?? 0,

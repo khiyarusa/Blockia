@@ -11,6 +11,7 @@
 pub mod api;
 pub mod bridge;
 pub mod bus;
+pub mod codegen;
 pub mod command;
 pub mod fixture;
 pub mod ir;

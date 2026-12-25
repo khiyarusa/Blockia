@@ -131,6 +131,15 @@ impl Bridge {
                 })
                 .collect()
         };
+        let mut block_tags = std::collections::BTreeMap::new();
+        for node in project.nodes.values() {
+            if let crate::ir::Node::Block(block) = node {
+                block_tags.insert(
+                    block.uuid.clone(),
+                    crate::codegen::effective_block_tags(block),
+                );
+            }
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -145,6 +154,7 @@ impl Bridge {
             export: self.export.clone(),
             boot: self.boot.clone(),
             focus: self.focus.clone(),
+            block_tags,
             last_error: self.last_error.clone(),
         }
     }

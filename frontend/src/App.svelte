@@ -9,6 +9,7 @@
   import ComingSoon from './components/ComingSoon.svelte';
   import PainterPanel from './components/PainterPanel.svelte';
   import ItemPanel from './components/ItemPanel.svelte';
+  import BlockPanel from './components/BlockPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
@@ -297,6 +298,10 @@
           {#if selectedTex}
             <PixelSwatch pixels={selectedTex.pixels} size={selectedTex.size} display={34} radius={6} label="بافت" />
           {/if}
+          {#if selected.kind === 'block'}
+            <span class="pill" title="نور بلوک">نور {faDigits(selected.light)}</span>
+            <span class="pill" title="سختی بلوک">سختی {faDigits(selected.hardness)}</span>
+          {/if}
         </div>
         {#if selected.kind === 'item'}
           <div class="view-toggle" role="group" aria-label="حالت نمایش آیتم">
@@ -374,7 +379,7 @@
           {:else if app.screen === 'item'}
             <ItemPanel />
           {:else if app.screen === 'block'}
-            <ComingSoon icon="block" title="ساخت بلوک" text="سختی، نور، ابزار و شکل بلوک اینجا تنظیم می‌شه." />
+            <BlockPanel />
           {:else if app.screen === 'painter'}
             <PainterPanel />
           {:else if app.screen === 'recipe'}
