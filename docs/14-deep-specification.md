@@ -1,0 +1,574 @@
+# Deep specification: node, command, behavior catalogues
+
+## Overview
+
+Authoritative catalogue for implementation. If a stage file and this document disagree, stop and fix the disagreement in the same commit — never silently pick one.
+
+## How to read this catalogue
+
+Every IR node kind, its fields, its authoring method, and its commands.
+Stage files reference these names; codegen and validation implement exactly
+these fields for the pinned version. Adding a field means updating this
+catalogue, the form, validation, codegen, and golden tests in one commit.
+
+## Node catalogue
+
+| Node | Fields | Authoring | Key commands |
+|---|---|---|---|
+| Item | registry id, fa/en name, max stack, rarity, glint, fire-resistant, lore, tooltip color, model ref, texture ref, creative tab, components (advanced) | form + 3D preview | `CreateItem, SetItemField, RenameRegistryId` |
+| Block | id, names, hardness, resistance, tool+tier, light, sound group, map color, shape/family, blockstate props, loot ref, tags | form + 3D preview | `CreateBlock, SetBlockField, GenerateBlockFamily` |
+| FoodProfile | hunger, saturation, eat ticks, always edible, effects[], container return | form section on item | `AttachFood, SetFoodField` |
+| ToolProfile | kind (pickaxe/axe/shovel/hoe/sword), tier ref, damage, speed, durability | form section | `AttachTool` |
+| ArmorSet | material, defense[4], toughness, knockback resist, equip sound, textures per layer, trim note | set form + preview on stand | `CreateArmorSet` |
+| Recipe | type, pattern/grid or ingredients, result+count, cooking time/xp, group, unlock advancement | visual grid | `CreateRecipe, SetRecipeCell` |
+| LootTable | pools[], entries (item/tag/empty), weights, conditions, functions, context | visual cards | `CreateLootTable, AddLootEntry` |
+| Mob | id, names, attributes, hitbox, model ref, animations, sounds, drops loot ref, spawn rules, presets (tame/breed/ride/boss) | form + model editor | `CreateMob, SetMobField` |
+| BehaviorGraph | ordered sentences: trigger, condition, action, cooldown, priority | sentence builder | `AddBehaviorSentence, ReorderBehavior` |
+| Biome | temperature, precipitation, colors, spawns[], features[], music/ambient | form + swatches | `CreateBiome` |
+| Structure | block template ref, placement (biomes, rarity, terrain), loot chests | 3D editor / import | `CreateStructure` |
+| Feature | kind (ore/tree/flower/...), params (depth, vein, count), targets | friendly sliders | `CreateFeature` |
+| Enchantment | applicable, weight, max level, costs, exclusivity, effect spec | form | `CreateEnchantment` |
+| Effect | category, color, attribute modifiers, tick sentence, particles, icon | form + sentence | `CreateEffect` |
+| GuiScreen | size, slots[], background texture, title, player inventory, shift-click rules | slot canvas | `CreateGui, MoveSlot` |
+| Sound | ogg ref, trim/fade, volume/pitch defaults, category, subtitle fa/en | waveform | `ImportSound, TrimSound` |
+| Particle | texture frames, motion preset, lifetime, size, color ramp, emitters | form + preview | `CreateParticle` |
+| Command | literal tree, arguments (player/item/number/...), permission, action sentences | sentence builder | `CreateCommand` |
+| Advancement | trigger kind+params, parent, display (icon/title fa/en), rewards | tree view | `CreateAdvancement` |
+| Dimension | type params, sky/fog, time, portal block link, generation | advanced form | `CreateDimension` |
+| Fluid | still/flow textures, color, viscosity, bucket item, block form | form + preview | `CreateFluid` |
+| Crop | stages, growth speed, light need, drops per stage, seed item | form + stage preview | `CreateCrop` |
+| Machine | slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine` |
+| TagSet | registry kind, members[], replace flag | visual picker | `CreateTagSet, ToggleTagMember` |
+| Texture | size, pixels/frames, palette, provenance | pixel painter | `PaintTexturePixels, GenerateTexture` |
+| Model | elements[] (from/to/rotation/uv/texture), display transforms, parent preset | box editor | `AddModelElement, SetElementUv` |
+| Animation | keyframes per bone/part, easing, loop, length | timeline | `AddKeyframe, MoveKeyframe` |
+| LangEntry | key, fa text, en text | inline fields + table | `SetLangEntry` |
+| ConfigKey | type, default, range, fa/en label+comment, side (common/client) | form | `CreateConfigKey` |
+| DirectJavaFile | package, source text, boundary marker | CodeMirror editor | `WriteDirectJava (diff-gated)` |
+
+## Node: Item
+
+- Fields: registry id, fa/en name, max stack, rarity, glint, fire-resistant, lore, tooltip color, model ref, texture ref, creative tab, components (advanced).
+- Authoring: form + 3D preview; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateItem, SetItemField, RenameRegistryId` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Block
+
+- Fields: id, names, hardness, resistance, tool+tier, light, sound group, map color, shape/family, blockstate props, loot ref, tags.
+- Authoring: form + 3D preview; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateBlock, SetBlockField, GenerateBlockFamily` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: FoodProfile
+
+- Fields: hunger, saturation, eat ticks, always edible, effects[], container return.
+- Authoring: form section on item; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `AttachFood, SetFoodField` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: ToolProfile
+
+- Fields: kind (pickaxe/axe/shovel/hoe/sword), tier ref, damage, speed, durability.
+- Authoring: form section; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `AttachTool` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: ArmorSet
+
+- Fields: material, defense[4], toughness, knockback resist, equip sound, textures per layer, trim note.
+- Authoring: set form + preview on stand; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateArmorSet` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Recipe
+
+- Fields: type, pattern/grid or ingredients, result+count, cooking time/xp, group, unlock advancement.
+- Authoring: visual grid; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateRecipe, SetRecipeCell` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: LootTable
+
+- Fields: pools[], entries (item/tag/empty), weights, conditions, functions, context.
+- Authoring: visual cards; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateLootTable, AddLootEntry` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Mob
+
+- Fields: id, names, attributes, hitbox, model ref, animations, sounds, drops loot ref, spawn rules, presets (tame/breed/ride/boss).
+- Authoring: form + model editor; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateMob, SetMobField` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: BehaviorGraph
+
+- Fields: ordered sentences: trigger, condition, action, cooldown, priority.
+- Authoring: sentence builder; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `AddBehaviorSentence, ReorderBehavior` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Biome
+
+- Fields: temperature, precipitation, colors, spawns[], features[], music/ambient.
+- Authoring: form + swatches; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateBiome` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Structure
+
+- Fields: block template ref, placement (biomes, rarity, terrain), loot chests.
+- Authoring: 3D editor / import; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateStructure` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Feature
+
+- Fields: kind (ore/tree/flower/...), params (depth, vein, count), targets.
+- Authoring: friendly sliders; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateFeature` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Enchantment
+
+- Fields: applicable, weight, max level, costs, exclusivity, effect spec.
+- Authoring: form; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateEnchantment` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Effect
+
+- Fields: category, color, attribute modifiers, tick sentence, particles, icon.
+- Authoring: form + sentence; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateEffect` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: GuiScreen
+
+- Fields: size, slots[], background texture, title, player inventory, shift-click rules.
+- Authoring: slot canvas; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateGui, MoveSlot` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Sound
+
+- Fields: ogg ref, trim/fade, volume/pitch defaults, category, subtitle fa/en.
+- Authoring: waveform; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `ImportSound, TrimSound` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Particle
+
+- Fields: texture frames, motion preset, lifetime, size, color ramp, emitters.
+- Authoring: form + preview; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateParticle` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Command
+
+- Fields: literal tree, arguments (player/item/number/...), permission, action sentences.
+- Authoring: sentence builder; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateCommand` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Advancement
+
+- Fields: trigger kind+params, parent, display (icon/title fa/en), rewards.
+- Authoring: tree view; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateAdvancement` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Dimension
+
+- Fields: type params, sky/fog, time, portal block link, generation.
+- Authoring: advanced form; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateDimension` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Fluid
+
+- Fields: still/flow textures, color, viscosity, bucket item, block form.
+- Authoring: form + preview; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateFluid` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Crop
+
+- Fields: stages, growth speed, light need, drops per stage, seed item.
+- Authoring: form + stage preview; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateCrop` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Machine
+
+- Fields: slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence.
+- Authoring: preset form; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateMachine` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: TagSet
+
+- Fields: registry kind, members[], replace flag.
+- Authoring: visual picker; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateTagSet, ToggleTagMember` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Texture
+
+- Fields: size, pixels/frames, palette, provenance.
+- Authoring: pixel painter; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `PaintTexturePixels, GenerateTexture` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Model
+
+- Fields: elements[] (from/to/rotation/uv/texture), display transforms, parent preset.
+- Authoring: box editor; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `AddModelElement, SetElementUv` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: Animation
+
+- Fields: keyframes per bone/part, easing, loop, length.
+- Authoring: timeline; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `AddKeyframe, MoveKeyframe` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: LangEntry
+
+- Fields: key, fa text, en text.
+- Authoring: inline fields + table; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `SetLangEntry` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: ConfigKey
+
+- Fields: type, default, range, fa/en label+comment, side (common/client).
+- Authoring: form; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `CreateConfigKey` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Node: DirectJavaFile
+
+- Fields: package, source text, boundary marker.
+- Authoring: CodeMirror editor; at most three primary choices visible, rest behind
+  «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
+  sensible default so a beginner can accept-and-continue.
+- Commands: `WriteDirectJava (diff-gated)` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09).
+- Validation: registry-id rules, reference integrity, numeric ranges, and
+  pinned-version schema checks run on every command; errors point at the
+  exact field in Persian.
+- Codegen: deterministic Java/data/assets per docs/04; golden-mod coverage
+  required before the node kind is called done.
+- Boot test: exported id must resolve in registries / data must load without
+  log errors (docs/09).
+
+## Command catalogue
+
+- Create*/Delete* per node kind (delete is confirmation-gated for agent, undoable for all)
+- Set<Field> commands with range/enum validation and Persian labels
+- RenameRegistryId (transactional reference rewrite or refusal with blockers)
+- PaintTexturePixels (stroke-batched), GenerateTexture (seeded procedural)
+- AddRecipeCell/ClearRecipeCell, SetLootWeight, ToggleTagMember
+- AddBehaviorSentence/ReorderBehavior, AddKeyframe/MoveKeyframe
+- ImportAsset (provenance required), ExportJar, BootTest, PublishMod (confirmation-gated)
+- ApplyTemplate (one transaction), ImportProject, MigrateProject
+- Agent-only: OpenScreen, FocusObject, AskUser, ProposeTransaction
+All commands share: actor, transaction id, Persian label, inverse patch,
+audit-log entry. Agent access is the same list through typed tools with
+confirmation gates for destructive/broad operations (docs/07).
+
+## Behavior sentence catalogue
+
+- وقتی بازیکن نزدیک شد (شعاع X) -> به سمتش برو / فرار کن / حمله کن
+- وقتی آسیب دید -> فرار کن / حمله کن / صدا دربیار / ذره پخش کن
+- اگر سلامتی کم شد -> غذا بخور / معجون بخور / عقب‌نشینی کن
+- روزها -> بخواب؛ شب‌ها -> بیدار شو و گشت بزن
+- اگر آیتم X دست بازیکن بود -> دنبالش برو (رام‌شدن)
+- هر X ثانیه -> یک کار (صدا، ذره، تخم‌گذاری، تولید آیتم)
+- وقتی مرد -> لوت خاص بده / انفجار کوچک / پیام در چت
+- اگر در آب بود -> شنا کن / بیرون بپر؛ اگر در آتش بود -> فرار کن
+- نزدیک بلوک X شد -> آن را بکن / رویش بایست / از آن دوری کن
+- وقتی بازیکن سوارش شد -> کنترل‌پذیر شو (سرعت، پرش)
+Sentences compile to goal/target selectors with explicit priorities shown as
+«اول این، بعد این». Cooldowns and conditions are part of the sentence, not
+hidden code. The catalogue grows only with sentences that boot-test clean.
+
+## Validation rule families
+
+- Identity: id charset/uniqueness/namespace, name presence (fa or en at least).
+- References: recipe/loot/tag/model/texture/lang targets exist or are valid
+  vanilla ids from the local catalogue.
+- Numeric: hardness/resistance/damage/etc. ranges with soft warnings beyond
+  vanilla-like values («این خیلی قویه، مطمئنی؟») vs hard errors beyond engine
+  limits.
+- Assets: texture sizes power-of-two, OGG validity, model element bounds,
+  provenance present for every bundled/imported asset.
+- Data schemas: recipe/loot/worldgen/enchantment JSON validated against
+  pinned-version schemas before export.
+- Performance lint: oversized textures, tick-heavy behavior, huge loot
+  tables (docs/10).
+- Legal lint: no asset without provenance; no Mojang-asset markers in exports.
