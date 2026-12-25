@@ -8,6 +8,7 @@
   import SettingsPanel from './components/SettingsPanel.svelte';
   import ComingSoon from './components/ComingSoon.svelte';
   import PainterPanel from './components/PainterPanel.svelte';
+  import ItemPanel from './components/ItemPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
@@ -297,6 +298,30 @@
             <PixelSwatch pixels={selectedTex.pixels} size={selectedTex.size} display={34} radius={6} label="بافت" />
           {/if}
         </div>
+        {#if selected.kind === 'item'}
+          <div class="view-toggle" role="group" aria-label="حالت نمایش آیتم">
+            <button
+              class="vt-btn"
+              class:active={app.itemViewMode === 'inventory'}
+              onclick={() => (app.itemViewMode = 'inventory')}
+              aria-pressed={app.itemViewMode === 'inventory'}
+              data-testid="view-inventory"
+            >
+              <Icon name="cube" size={12} />
+              توی کیف
+            </button>
+            <button
+              class="vt-btn"
+              class:active={app.itemViewMode === 'handheld'}
+              onclick={() => (app.itemViewMode = 'handheld')}
+              aria-pressed={app.itemViewMode === 'handheld'}
+              data-testid="view-handheld"
+            >
+              <Icon name="item" size={12} />
+              توی دست
+            </button>
+          </div>
+        {/if}
         {#if app.snapshot}
           <div class="stage-stats">
             <span class="pill">{faDigits(app.snapshot.validation.errors.length)} ایراد</span>
@@ -347,7 +372,7 @@
           {:else if app.screen === 'settings'}
             <SettingsPanel />
           {:else if app.screen === 'item'}
-            <ComingSoon icon="item" title="ساخت آیتم" text="فرم آیتم، اسم فارسی و انگلیسی، شناسه و بافتش اینجا کامل می‌شه." />
+            <ItemPanel />
           {:else if app.screen === 'block'}
             <ComingSoon icon="block" title="ساخت بلوک" text="سختی، نور، ابزار و شکل بلوک اینجا تنظیم می‌شه." />
           {:else if app.screen === 'painter'}
@@ -757,6 +782,40 @@
     font-size: 9.5px;
     color: var(--faint);
     max-width: 160px;
+  }
+  .view-toggle {
+    position: absolute;
+    top: 46px;
+    left: 12px;
+    margin-left: 270px;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: rgba(11, 17, 26, 0.78);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    z-index: 6;
+  }
+  .vt-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .vt-btn:hover {
+    color: var(--text);
+  }
+  .vt-btn.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: rgba(255, 180, 84, 0.36);
   }
   .stage-stats {
     position: absolute;

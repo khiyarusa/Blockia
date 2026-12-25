@@ -1,0 +1,14 @@
+{
+  "suggestedId": "firecraft:shmshyr_atshyn",
+  "createMs": 4853,
+  "defaultsOk": true,
+  "stackAfter": 16,
+  "glintAfter": true,
+  "handheldPressed": "true",
+  "inventoryPressed": "true",
+  "collisionMessage": "این شناسه قبلاً برای یه آیتم دیگه استفاده شده. یه اسم دیگه انتخاب کن.",
+  "persianCollision": true,
+  "rejectedNoExtraItem": true,
+  "secondCreated": 2,
+  "undoOk": true
+}

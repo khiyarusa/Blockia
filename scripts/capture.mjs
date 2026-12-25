@@ -34,6 +34,31 @@ const scenarios = [
   { name: 'stage04-block-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
   { name: 'stage04-block-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
   { name: 'stage04-topview-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block', camera: 'top' },
+  { name: 'stage06-item-1280x800', width: 1280, height: 800, demo: true, screen: 'item', select: 'firecraft:ember_shard' },
+  { name: 'stage06-item-1024x640', width: 1024, height: 640, demo: true, screen: 'item', select: 'firecraft:ember_shard' },
+  {
+    name: 'stage06-handheld-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'item',
+    select: 'firecraft:ember_shard',
+    actions: [{ click: '[data-testid="view-handheld"]' }]
+  },
+  {
+    name: 'stage06-create-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'item',
+    select: 'firecraft:ember_shard',
+    actions: [
+      { click: '[data-testid="new-item"]' },
+      { fill: '[data-testid="new-item-fa"]', value: 'شمشیر آتشین' },
+      { fill: '[data-testid="new-item-en"]', value: 'Fire Sword' },
+      { wait: 420 }
+    ]
+  },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {
@@ -146,6 +171,10 @@ async function evaluateChecks(page) {
 async function run() {
   const only = process.argv.slice(2);
   const selected = only.length ? scenarios.filter((s) => only.includes(s.name)) : scenarios;
+  if (selected.length === 0) {
+    console.error(`no matching scenario: ${only.join(', ')}`);
+    process.exit(2);
+  }
   const modes = [...new Set(selected.map((s) => (s.demo ? 'demo' : 'empty')))];
   const servers = new Map();
   let port = 4310;
@@ -159,7 +188,8 @@ async function run() {
     const context = await browser.newContext({
       viewport: { width: sc.width, height: sc.height },
       deviceScaleFactor: 1,
-      locale: 'fa-IR'
+      locale: 'fa-IR',
+      reducedMotion: 'reduce'
     });
     const page = await context.newPage();
     page.on('pageerror', (err) => console.error(`[${sc.name}] pageerror: ${err.message}`));
@@ -196,6 +226,13 @@ async function run() {
     }
     if (sc.screen) {
       await page.evaluate((screen) => window.__blockiaApp.openScreen(screen), sc.screen);
+    }
+    if (sc.actions) {
+      for (const action of sc.actions) {
+        if (action.click) await page.locator(action.click).click();
+        if (action.fill) await page.locator(action.fill).fill(action.value);
+        if (action.wait) await sleep(action.wait);
+      }
     }
     if (sc.eval) {
       await page.evaluate(sc.eval);

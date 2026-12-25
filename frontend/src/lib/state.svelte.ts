@@ -35,6 +35,7 @@ class AppStore {
   busy = $state(false);
   toast = $state<ToastState | null>(null);
   weakMode = $state(false);
+  itemViewMode = $state<'inventory' | 'handheld'>('inventory');
   panelCollapsed = $state(false);
   saving = $state(false);
   errorField = $state<{ field: string | null; message: string } | null>(null);
@@ -159,6 +160,30 @@ class AppStore {
           field: res.error.field,
           message: res.error.messageFa
         };
+        this.notify('error', res.error.messageFa, res.error.detail);
+        return null;
+      }
+      this.errorField = null;
+      return res.outcome ?? null;
+    } catch (err) {
+      this.notify('error', 'یه مشکلی پیش اومد؛ دوباره امتحان کن.', String(err));
+      return null;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async runTransaction(
+    commands: Command[],
+    actor: Actor = 'user',
+    labels?: TransactionLabels
+  ): Promise<ApplyOutcome | null> {
+    this.busy = true;
+    try {
+      const res = await api.transaction({ commands, actor: actor ?? null, labels: labels ?? null });
+      this.#applySnapshot(res.snapshot);
+      if (!res.ok && res.error) {
+        this.errorField = { field: res.error.field ?? null, message: res.error.messageFa };
         this.notify('error', res.error.messageFa, res.error.detail);
         return null;
       }

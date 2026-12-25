@@ -130,6 +130,44 @@ mod tests {
     }
 
     #[test]
+    fn create_item_defaults_and_duplicate_id_message_is_persian() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command};
+        let mut bus = CommandBus::new(crate::ir::ModProject::empty_slice());
+        bus.apply(
+            Command::CreateItem {
+                id: "firecraft:first_item".into(),
+                name_fa: "شمشیر آتشین".into(),
+                name_en: "Fire Sword".into(),
+                max_stack: None,
+            },
+            Actor::User,
+        )
+        .expect("create");
+        let item = bus
+            .project()
+            .item_by_id("firecraft:first_item")
+            .expect("item exists");
+        assert_eq!(item.max_stack, 64);
+        assert_eq!(item.rarity, crate::ir::Rarity::Common);
+        assert_eq!(item.creative_tab, "firecraft");
+        let err = bus
+            .apply(
+                Command::CreateItem {
+                    id: "firecraft:first_item".into(),
+                    name_fa: "یه چیز دیگه".into(),
+                    name_en: "Another".into(),
+                    max_stack: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate id must fail");
+        assert_eq!(err.field.as_deref(), Some("id"));
+        assert!(err.message_fa.contains("قبلاً"));
+        assert!(!err.message_fa.contains("duplicate"));
+    }
+
+    #[test]
     fn serialize_parse_serialize_is_stable() {
         let project = fixture::slice_project();
         let first = canonical_json(&project);

@@ -156,6 +156,16 @@
     currentExtraMaterials = [];
   }
 
+  function applyItemPose(target: THREE.Object3D) {
+    if (app.itemViewMode === 'handheld') {
+      target.rotation.set(0.2, 0.45, -0.58);
+      target.position.set(0.14, 0.02, 0.16);
+    } else {
+      target.rotation.set(-0.08, 0, -0.14);
+      target.position.set(0, 0, 0);
+    }
+  }
+
   function rebuildObject() {
     if (!scene || !spin) return;
     const { node, texture } = previewTarget(app.selectedNode());
@@ -232,7 +242,7 @@
       built = new THREE.Mesh(geo, [edge, edge, edge, edge, face, face]);
       built.castShadow = true;
       built.receiveShadow = true;
-      built.rotation.set(-0.08, 0, -0.14);
+      applyItemPose(built);
       if (accentLight) {
         accentLight.intensity = 0.9;
         accentLight.color.set(0xffb454);
@@ -652,6 +662,17 @@
       basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       if (weak) basePixelRatio = Math.min(basePixelRatio, 1);
       renderer.setPixelRatio(basePixelRatio * qualityScale);
+    }
+  });
+
+  $effect(() => {
+    const mode = app.itemViewMode;
+    void mode;
+    if (!live || !mesh) return;
+    const { node } = previewTarget(app.selectedNode());
+    if (node?.kind === 'item') {
+      applyItemPose(mesh);
+      targetDist = mode === 'handheld' ? 3.55 : 4.25;
     }
   });
 
