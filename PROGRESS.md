@@ -11,11 +11,11 @@ evidence below (tests / boot log / screenshots). Never the agent's claim.
   branch 26.4.1 @ 3801e90, CC0). See docs/08 for source/license/version.
 - Pins locked: Minecraft 26.4.1, Fabric Loader 0.20.1,
   Fabric API 0.170.1+26.4.1, Loom 1.20, Gradle 9.9.4, JDK 25.
-- Next: stage 00 (repo/CI/toolchain skeleton), then the 00–09 slice and
-  the hard stop for Amin's visual approval.
+- Next: stage 01 (IR core and Command Bus), then the rest of the 00–09 slice
+  and the hard stop for Amin's visual approval.
 
 ## Stage log
 
 | Stage | Commit | CI | Evidence |
 |---|---|---|---|
-| — | — | — | documentation phase, no code yet |
+| 00 | 6337ea0 | success (rust, frontend, docs) | Cargo workspace + Rust core/devserver, Svelte 5 + Vite + TS 5 frontend, Tauri 2 shell manifest, rust-toolchain 1.101.0, `Cargo.lock` + `frontend/pnpm-lock.yaml`, CI fmt/clippy/test + svelte-check + build + bundle budget, `scripts/perf.sh` skeleton, pins in docs/08; local: `cargo test --workspace` pass, `/api/health` returns pinned target |
