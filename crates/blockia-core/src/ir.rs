@@ -1,0 +1,511 @@
+//! The single Blockia IR (docs/01, docs/03, docs/14). Every node has a stable
+//! UUID and a validated registry id. Serialization is canonical JSON.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::IR_VERSION;
+
+pub type NodeId = String;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetPins {
+    pub loader: String,
+    pub minecraft: String,
+    pub fabric_api: String,
+    pub loom: String,
+    pub gradle: String,
+    pub java: u32,
+}
+
+impl Default for TargetPins {
+    fn default() -> Self {
+        Self {
+            loader: crate::TARGET_LOADER.to_string(),
+            minecraft: crate::TARGET_MINECRAFT.to_string(),
+            fabric_api: crate::TARGET_FABRIC_API.to_string(),
+            loom: crate::TARGET_LOOM.to_string(),
+            gradle: crate::TARGET_GRADLE.to_string(),
+            java: crate::TARGET_JAVA,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectMeta {
+    pub mod_id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub version: String,
+    pub authors: Vec<String>,
+    pub license: String,
+    pub description_fa: String,
+    pub description_en: String,
+    pub icon: Option<String>,
+    pub accent: String,
+    pub target: TargetPins,
+}
+
+impl ProjectMeta {
+    pub fn new(mod_id: &str, name_fa: &str, name_en: &str) -> Self {
+        Self {
+            mod_id: mod_id.to_string(),
+            name_fa: name_fa.to_string(),
+            name_en: name_en.to_string(),
+            version: "1.0.0".to_string(),
+            authors: vec!["سازندهٔ مود".to_string()],
+            license: "All Rights Reserved".to_string(),
+            description_fa: "یک مود ساده که با بلاکیا ساخته شده.".to_string(),
+            description_en: "A small mod made with Blockia.".to_string(),
+            icon: None,
+            accent: "#ffb454".to_string(),
+            target: TargetPins::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Rarity {
+    Common,
+    Uncommon,
+    Rare,
+    Epic,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockTool {
+    None,
+    Pickaxe,
+    Axe,
+    Shovel,
+    Hoe,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolTier {
+    Wood,
+    Stone,
+    Iron,
+    Diamond,
+    Netherite,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockShape {
+    Cube,
+    Slab,
+    Stair,
+    Fence,
+    Pane,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RecipeType {
+    Shaped,
+    Shapeless,
+    Smelting,
+    Blasting,
+    Smoking,
+    Stonecutting,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    pub source: String,
+    pub author: String,
+    pub license: String,
+    pub url: Option<String>,
+    pub date: String,
+    pub note: String,
+}
+
+impl Default for Provenance {
+    fn default() -> Self {
+        Self {
+            source: "painted".to_string(),
+            author: "سازندهٔ مود".to_string(),
+            license: "CC-BY-4.0".to_string(),
+            url: None,
+            date: "2026-12-25".to_string(),
+            note: "با قلم‌موی بلاکیا کشیده شده".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub max_stack: u8,
+    pub rarity: Rarity,
+    pub glint: bool,
+    pub fire_resistant: bool,
+    pub lore: Vec<String>,
+    pub tooltip_color: Option<String>,
+    pub texture_ref: Option<NodeId>,
+    pub creative_tab: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub hardness: f32,
+    pub resistance: f32,
+    pub tool: BlockTool,
+    pub tool_tier: ToolTier,
+    pub light: u8,
+    pub sound_group: String,
+    pub map_color: String,
+    pub shape: BlockShape,
+    pub blockstate_props: BTreeMap<String, String>,
+    pub loot_ref: Option<NodeId>,
+    pub tags: Vec<String>,
+    pub texture_ref: Option<NodeId>,
+    pub creative_tab: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TextureNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub size: u16,
+    /// RGBA8 rows, length = size * size * 4.
+    pub pixels: Vec<u8>,
+    pub palette: Vec<String>,
+    pub provenance: Provenance,
+}
+
+impl TextureNode {
+    pub fn pixel_at(&self, x: u16, y: u16) -> Option<[u8; 4]> {
+        if x >= self.size || y >= self.size {
+            return None;
+        }
+        let idx = ((y as usize) * (self.size as usize) + (x as usize)) * 4;
+        self.pixels
+            .get(idx..idx + 4)
+            .map(|p| [p[0], p[1], p[2], p[3]])
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecipeNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub recipe_type: RecipeType,
+    /// Row-major 3x3 grid of item node UUIDs (empty = null).
+    pub grid: Vec<Option<NodeId>>,
+    pub result: Option<NodeId>,
+    pub result_count: u8,
+    pub group: Option<String>,
+}
+
+impl RecipeNode {
+    pub fn empty_grid() -> Vec<Option<NodeId>> {
+        vec![None; 9]
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LangEntryNode {
+    pub uuid: NodeId,
+    pub key: String,
+    pub fa: String,
+    pub en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Node {
+    Item(ItemNode),
+    Block(BlockNode),
+    Texture(TextureNode),
+    Recipe(RecipeNode),
+    LangEntry(LangEntryNode),
+}
+
+impl Node {
+    pub fn uuid(&self) -> &str {
+        match self {
+            Node::Item(n) => &n.uuid,
+            Node::Block(n) => &n.uuid,
+            Node::Texture(n) => &n.uuid,
+            Node::Recipe(n) => &n.uuid,
+            Node::LangEntry(n) => &n.uuid,
+        }
+    }
+
+    pub fn registry_id(&self) -> &str {
+        match self {
+            Node::Item(n) => &n.id,
+            Node::Block(n) => &n.id,
+            Node::Texture(n) => &n.id,
+            Node::Recipe(n) => &n.id,
+            Node::LangEntry(n) => &n.key,
+        }
+    }
+
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Node::Item(_) => "item",
+            Node::Block(_) => "block",
+            Node::Texture(_) => "texture",
+            Node::Recipe(_) => "recipe",
+            Node::LangEntry(_) => "lang_entry",
+        }
+    }
+
+    pub fn kind_fa(&self) -> &'static str {
+        match self {
+            Node::Item(_) => "آیتم",
+            Node::Block(_) => "بلوک",
+            Node::Texture(_) => "بافت",
+            Node::Recipe(_) => "دستور ساخت",
+            Node::LangEntry(_) => "متن زبان",
+        }
+    }
+
+    pub fn display_name(&self) -> String {
+        match self {
+            Node::Item(n) => {
+                if n.name_fa.trim().is_empty() {
+                    n.name_en.clone()
+                } else {
+                    n.name_fa.clone()
+                }
+            }
+            Node::Block(n) => {
+                if n.name_fa.trim().is_empty() {
+                    n.name_en.clone()
+                } else {
+                    n.name_fa.clone()
+                }
+            }
+            Node::Texture(n) => n.id.clone(),
+            Node::Recipe(n) => n.id.clone(),
+            Node::LangEntry(n) => n.key.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProject {
+    pub ir_version: u32,
+    pub meta: ProjectMeta,
+    pub nodes: BTreeMap<NodeId, Node>,
+}
+
+impl ModProject {
+    pub fn new(meta: ProjectMeta) -> Self {
+        Self {
+            ir_version: IR_VERSION,
+            meta,
+            nodes: BTreeMap::new(),
+        }
+    }
+
+    pub fn empty_slice() -> Self {
+        let meta = ProjectMeta::new("firecraft", "آتش‌بازی", "Firecraft");
+        Self::new(meta)
+    }
+
+    pub fn item_by_id(&self, id: &str) -> Option<&ItemNode> {
+        self.nodes.values().find_map(|n| match n {
+            Node::Item(item) if item.id == id => Some(item),
+            _ => None,
+        })
+    }
+
+    pub fn block_by_id(&self, id: &str) -> Option<&BlockNode> {
+        self.nodes.values().find_map(|n| match n {
+            Node::Block(block) if block.id == id => Some(block),
+            _ => None,
+        })
+    }
+
+    pub fn texture(&self, uuid: &str) -> Option<&TextureNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Texture(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn item(&self, uuid: &str) -> Option<&ItemNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Item(i)) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub fn block(&self, uuid: &str) -> Option<&BlockNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Block(b)) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn recipe(&self, uuid: &str) -> Option<&RecipeNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Recipe(r)) => Some(r),
+            _ => None,
+        }
+    }
+
+    pub fn lang_entry(&self, uuid: &str) -> Option<&LangEntryNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::LangEntry(l)) => Some(l),
+            _ => None,
+        }
+    }
+
+    /// Derived lang map: item/block names plus explicit LangEntry nodes.
+    pub fn derived_lang(&self) -> BTreeMap<String, (String, String)> {
+        let mut map = BTreeMap::new();
+        for node in self.nodes.values() {
+            match node {
+                Node::Item(i) => {
+                    if let Some(path) = registry_path(&i.id) {
+                        map.insert(
+                            format!("item.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (i.name_fa.clone(), i.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Block(b) => {
+                    if let Some(path) = registry_path(&b.id) {
+                        map.insert(
+                            format!("block.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (b.name_fa.clone(), b.name_en.clone()),
+                        );
+                    }
+                }
+                Node::LangEntry(l) => {
+                    map.insert(l.key.clone(), (l.fa.clone(), l.en.clone()));
+                }
+                _ => {}
+            }
+        }
+        map
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdError {
+    BadNamespace,
+    BadPath,
+    MissingColon,
+}
+
+impl fmt::Display for IdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            IdError::BadNamespace => write!(f, "namespace must match [a-z][a-z0-9_]{{1,63}}"),
+            IdError::BadPath => {
+                write!(f, "path must be lowercase letters, digits, _ or / segments")
+            }
+            IdError::MissingColon => write!(f, "id must be namespace:path"),
+        }
+    }
+}
+
+pub fn valid_namespace(ns: &str) -> bool {
+    let bytes = ns.as_bytes();
+    if bytes.len() < 2 || bytes.len() > 64 {
+        return false;
+    }
+    if !bytes[0].is_ascii_lowercase() {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+}
+
+pub fn valid_path(path: &str) -> bool {
+    if path.is_empty() || path.len() > 128 || path.starts_with('/') || path.ends_with('/') {
+        return false;
+    }
+    path.split('/').all(|seg| {
+        !seg.is_empty()
+            && seg.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.' || b == b'-'
+            })
+    })
+}
+
+pub fn validate_registry_id(id: &str) -> Result<(), IdError> {
+    let Some((ns, path)) = id.split_once(':') else {
+        return Err(IdError::MissingColon);
+    };
+    if !valid_namespace(ns) {
+        return Err(IdError::BadNamespace);
+    }
+    if !valid_path(path) {
+        return Err(IdError::BadPath);
+    }
+    Ok(())
+}
+
+pub fn registry_path(id: &str) -> Option<&str> {
+    id.split_once(':').map(|(_, p)| p)
+}
+
+pub fn registry_namespace(id: &str) -> Option<&str> {
+    id.split_once(':').map(|(n, _)| n)
+}
+
+/// Recursively sort all object keys so output is canonical regardless of
+/// struct declaration order. Arrays keep their declared semantic order.
+fn canonicalize_value(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for v in map.values_mut() {
+                canonicalize_value(v);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                canonicalize_value(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn canonical_value<T: Serialize>(value: &T) -> Value {
+    let mut encoded = serde_json::to_value(value).unwrap_or(Value::Null);
+    canonicalize_value(&mut encoded);
+    encoded
+}
+
+pub fn canonical_json<T: Serialize>(value: &T) -> String {
+    let mut out = serde_json::to_string_pretty(&canonical_value(value)).unwrap_or_default();
+    out.push('\n');
+    out
+}
+
+pub fn parse_project(json: &str) -> Result<ModProject, serde_json::Error> {
+    serde_json::from_str(json)
+}

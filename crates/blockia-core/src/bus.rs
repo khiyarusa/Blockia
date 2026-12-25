@@ -1,0 +1,1306 @@
+//! Command Bus: the only write path into the IR. Transactions are atomic,
+//! every step records its inverse patch, and history/undo/redo live in Rust.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::command::{Actor, BlockFieldUpdate, Command, ItemFieldUpdate, PixelPatch};
+use crate::ir::{
+    BlockNode, BlockShape, BlockTool, ItemNode, LangEntryNode, ModProject, Node, Rarity,
+    RecipeNode, RecipeType, TextureNode, ToolTier, canonical_json, registry_path,
+    validate_registry_id,
+};
+use crate::validate::{referrers_of, valid_hex_color, validate_project};
+
+#[derive(Debug, Clone, Error, Serialize, Deserialize, PartialEq)]
+#[error("{message_fa}")]
+#[serde(rename_all = "camelCase")]
+pub struct BusError {
+    pub code: String,
+    pub message_fa: String,
+    pub field: Option<String>,
+    pub node_uuid: Option<String>,
+    pub detail: String,
+}
+
+impl BusError {
+    fn requires(
+        message_fa: impl Into<String>,
+        field: Option<&str>,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            code: "requires".to_string(),
+            message_fa: message_fa.into(),
+            field: field.map(str::to_string),
+            node_uuid: None,
+            detail: detail.into(),
+        }
+    }
+
+    fn ensures(
+        message_fa: impl Into<String>,
+        field: Option<&str>,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            code: "ensures".to_string(),
+            message_fa: message_fa.into(),
+            field: field.map(str::to_string),
+            node_uuid: None,
+            detail: detail.into(),
+        }
+    }
+
+    fn with_node(mut self, uuid: &str) -> Self {
+        self.node_uuid = Some(uuid.to_string());
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppliedStep {
+    pub command: Command,
+    pub inverse: Command,
+    pub label_fa: String,
+    pub label_en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionRecord {
+    pub id: String,
+    pub seq: u64,
+    pub label_fa: String,
+    pub label_en: String,
+    pub actor: Actor,
+    pub steps: Vec<AppliedStep>,
+    pub created_nodes: Vec<String>,
+    /// Exact commands to replay on redo (captured from inverse-of-inverse), so
+    /// Create* commands keep the same UUID on redo.
+    #[serde(default)]
+    pub redo_commands: Vec<Command>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEntry {
+    pub seq: u64,
+    pub action: String,
+    pub transaction_id: Option<String>,
+    pub actor: Actor,
+    pub label_fa: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyOutcome {
+    pub transaction_id: String,
+    pub revision: u64,
+    pub label_fa: String,
+    pub label_en: String,
+    pub created_nodes: Vec<String>,
+    pub step_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionLabels {
+    pub label_fa: Option<String>,
+    pub label_en: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CommandBus {
+    project: ModProject,
+    applied: Vec<TransactionRecord>,
+    redo_stack: Vec<TransactionRecord>,
+    audit: Vec<AuditEntry>,
+    next_seq: u64,
+    revision: u64,
+}
+
+impl CommandBus {
+    pub fn new(project: ModProject) -> Self {
+        Self {
+            project,
+            applied: Vec::new(),
+            redo_stack: Vec::new(),
+            audit: Vec::new(),
+            next_seq: 1,
+            revision: 0,
+        }
+    }
+
+    pub fn project(&self) -> &ModProject {
+        &self.project
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn history(&self) -> &[TransactionRecord] {
+        &self.applied
+    }
+
+    pub fn redo_stack(&self) -> &[TransactionRecord] {
+        &self.redo_stack
+    }
+
+    pub fn audit(&self) -> &[AuditEntry] {
+        &self.audit
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.applied.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
+    pub fn restore_history(
+        &mut self,
+        history: Vec<TransactionRecord>,
+        redo: Vec<TransactionRecord>,
+    ) {
+        let max_seq = history
+            .iter()
+            .chain(redo.iter())
+            .map(|r| r.seq)
+            .max()
+            .unwrap_or(0);
+        self.applied = history;
+        self.redo_stack = redo;
+        self.next_seq = max_seq + 1;
+    }
+
+    /// Apply one command as a single-command transaction.
+    pub fn apply(&mut self, command: Command, actor: Actor) -> Result<ApplyOutcome, BusError> {
+        self.apply_transaction(vec![command], actor, TransactionLabels::default())
+    }
+
+    /// Apply a group of commands all-or-nothing as one undoable transaction.
+    pub fn apply_transaction(
+        &mut self,
+        commands: Vec<Command>,
+        actor: Actor,
+        labels: TransactionLabels,
+    ) -> Result<ApplyOutcome, BusError> {
+        if commands.is_empty() {
+            return Err(BusError::requires(
+                "هیچ کاری برای انجام دادن نیست.",
+                None,
+                "empty transaction",
+            ));
+        }
+        let before_uuids: HashSet<String> = self.project.nodes.keys().cloned().collect();
+        let mut working = self.project.clone();
+        let mut steps = Vec::with_capacity(commands.len());
+        for command in commands {
+            let step = apply_step(&mut working, command)?;
+            steps.push(step);
+        }
+
+        // Project-level contract: validation must never find structural errors
+        // on a state that left the bus through a successful transaction.
+        let report = validate_project(&working);
+        let structural: Vec<String> = report
+            .errors
+            .iter()
+            .filter(|e| e.field == "pixels" || e.field == "grid")
+            .map(|e| format!("{}: {}", e.path, e.field))
+            .collect();
+        if !structural.is_empty() && validate_project(&self.project).errors.is_empty() {
+            return Err(BusError::ensures(
+                "یه چیزی توی پروژه به‌هم ریخته؛ تغییر برنگشت.",
+                None,
+                structural.join("; "),
+            ));
+        }
+
+        let created_nodes: Vec<String> = working
+            .nodes
+            .keys()
+            .filter(|u| !before_uuids.contains(*u))
+            .cloned()
+            .collect();
+        let single_label_fa = steps
+            .first()
+            .map(|s| s.label_fa.clone())
+            .unwrap_or_else(|| "تغییر".to_string());
+        let label_fa = labels.label_fa.unwrap_or_else(|| {
+            if steps.len() == 1 {
+                single_label_fa
+            } else {
+                format!("{} کار با هم انجام شد", steps.len())
+            }
+        });
+        let label_en = labels.label_en.unwrap_or_else(|| {
+            if steps.len() == 1 {
+                steps[0].label_en.clone()
+            } else {
+                format!("{} commands", steps.len())
+            }
+        });
+
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        let record = TransactionRecord {
+            id: format!("tx-{seq}"),
+            seq,
+            label_fa: label_fa.clone(),
+            label_en: label_en.clone(),
+            actor,
+            steps,
+            created_nodes: created_nodes.clone(),
+            redo_commands: Vec::new(),
+        };
+        if !self.redo_stack.is_empty() {
+            let cleared = self.redo_stack.len();
+            self.redo_stack.clear();
+            self.audit.push(AuditEntry {
+                seq,
+                action: "redo_cleared".to_string(),
+                transaction_id: Some(record.id.clone()),
+                actor,
+                label_fa: "شاخهٔ دوباره‌کاری پاک شد".to_string(),
+                detail: format!("{cleared} redo transactions cleared"),
+            });
+        }
+        self.project = working;
+        self.applied.push(record.clone());
+        if self.applied.len() > 500 {
+            self.applied.remove(0);
+        }
+        self.audit.push(AuditEntry {
+            seq,
+            action: "applied".to_string(),
+            transaction_id: Some(record.id.clone()),
+            actor,
+            label_fa: record.label_fa.clone(),
+            detail: format!("{} steps", record.steps.len()),
+        });
+        self.revision += 1;
+
+        Ok(ApplyOutcome {
+            transaction_id: record.id,
+            revision: self.revision,
+            label_fa,
+            label_en,
+            created_nodes,
+            step_count: record.steps.len(),
+        })
+    }
+
+    pub fn undo(&mut self) -> Result<Option<TransactionRecord>, BusError> {
+        let Some(record) = self.applied.pop() else {
+            return Ok(None);
+        };
+        let mut working = self.project.clone();
+        let mut redo_commands = Vec::with_capacity(record.steps.len());
+        for step in record.steps.iter().rev() {
+            match apply_step(&mut working, step.inverse.clone()) {
+                Ok(applied) => redo_commands.push(applied.inverse),
+                Err(err) => {
+                    self.applied.push(record);
+                    return Err(BusError::ensures(
+                        "نتونستم این کار رو برگردونم. یه بار دیگه امتحان کن.",
+                        None,
+                        format!("undo failed: {}", err.detail),
+                    ));
+                }
+            }
+        }
+        redo_commands.reverse();
+        let mut record = record;
+        record.redo_commands = redo_commands;
+        self.project = working;
+        self.redo_stack.push(record.clone());
+        self.revision += 1;
+        self.audit.push(AuditEntry {
+            seq: record.seq,
+            action: "undone".to_string(),
+            transaction_id: Some(record.id.clone()),
+            actor: Actor::User,
+            label_fa: format!("برگشت: {}", record.label_fa),
+            detail: "undo applied inverse steps".to_string(),
+        });
+        Ok(Some(record))
+    }
+
+    pub fn redo(&mut self) -> Result<Option<TransactionRecord>, BusError> {
+        let Some(record) = self.redo_stack.pop() else {
+            return Ok(None);
+        };
+        let mut working = self.project.clone();
+        let replay: Vec<Command> = if record.redo_commands.is_empty() {
+            record.steps.iter().map(|s| s.command.clone()).collect()
+        } else {
+            record.redo_commands.clone()
+        };
+        for command in replay {
+            if let Err(err) = apply_step(&mut working, command) {
+                self.redo_stack.push(record);
+                return Err(BusError::ensures(
+                    "این کار دوباره اجرا نشد؛ شاید چیزی عوض شده.",
+                    None,
+                    format!("redo failed: {}", err.detail),
+                ));
+            }
+        }
+        let mut record = record;
+        record.redo_commands.clear();
+        self.project = working;
+        self.applied.push(record.clone());
+        self.revision += 1;
+        self.audit.push(AuditEntry {
+            seq: record.seq,
+            action: "redone".to_string(),
+            transaction_id: Some(record.id.clone()),
+            actor: Actor::User,
+            label_fa: format!("دوباره: {}", record.label_fa),
+            detail: "redo re-applied commands".to_string(),
+        });
+        Ok(Some(record))
+    }
+}
+
+fn create_uuid() -> String {
+    Uuid::new_v4().to_string()
+}
+
+fn require_mod_namespace(project: &ModProject, id: &str, kind_fa: &str) -> Result<(), BusError> {
+    validate_registry_id(id).map_err(|err| {
+        BusError::requires(
+            "این شناسه درست نیست. شناسه باید شبیه «اسم‌مود:اسم‌شیء» باشه؛ فقط حرف کوچک انگلیسی، عدد و _.",
+            Some("id"),
+            format!("invalid {kind_fa} id {id:?}: {err}"),
+        )
+    })?;
+    let ns = crate::ir::registry_namespace(id).unwrap_or("");
+    if ns != project.meta.mod_id {
+        return Err(BusError::requires(
+            format!(
+                "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                project.meta.mod_id
+            ),
+            Some("id"),
+            format!("namespace {ns:?} != mod id {:?}", project.meta.mod_id),
+        ));
+    }
+    Ok(())
+}
+
+fn unique_registry_id(
+    project: &ModProject,
+    kind: &str,
+    id: &str,
+    ignore_uuid: Option<&str>,
+) -> Result<(), BusError> {
+    let collision = project
+        .nodes
+        .values()
+        .any(|n| n.kind_name() == kind && n.registry_id() == id && Some(n.uuid()) != ignore_uuid);
+    if collision {
+        return Err(BusError::requires(
+            format!(
+                "این شناسه قبلاً برای یه {} دیگه استفاده شده. یه اسم دیگه انتخاب کن.",
+                kind_fa(kind)
+            ),
+            Some("id"),
+            format!("duplicate {kind} id {id}"),
+        ));
+    }
+    Ok(())
+}
+
+fn kind_fa(kind: &str) -> &'static str {
+    match kind {
+        "item" => "آیتم",
+        "block" => "بلوک",
+        "texture" => "بافت",
+        "recipe" => "دستور ساخت",
+        _ => "شیء",
+    }
+}
+
+fn require_texture_ref(
+    project: &ModProject,
+    value: &Option<String>,
+    uuid: &str,
+) -> Result<(), BusError> {
+    if let Some(t) = value {
+        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+            return Err(BusError::requires(
+                "بافت انتخاب‌شده پیدا نشد. یه بافت دیگه انتخاب کن.",
+                Some("textureRef"),
+                format!("texture ref {t} missing"),
+            )
+            .with_node(uuid));
+        }
+    }
+    Ok(())
+}
+
+fn apply_step(project: &mut ModProject, command: Command) -> Result<AppliedStep, BusError> {
+    let spec = command.spec();
+    let forward = command.clone();
+    let result = apply_step_inner(project, command, &spec, &forward)?;
+    Ok(result)
+}
+
+fn apply_step_inner(
+    project: &mut ModProject,
+    command: Command,
+    spec: &crate::command::CommandSpec,
+    forward: &Command,
+) -> Result<AppliedStep, BusError> {
+    match command {
+        Command::CreateItem {
+            id,
+            name_fa,
+            name_en,
+            max_stack,
+        } => {
+            require_mod_namespace(project, &id, "item")?;
+            unique_registry_id(project, "item", &id, None)?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای آیتم بنویس.",
+                    Some("nameFa"),
+                    "nameFa and nameEn are both empty",
+                ));
+            }
+            let max_stack = max_stack.unwrap_or(64);
+            if max_stack == 0 || max_stack > 99 {
+                return Err(BusError::requires(
+                    "تعداد توی هر دسته باید بین ۱ تا ۹۹ باشه.",
+                    Some("maxStack"),
+                    "max_stack outside 1..=99",
+                ));
+            }
+            let uuid = create_uuid();
+            let node = ItemNode {
+                uuid: uuid.clone(),
+                id,
+                name_fa,
+                name_en,
+                max_stack,
+                rarity: Rarity::Common,
+                glint: false,
+                fire_resistant: false,
+                lore: Vec::new(),
+                tooltip_color: None,
+                texture_ref: None,
+                creative_tab: project.meta.mod_id.clone(),
+            };
+            let label_fa = format!("آیتم «{}» ساخته شد", node.display_name());
+            project.nodes.insert(uuid.clone(), Node::Item(node));
+            if !matches!(project.nodes.get(&uuid), Some(Node::Item(_))) {
+                return Err(BusError::ensures(
+                    "آیتم ساخته‌شده توی پروژه نیست.",
+                    None,
+                    "insert failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: uuid.clone() },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetItemField { uuid, update } => {
+            let Some(existing) = project.item(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این آیتم پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("item {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = item_inverse(&existing, &update);
+            let mut updated = existing.clone();
+            match &update {
+                ItemFieldUpdate::NameFa(v) => {
+                    if v.trim().is_empty() && updated.name_en.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم آیتم نمی‌تونه خالی باشه.",
+                            Some("nameFa"),
+                            "nameFa empty while nameEn empty",
+                        ));
+                    }
+                    updated.name_fa = v.clone();
+                }
+                ItemFieldUpdate::NameEn(v) => {
+                    if v.trim().is_empty() && updated.name_fa.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم انگلیسی آیتم نمی‌تونه خالی باشه.",
+                            Some("nameEn"),
+                            "nameEn empty while nameFa empty",
+                        ));
+                    }
+                    updated.name_en = v.clone();
+                }
+                ItemFieldUpdate::MaxStack(v) => {
+                    if *v == 0 || *v > 99 {
+                        return Err(BusError::requires(
+                            "تعداد توی هر دسته باید بین ۱ تا ۹۹ باشه.",
+                            Some("maxStack"),
+                            "maxStack outside 1..=99",
+                        ));
+                    }
+                    updated.max_stack = *v;
+                }
+                ItemFieldUpdate::Rarity(v) => updated.rarity = *v,
+                ItemFieldUpdate::Glint(v) => updated.glint = *v,
+                ItemFieldUpdate::FireResistant(v) => updated.fire_resistant = *v,
+                ItemFieldUpdate::Lore(v) => updated.lore = v.clone(),
+                ItemFieldUpdate::TooltipColor(v) => {
+                    if let Some(color) = v {
+                        if !valid_hex_color(color) {
+                            return Err(BusError::requires(
+                                "رنگ باید شبیه #ffb454 باشه (علامت # و شش رقم انگلیسی).",
+                                Some("tooltipColor"),
+                                "invalid hex color",
+                            ));
+                        }
+                    }
+                    updated.tooltip_color = v.clone();
+                }
+                ItemFieldUpdate::TextureRef(v) => {
+                    require_texture_ref(project, v, &uuid)?;
+                    updated.texture_ref = v.clone();
+                }
+                ItemFieldUpdate::CreativeTab(v) => {
+                    if v.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
+                            Some("creativeTab"),
+                            "creativeTab empty",
+                        ));
+                    }
+                    updated.creative_tab = v.clone();
+                }
+            }
+            let label_fa = format!(
+                "{} آیتم «{}» عوض شد",
+                item_field_fa(&update),
+                existing.display_name()
+            );
+            project.nodes.insert(uuid.clone(), Node::Item(updated));
+            if !matches!(project.nodes.get(&uuid), Some(Node::Item(_))) {
+                return Err(BusError::ensures(
+                    "تغییر آیتم اعمال نشد.",
+                    None,
+                    "postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetItemField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::CreateBlock {
+            id,
+            name_fa,
+            name_en,
+            hardness,
+            texture_ref,
+        } => {
+            require_mod_namespace(project, &id, "block")?;
+            unique_registry_id(project, "block", &id, None)?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای بلوک بنویس.",
+                    Some("nameFa"),
+                    "nameFa and nameEn are both empty",
+                ));
+            }
+            let hardness = hardness.unwrap_or(3.0);
+            if !(0.0..=100.0).contains(&hardness) || hardness.is_nan() {
+                return Err(BusError::requires(
+                    "سختی بلوک باید بین ۰ تا ۱۰۰ باشه.",
+                    Some("hardness"),
+                    "hardness outside 0..=100",
+                ));
+            }
+            require_texture_ref(project, &texture_ref, "")?;
+            let uuid = create_uuid();
+            let node = BlockNode {
+                uuid: uuid.clone(),
+                id,
+                name_fa,
+                name_en,
+                hardness,
+                resistance: hardness.max(1.0),
+                tool: BlockTool::None,
+                tool_tier: ToolTier::Wood,
+                light: 0,
+                sound_group: "stone".to_string(),
+                map_color: "stone".to_string(),
+                shape: BlockShape::Cube,
+                blockstate_props: Default::default(),
+                loot_ref: None,
+                tags: Vec::new(),
+                texture_ref,
+                creative_tab: project.meta.mod_id.clone(),
+            };
+            let label_fa = format!("بلوک «{}» ساخته شد", node.display_name());
+            project.nodes.insert(uuid.clone(), Node::Block(node));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: uuid.clone() },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetBlockField { uuid, update } => {
+            let Some(existing) = project.block(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بلوک پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("block {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = block_inverse(&existing, &update);
+            let mut updated = existing.clone();
+            match &update {
+                BlockFieldUpdate::NameFa(v) => {
+                    if v.trim().is_empty() && updated.name_en.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم بلوک نمی‌تونه خالی باشه.",
+                            Some("nameFa"),
+                            "nameFa empty while nameEn empty",
+                        ));
+                    }
+                    updated.name_fa = v.clone();
+                }
+                BlockFieldUpdate::NameEn(v) => {
+                    if v.trim().is_empty() && updated.name_fa.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم انگلیسی بلوک نمی‌تونه خالی باشه.",
+                            Some("nameEn"),
+                            "nameEn empty while nameFa empty",
+                        ));
+                    }
+                    updated.name_en = v.clone();
+                }
+                BlockFieldUpdate::Hardness(v) => {
+                    if !(0.0..=100.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "سختی بلوک باید بین ۰ تا ۱۰۰ باشه.",
+                            Some("hardness"),
+                            "hardness outside 0..=100",
+                        ));
+                    }
+                    updated.hardness = *v;
+                }
+                BlockFieldUpdate::Resistance(v) => {
+                    if !(0.0..=100.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "مقاومت بلوک در برابر انفجار باید بین ۰ تا ۱۰۰ باشه.",
+                            Some("resistance"),
+                            "resistance outside 0..=100",
+                        ));
+                    }
+                    updated.resistance = *v;
+                }
+                BlockFieldUpdate::Tool(v) => updated.tool = *v,
+                BlockFieldUpdate::ToolTier(v) => updated.tool_tier = *v,
+                BlockFieldUpdate::Light(v) => {
+                    if *v > 15 {
+                        return Err(BusError::requires(
+                            "نور بلوک باید بین ۰ تا ۱۵ باشه.",
+                            Some("light"),
+                            "light > 15",
+                        ));
+                    }
+                    updated.light = *v;
+                }
+                BlockFieldUpdate::SoundGroup(v) => updated.sound_group = v.clone(),
+                BlockFieldUpdate::MapColor(v) => updated.map_color = v.clone(),
+                BlockFieldUpdate::Shape(v) => updated.shape = *v,
+                BlockFieldUpdate::BlockstateProps(v) => updated.blockstate_props = v.clone(),
+                BlockFieldUpdate::LootRef(v) => {
+                    if let Some(l) = v {
+                        if !project.nodes.contains_key(l) {
+                            return Err(BusError::requires(
+                                "جدول لوت انتخاب‌شده پیدا نشد.",
+                                Some("lootRef"),
+                                format!("loot ref {l} missing"),
+                            ));
+                        }
+                    }
+                    updated.loot_ref = v.clone();
+                }
+                BlockFieldUpdate::Tags(v) => {
+                    if v.iter().any(|t| t.trim().is_empty()) {
+                        return Err(BusError::requires(
+                            "اسم تگ نمی‌تونه خالی باشه.",
+                            Some("tags"),
+                            "empty tag",
+                        ));
+                    }
+                    updated.tags = v.clone();
+                }
+                BlockFieldUpdate::TextureRef(v) => {
+                    require_texture_ref(project, v, &uuid)?;
+                    updated.texture_ref = v.clone();
+                }
+                BlockFieldUpdate::CreativeTab(v) => {
+                    if v.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
+                            Some("creativeTab"),
+                            "creativeTab empty",
+                        ));
+                    }
+                    updated.creative_tab = v.clone();
+                }
+            }
+            let label_fa = format!(
+                "{} بلوک «{}» عوض شد",
+                block_field_fa(&update),
+                existing.display_name()
+            );
+            project.nodes.insert(uuid.clone(), Node::Block(updated));
+            if !matches!(project.nodes.get(&uuid), Some(Node::Block(_))) {
+                return Err(BusError::ensures(
+                    "تغییر بلوک اعمال نشد.",
+                    None,
+                    "postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetBlockField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::CreateTexture {
+            id,
+            size,
+            fill_rgba,
+            provenance,
+        } => {
+            require_mod_namespace(project, &id, "texture")?;
+            unique_registry_id(project, "texture", &id, None)?;
+            if !matches!(size, 16 | 32 | 64 | 128) {
+                return Err(BusError::requires(
+                    "اندازهٔ بافت باید ۱۶، ۳۲، ۶۴ یا ۱۲۸ پیکسل باشه.",
+                    Some("size"),
+                    "texture size not in {16,32,64,128}",
+                ));
+            }
+            let count = (size as usize) * (size as usize);
+            let mut pixels = Vec::with_capacity(count * 4);
+            for _ in 0..count {
+                pixels.extend_from_slice(&fill_rgba);
+            }
+            let uuid = create_uuid();
+            let palette = vec![format!(
+                "#{:02x}{:02x}{:02x}",
+                fill_rgba[0], fill_rgba[1], fill_rgba[2]
+            )];
+            let node = TextureNode {
+                uuid: uuid.clone(),
+                id: id.clone(),
+                size,
+                pixels,
+                palette,
+                provenance: provenance.unwrap_or_default(),
+            };
+            project.nodes.insert(uuid.clone(), Node::Texture(node));
+            let check = project
+                .texture(&uuid)
+                .map(|t| t.pixels.len() == count * 4)
+                .unwrap_or(false);
+            if !check {
+                return Err(BusError::ensures(
+                    "بافت ساخته شد ولی تعداد پیکسل‌هاش درست نیست.",
+                    Some("pixels"),
+                    "pixel buffer length mismatch",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: uuid.clone() },
+                label_fa: format!("بافت «{id}» ساخته شد"),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::PaintTexturePixels { uuid, pixels } => {
+            let Some(existing) = project.texture(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بافت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("texture {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            if pixels.is_empty() {
+                return Err(BusError::requires(
+                    "هیچ پیکسلی برای رنگ کردن نیست.",
+                    Some("pixels"),
+                    "empty pixel batch",
+                ));
+            }
+            let mut updated = existing.clone();
+            let mut inverse_patches: Vec<PixelPatch> = Vec::with_capacity(pixels.len());
+            for patch in &pixels {
+                if patch.x >= existing.size || patch.y >= existing.size {
+                    return Err(BusError::requires(
+                        "این پیکسل بیرون از بافت افتاده.",
+                        Some("pixels"),
+                        format!("pixel ({},{}) outside {}", patch.x, patch.y, existing.size),
+                    ));
+                }
+                let idx = ((patch.y as usize) * (existing.size as usize) + (patch.x as usize)) * 4;
+                let old = [
+                    updated.pixels[idx],
+                    updated.pixels[idx + 1],
+                    updated.pixels[idx + 2],
+                    updated.pixels[idx + 3],
+                ];
+                inverse_patches.push(PixelPatch {
+                    x: patch.x,
+                    y: patch.y,
+                    rgba: old,
+                });
+                updated.pixels[idx..idx + 4].copy_from_slice(&patch.rgba);
+            }
+            inverse_patches.reverse();
+            let label_fa = format!("{} پیکسل از بافت «{}» رنگ شد", pixels.len(), existing.id);
+            project.nodes.insert(uuid.clone(), Node::Texture(updated));
+            let after = project.texture(&uuid).map(|t| t.pixels.len()).unwrap_or(0);
+            if after != existing.pixels.len() {
+                return Err(BusError::ensures(
+                    "اندازهٔ بافت بعد از رنگ کردن عوض شد.",
+                    Some("pixels"),
+                    "pixel len changed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::PaintTexturePixels {
+                    uuid,
+                    pixels: inverse_patches,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::CreateRecipe {
+            id,
+            result,
+            result_count,
+            recipe_type,
+        } => {
+            require_mod_namespace(project, &id, "recipe")?;
+            unique_registry_id(project, "recipe", &id, None)?;
+            if !matches!(
+                project.nodes.get(&result),
+                Some(Node::Item(_)) | Some(Node::Block(_))
+            ) {
+                return Err(BusError::requires(
+                    "نتیجهٔ دستور ساخت پیدا نشد. یه آیتم یا بلوک انتخاب کن.",
+                    Some("result"),
+                    format!("recipe result {result} missing"),
+                ));
+            }
+            let result_count = result_count.unwrap_or(1);
+            if result_count == 0 || result_count > 64 {
+                return Err(BusError::requires(
+                    "تعداد خروجی باید بین ۱ تا ۶۴ باشه.",
+                    Some("resultCount"),
+                    "result_count outside 1..=64",
+                ));
+            }
+            let uuid = create_uuid();
+            let node = RecipeNode {
+                uuid: uuid.clone(),
+                id: id.clone(),
+                recipe_type: recipe_type.unwrap_or(RecipeType::Shaped),
+                grid: RecipeNode::empty_grid(),
+                result: Some(result),
+                result_count,
+                group: None,
+            };
+            let grid_ok = node.grid.len() == 9;
+            project.nodes.insert(uuid.clone(), Node::Recipe(node));
+            if !grid_ok {
+                return Err(BusError::ensures(
+                    "جدول دستور ساخت ۹ خانه‌ای نشد.",
+                    None,
+                    "grid != 9",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: uuid.clone() },
+                label_fa: format!("دستور ساخت «{id}» ساخته شد"),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetRecipeCell { uuid, x, y, value } => {
+            let Some(existing) = project.recipe(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این دستور ساخت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("recipe {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            if x >= 3 || y >= 3 {
+                return Err(BusError::requires(
+                    "خانهٔ جدول فقط ۳ در ۳ هست.",
+                    Some("grid"),
+                    format!("cell ({x},{y}) outside 3x3"),
+                ));
+            }
+            if let Some(item_uuid) = &value {
+                if !matches!(project.nodes.get(item_uuid), Some(Node::Item(_))) {
+                    return Err(BusError::requires(
+                        "برای دستور ساخت فقط می‌تونی آیتم بذاری.",
+                        Some("grid"),
+                        format!("cell ref {item_uuid} is not an item"),
+                    ));
+                }
+            }
+            let idx = (y as usize) * 3 + (x as usize);
+            let old_value = existing.grid.get(idx).cloned().flatten();
+            let mut updated = existing.clone();
+            if updated.grid.len() != 9 {
+                updated.grid.resize(9, None);
+            }
+            updated.grid[idx] = value;
+            project.nodes.insert(uuid.clone(), Node::Recipe(updated));
+            let after = project.recipe(&uuid).map(|r| r.grid.len()).unwrap_or(0);
+            if after != 9 {
+                return Err(BusError::ensures(
+                    "جدول دستور ساخت ۹ خانه‌ای نشد.",
+                    None,
+                    "grid != 9",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetRecipeCell {
+                    uuid,
+                    x,
+                    y,
+                    value: old_value,
+                },
+                label_fa: format!("خانهٔ ({},{}) دستور ساخت عوض شد", x + 1, y + 1),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetLangEntry { key, fa, en } => {
+            if key.trim().is_empty() {
+                return Err(BusError::requires(
+                    "کلید متن نمی‌تونه خالی باشه.",
+                    Some("key"),
+                    "lang key empty",
+                ));
+            }
+            if fa.trim().is_empty() && en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "حداقل یه ترجمه (فارسی یا انگلیسی) بنویس.",
+                    Some("fa"),
+                    "lang fa/en both empty",
+                ));
+            }
+            let existing = project.nodes.values().find_map(|n| match n {
+                Node::LangEntry(l) if l.key == key => Some(l.clone()),
+                _ => None,
+            });
+            if let Some(old) = existing {
+                let mut updated = old.clone();
+                updated.fa = fa.clone();
+                updated.en = en.clone();
+                project
+                    .nodes
+                    .insert(old.uuid.clone(), Node::LangEntry(updated));
+                Ok(AppliedStep {
+                    command: forward.clone(),
+                    inverse: Command::SetLangEntry {
+                        key: key.clone(),
+                        fa: old.fa,
+                        en: old.en,
+                    },
+                    label_fa: format!("متن «{key}» ذخیره شد"),
+                    label_en: spec.name_en.to_string(),
+                })
+            } else {
+                let uuid = create_uuid();
+                let node = LangEntryNode {
+                    uuid: uuid.clone(),
+                    key: key.clone(),
+                    fa,
+                    en,
+                };
+                project.nodes.insert(uuid.clone(), Node::LangEntry(node));
+                Ok(AppliedStep {
+                    command: forward.clone(),
+                    inverse: Command::DeleteNode { uuid },
+                    label_fa: format!("متن «{key}» ذخیره شد"),
+                    label_en: spec.name_en.to_string(),
+                })
+            }
+        }
+        Command::RenameRegistryId { uuid, new_id } => {
+            let Some(existing) = project.nodes.get(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این شیء پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("node {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            if matches!(existing, Node::LangEntry(_)) {
+                return Err(BusError::requires(
+                    "کلید متن زبان رو نمی‌شه با این دستور عوض کرد؛ از خودِ فیلد متن استفاده کن.",
+                    Some("id"),
+                    "RenameRegistryId refuses LangEntry",
+                ));
+            }
+            require_mod_namespace(project, &new_id, existing.kind_name())?;
+            unique_registry_id(project, existing.kind_name(), &new_id, Some(&uuid))?;
+            let old_id = existing.registry_id().to_string();
+            let old_path = registry_path(&old_id).unwrap_or("").to_string();
+            let new_path = registry_path(&new_id).unwrap_or("").to_string();
+            let prefix_kind = match existing {
+                Node::Item(_) => "item",
+                Node::Block(_) => "block",
+                Node::Texture(_) => "texture",
+                Node::Recipe(_) => "recipe",
+                Node::LangEntry(_) => unreachable!(),
+            };
+            let old_prefix = format!(
+                "{prefix_kind}.{}.{}",
+                project.meta.mod_id,
+                old_path.replace('/', ".")
+            );
+            let new_prefix = format!(
+                "{prefix_kind}.{}.{}",
+                project.meta.mod_id,
+                new_path.replace('/', ".")
+            );
+            let mut renamed = existing.clone();
+            match &mut renamed {
+                Node::Item(n) => n.id = new_id.clone(),
+                Node::Block(n) => n.id = new_id.clone(),
+                Node::Texture(n) => n.id = new_id.clone(),
+                Node::Recipe(n) => n.id = new_id.clone(),
+                Node::LangEntry(_) => unreachable!(),
+            }
+            project.nodes.insert(uuid.clone(), renamed);
+            // Rewrite explicit lang keys that follow the registry id.
+            let keys: Vec<(String, String)> = project
+                .nodes
+                .values()
+                .filter_map(|n| match n {
+                    Node::LangEntry(l) => Some((l.uuid.clone(), l.key.clone())),
+                    _ => None,
+                })
+                .collect();
+            for (lang_uuid, key) in keys {
+                let updated_key = if key == old_prefix {
+                    Some(new_prefix.clone())
+                } else if let Some(rest) = key.strip_prefix(&format!("{old_prefix}.")) {
+                    Some(format!("{new_prefix}.{rest}"))
+                } else {
+                    None
+                };
+                if let Some(k) = updated_key {
+                    if let Some(Node::LangEntry(l)) = project.nodes.get_mut(&lang_uuid) {
+                        l.key = k;
+                    }
+                }
+            }
+            let now_id = project
+                .nodes
+                .get(&uuid)
+                .map(|n| n.registry_id().to_string());
+            if now_id.as_deref() != Some(new_id.as_str()) {
+                return Err(BusError::ensures(
+                    "شناسه عوض نشد.",
+                    Some("id"),
+                    "postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RenameRegistryId {
+                    uuid,
+                    new_id: old_id.clone(),
+                },
+                label_fa: format!("شناسهٔ «{old_id}» شد «{new_id}»"),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::DeleteNode { uuid } => {
+            let Some(existing) = project.nodes.get(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این شیء پیدا نشد؛ شاید قبلاً حذف شده.",
+                    None,
+                    format!("node {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let refs = referrers_of(project, &uuid);
+            if !refs.is_empty() {
+                let list = refs
+                    .iter()
+                    .map(|(_, id, fields)| format!("{id} ({})", fields.join(", ")))
+                    .collect::<Vec<_>>()
+                    .join("، ");
+                return Err(BusError::requires(
+                    format!(
+                        "اول باید از «{}» استفاده‌هایی که شده رو برداری؛ این‌ها بهش وصل‌اند: {list}",
+                        existing.display_name()
+                    ),
+                    None,
+                    format!("referenced by {}", list),
+                )
+                .with_node(&uuid));
+            }
+            let label_fa = format!("«{}» حذف شد", existing.display_name());
+            project.nodes.remove(&uuid);
+            if project.nodes.contains_key(&uuid) {
+                return Err(BusError::ensures(
+                    "حذف انجام نشد.",
+                    None,
+                    "node still present",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreNode { node: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreNode { node } => {
+            let uuid = node.uuid().to_string();
+            if project.nodes.contains_key(&uuid) {
+                return Err(BusError::requires(
+                    "این شیء از قبل توی پروژه هست.",
+                    None,
+                    format!("node {uuid} already exists"),
+                ));
+            }
+            project.nodes.insert(uuid.clone(), node.clone());
+            if !project.nodes.contains_key(&uuid) {
+                return Err(BusError::ensures(
+                    "بازگردانی انجام نشد.",
+                    None,
+                    "restore failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa: format!("«{}» برگشت", node.display_name()),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+    }
+}
+
+fn item_field_fa(update: &ItemFieldUpdate) -> &'static str {
+    match update {
+        ItemFieldUpdate::NameFa(_) => "اسم فارسی",
+        ItemFieldUpdate::NameEn(_) => "اسم انگلیسی",
+        ItemFieldUpdate::MaxStack(_) => "تعداد در دسته",
+        ItemFieldUpdate::Rarity(_) => "کمیابی",
+        ItemFieldUpdate::Glint(_) => "درخشش",
+        ItemFieldUpdate::FireResistant(_) => "مقاوم به آتش",
+        ItemFieldUpdate::Lore(_) => "توضیح آیتم",
+        ItemFieldUpdate::TooltipColor(_) => "رنگ اسم",
+        ItemFieldUpdate::TextureRef(_) => "بافت",
+        ItemFieldUpdate::CreativeTab(_) => "تب خلاقیت",
+    }
+}
+
+fn block_field_fa(update: &BlockFieldUpdate) -> &'static str {
+    match update {
+        BlockFieldUpdate::NameFa(_) => "اسم فارسی",
+        BlockFieldUpdate::NameEn(_) => "اسم انگلیسی",
+        BlockFieldUpdate::Hardness(_) => "سختی",
+        BlockFieldUpdate::Resistance(_) => "مقاومت",
+        BlockFieldUpdate::Tool(_) => "ابزار",
+        BlockFieldUpdate::ToolTier(_) => "جنس ابزار",
+        BlockFieldUpdate::Light(_) => "نور",
+        BlockFieldUpdate::SoundGroup(_) => "صدا",
+        BlockFieldUpdate::MapColor(_) => "رنگ نقشه",
+        BlockFieldUpdate::Shape(_) => "شکل",
+        BlockFieldUpdate::BlockstateProps(_) => "حالت‌ها",
+        BlockFieldUpdate::LootRef(_) => "لوت",
+        BlockFieldUpdate::Tags(_) => "تگ‌ها",
+        BlockFieldUpdate::TextureRef(_) => "بافت",
+        BlockFieldUpdate::CreativeTab(_) => "تب خلاقیت",
+    }
+}
+
+fn item_inverse(old: &ItemNode, update: &ItemFieldUpdate) -> ItemFieldUpdate {
+    match update {
+        ItemFieldUpdate::NameFa(_) => ItemFieldUpdate::NameFa(old.name_fa.clone()),
+        ItemFieldUpdate::NameEn(_) => ItemFieldUpdate::NameEn(old.name_en.clone()),
+        ItemFieldUpdate::MaxStack(_) => ItemFieldUpdate::MaxStack(old.max_stack),
+        ItemFieldUpdate::Rarity(_) => ItemFieldUpdate::Rarity(old.rarity),
+        ItemFieldUpdate::Glint(_) => ItemFieldUpdate::Glint(old.glint),
+        ItemFieldUpdate::FireResistant(_) => ItemFieldUpdate::FireResistant(old.fire_resistant),
+        ItemFieldUpdate::Lore(_) => ItemFieldUpdate::Lore(old.lore.clone()),
+        ItemFieldUpdate::TooltipColor(_) => {
+            ItemFieldUpdate::TooltipColor(old.tooltip_color.clone())
+        }
+        ItemFieldUpdate::TextureRef(_) => ItemFieldUpdate::TextureRef(old.texture_ref.clone()),
+        ItemFieldUpdate::CreativeTab(_) => ItemFieldUpdate::CreativeTab(old.creative_tab.clone()),
+    }
+}
+
+fn block_inverse(old: &BlockNode, update: &BlockFieldUpdate) -> BlockFieldUpdate {
+    match update {
+        BlockFieldUpdate::NameFa(_) => BlockFieldUpdate::NameFa(old.name_fa.clone()),
+        BlockFieldUpdate::NameEn(_) => BlockFieldUpdate::NameEn(old.name_en.clone()),
+        BlockFieldUpdate::Hardness(_) => BlockFieldUpdate::Hardness(old.hardness),
+        BlockFieldUpdate::Resistance(_) => BlockFieldUpdate::Resistance(old.resistance),
+        BlockFieldUpdate::Tool(_) => BlockFieldUpdate::Tool(old.tool),
+        BlockFieldUpdate::ToolTier(_) => BlockFieldUpdate::ToolTier(old.tool_tier),
+        BlockFieldUpdate::Light(_) => BlockFieldUpdate::Light(old.light),
+        BlockFieldUpdate::SoundGroup(_) => BlockFieldUpdate::SoundGroup(old.sound_group.clone()),
+        BlockFieldUpdate::MapColor(_) => BlockFieldUpdate::MapColor(old.map_color.clone()),
+        BlockFieldUpdate::Shape(_) => BlockFieldUpdate::Shape(old.shape),
+        BlockFieldUpdate::BlockstateProps(_) => {
+            BlockFieldUpdate::BlockstateProps(old.blockstate_props.clone())
+        }
+        BlockFieldUpdate::LootRef(_) => BlockFieldUpdate::LootRef(old.loot_ref.clone()),
+        BlockFieldUpdate::Tags(_) => BlockFieldUpdate::Tags(old.tags.clone()),
+        BlockFieldUpdate::TextureRef(_) => BlockFieldUpdate::TextureRef(old.texture_ref.clone()),
+        BlockFieldUpdate::CreativeTab(_) => BlockFieldUpdate::CreativeTab(old.creative_tab.clone()),
+    }
+}
+
+/// Convenience for tests and callers that need a canonical snapshot.
+pub fn project_fingerprint(project: &ModProject) -> String {
+    canonical_json(project)
+}

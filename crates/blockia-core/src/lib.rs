@@ -1,5 +1,19 @@
+#![allow(clippy::collapsible_if, clippy::manual_map)]
+
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
+
+pub mod bus;
+pub mod command;
+pub mod fixture;
+pub mod ir;
+pub mod validate;
+
+pub use bus::{
+    ApplyOutcome, AuditEntry, BusError, CommandBus, TransactionLabels, TransactionRecord,
+};
+pub use command::{Actor, Command};
+pub use ir::{ModProject, Node};
 
 pub const APP_NAME: &str = "Blockia";
 pub const IR_VERSION: u32 = 1;
@@ -21,6 +35,7 @@ pub fn target_summary() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ir::canonical_json;
 
     #[test]
     fn pins_match_locked_versions() {
@@ -31,5 +46,52 @@ mod tests {
         assert_eq!(TARGET_GRADLE, "9.9.4");
         assert_eq!(TARGET_JAVA, 25);
         assert!(target_summary().contains("26.4.1"));
+    }
+
+    #[test]
+    fn canonical_json_golden_matches() {
+        let project = fixture::slice_project();
+        let json = canonical_json(&project);
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../golden/canonical-project.json"
+            );
+            std::fs::write(path, &json).expect("write golden");
+            return;
+        }
+        let golden = include_str!("../../../golden/canonical-project.json");
+        assert_eq!(json, golden, "canonical project JSON drifted from golden");
+    }
+
+    #[test]
+    fn history_records_carry_persian_labels_and_actor() {
+        use crate::command::{Actor, Command};
+        let mut bus = bus::CommandBus::new(fixture::slice_project());
+        bus.apply(
+            Command::SetItemField {
+                uuid: fixture::fixed_item_uuid(),
+                update: command::ItemFieldUpdate::Glint(false),
+            },
+            Actor::Agent,
+        )
+        .expect("apply");
+        let history = bus.history();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].actor, Actor::Agent);
+        assert_eq!(history[0].actor.label_fa(), "دستیار");
+        assert!(history[0].label_fa.contains("درخشش"));
+        assert_eq!(history[0].steps[0].label_en, "SetItemField");
+        assert_eq!(history[0].id, "tx-1");
+    }
+
+    #[test]
+    fn serialize_parse_serialize_is_stable() {
+        let project = fixture::slice_project();
+        let first = canonical_json(&project);
+        let parsed = ir::parse_project(&first).expect("parse canonical");
+        let second = canonical_json(&parsed);
+        assert_eq!(first, second);
+        assert_eq!(project, parsed);
     }
 }

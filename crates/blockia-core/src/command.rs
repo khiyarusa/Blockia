@@ -1,0 +1,411 @@
+//! Typed Command Bus vocabulary (docs/01, docs/14). Every mutation declares a
+//! Persian history label plus requires/ensures clauses in its spec.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::ir::{BlockShape, BlockTool, Node, Provenance, Rarity, RecipeType, ToolTier};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Actor {
+    User,
+    Agent,
+    Template,
+    Import,
+    Migration,
+}
+
+impl Actor {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            Actor::User => "تو",
+            Actor::Agent => "دستیار",
+            Actor::Template => "قالب",
+            Actor::Import => "ورود",
+            Actor::Migration => "ارتقای پروژه",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Actor::User => "user",
+            Actor::Agent => "spark",
+            Actor::Template => "template",
+            Actor::Import => "import",
+            Actor::Migration => "migrate",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PixelPatch {
+    pub x: u16,
+    pub y: u16,
+    pub rgba: [u8; 4],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ItemFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    MaxStack(u8),
+    Rarity(Rarity),
+    Glint(bool),
+    FireResistant(bool),
+    Lore(Vec<String>),
+    TooltipColor(Option<String>),
+    TextureRef(Option<String>),
+    CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum BlockFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Hardness(f32),
+    Resistance(f32),
+    Tool(BlockTool),
+    ToolTier(ToolTier),
+    Light(u8),
+    SoundGroup(String),
+    MapColor(String),
+    Shape(BlockShape),
+    BlockstateProps(BTreeMap<String, String>),
+    LootRef(Option<String>),
+    Tags(Vec<String>),
+    TextureRef(Option<String>),
+    CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "cmd", rename_all_fields = "camelCase")]
+pub enum Command {
+    CreateItem {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        max_stack: Option<u8>,
+    },
+    SetItemField {
+        uuid: String,
+        update: ItemFieldUpdate,
+    },
+    CreateBlock {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        hardness: Option<f32>,
+        texture_ref: Option<String>,
+    },
+    SetBlockField {
+        uuid: String,
+        update: BlockFieldUpdate,
+    },
+    CreateTexture {
+        id: String,
+        size: u16,
+        fill_rgba: [u8; 4],
+        provenance: Option<Provenance>,
+    },
+    PaintTexturePixels {
+        uuid: String,
+        pixels: Vec<PixelPatch>,
+    },
+    CreateRecipe {
+        id: String,
+        result: String,
+        result_count: Option<u8>,
+        recipe_type: Option<RecipeType>,
+    },
+    SetRecipeCell {
+        uuid: String,
+        x: u8,
+        y: u8,
+        value: Option<String>,
+    },
+    SetLangEntry {
+        key: String,
+        fa: String,
+        en: String,
+    },
+    RenameRegistryId {
+        uuid: String,
+        new_id: String,
+    },
+    DeleteNode {
+        uuid: String,
+    },
+    /// Internal inverse patch: restore a deleted node verbatim.
+    RestoreNode {
+        node: Node,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandSpec {
+    pub name_en: &'static str,
+    pub label_fa: &'static str,
+    pub requires: Vec<&'static str>,
+    pub ensures: Vec<&'static str>,
+}
+
+impl Command {
+    pub fn spec(&self) -> CommandSpec {
+        match self {
+            Command::CreateItem { .. } => CommandSpec {
+                name_en: "CreateItem",
+                label_fa: "آیتم ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique item id",
+                    "max stack 1..=99",
+                ],
+                ensures: vec![
+                    "item node exists with stable uuid",
+                    "registry id unique among items",
+                ],
+            },
+            Command::SetItemField { .. } => CommandSpec {
+                name_en: "SetItemField",
+                label_fa: "تنظیم آیتم عوض شد",
+                requires: vec![
+                    "item exists",
+                    "field value valid",
+                    "texture ref resolves when set",
+                ],
+                ensures: vec![
+                    "item field has new value",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::CreateBlock { .. } => CommandSpec {
+                name_en: "CreateBlock",
+                label_fa: "بلوک ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique block id",
+                    "hardness 0..=100",
+                ],
+                ensures: vec![
+                    "block node exists with stable uuid",
+                    "texture ref resolves when set",
+                ],
+            },
+            Command::SetBlockField { .. } => CommandSpec {
+                name_en: "SetBlockField",
+                label_fa: "تنظیم بلوک عوض شد",
+                requires: vec![
+                    "block exists",
+                    "field value in range",
+                    "texture ref resolves when set",
+                ],
+                ensures: vec![
+                    "block field has new value",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::CreateTexture { .. } => CommandSpec {
+                name_en: "CreateTexture",
+                label_fa: "بافت ساخته شد",
+                requires: vec![
+                    "valid texture id",
+                    "unique texture id",
+                    "size in {16,32,64,128}",
+                ],
+                ensures: vec!["pixel buffer length = size*size*4", "provenance present"],
+            },
+            Command::PaintTexturePixels { .. } => CommandSpec {
+                name_en: "PaintTexturePixels",
+                label_fa: "بافت رنگ شد",
+                requires: vec![
+                    "texture exists",
+                    "stroke has at least one pixel",
+                    "all pixels inside bounds",
+                ],
+                ensures: vec![
+                    "pixel buffer unchanged in length",
+                    "inverse restores previous pixels",
+                ],
+            },
+            Command::CreateRecipe { .. } => CommandSpec {
+                name_en: "CreateRecipe",
+                label_fa: "دستور ساخت ساخته شد",
+                requires: vec![
+                    "valid registry id",
+                    "unique recipe id",
+                    "result resolves",
+                    "result count 1..=64",
+                ],
+                ensures: vec!["recipe has 3x3 grid and result", "result reference exists"],
+            },
+            Command::SetRecipeCell { .. } => CommandSpec {
+                name_en: "SetRecipeCell",
+                label_fa: "خانهٔ دستور ساخت عوض شد",
+                requires: vec![
+                    "recipe exists",
+                    "x,y in 0..3",
+                    "cell item resolves when set",
+                ],
+                ensures: vec!["grid length stays 9", "inverse restores previous cell"],
+            },
+            Command::SetLangEntry { .. } => CommandSpec {
+                name_en: "SetLangEntry",
+                label_fa: "متن زبان ذخیره شد",
+                requires: vec!["key non-empty", "fa or en text present"],
+                ensures: vec![
+                    "lang entry exists for key",
+                    "inverse restores previous text",
+                ],
+            },
+            Command::RenameRegistryId { .. } => CommandSpec {
+                name_en: "RenameRegistryId",
+                label_fa: "شناسه عوض شد",
+                requires: vec![
+                    "node exists (not LangEntry)",
+                    "new id valid and unique in its registry",
+                ],
+                ensures: vec!["all references resolve", "lang keys rewritten"],
+            },
+            Command::DeleteNode { .. } => CommandSpec {
+                name_en: "DeleteNode",
+                label_fa: "حذف شد",
+                requires: vec!["node exists", "no other node references it"],
+                ensures: vec!["node absent", "inverse restores the exact node"],
+            },
+            Command::RestoreNode { .. } => CommandSpec {
+                name_en: "RestoreNode",
+                label_fa: "بازگردانی شد",
+                requires: vec!["uuid not present", "node snapshot valid"],
+                ensures: vec!["node present verbatim"],
+            },
+        }
+    }
+
+    pub fn label_fa(&self, project: &crate::ir::ModProject) -> String {
+        match self {
+            Command::CreateItem {
+                name_fa, name_en, ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    name_en
+                } else {
+                    name_fa
+                };
+                format!("آیتم «{name}» ساخته شد")
+            }
+            Command::SetItemField { uuid, update } => {
+                let name = project
+                    .item(uuid)
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ItemFieldUpdate::NameFa(_) => "اسم فارسی",
+                    ItemFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    ItemFieldUpdate::MaxStack(_) => "تعداد در دسته",
+                    ItemFieldUpdate::Rarity(_) => "کمیابی",
+                    ItemFieldUpdate::Glint(_) => "درخشش",
+                    ItemFieldUpdate::FireResistant(_) => "مقاوم به آتش",
+                    ItemFieldUpdate::Lore(_) => "توضیح آیتم",
+                    ItemFieldUpdate::TooltipColor(_) => "رنگ اسم",
+                    ItemFieldUpdate::TextureRef(_) => "بافت",
+                    ItemFieldUpdate::CreativeTab(_) => "تب خلاقیت",
+                };
+                format!("{field} آیتم «{name}» عوض شد")
+            }
+            Command::CreateBlock {
+                name_fa, name_en, ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    name_en
+                } else {
+                    name_fa
+                };
+                format!("بلوک «{name}» ساخته شد")
+            }
+            Command::SetBlockField { uuid, update } => {
+                let name = project
+                    .block(uuid)
+                    .map(|b| b.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    BlockFieldUpdate::NameFa(_) => "اسم فارسی",
+                    BlockFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    BlockFieldUpdate::Hardness(_) => "سختی",
+                    BlockFieldUpdate::Resistance(_) => "مقاومت",
+                    BlockFieldUpdate::Tool(_) => "ابزار",
+                    BlockFieldUpdate::ToolTier(_) => "جنس ابزار",
+                    BlockFieldUpdate::Light(_) => "نور",
+                    BlockFieldUpdate::SoundGroup(_) => "صدا",
+                    BlockFieldUpdate::MapColor(_) => "رنگ نقشه",
+                    BlockFieldUpdate::Shape(_) => "شکل",
+                    BlockFieldUpdate::BlockstateProps(_) => "حالت‌ها",
+                    BlockFieldUpdate::LootRef(_) => "لوت",
+                    BlockFieldUpdate::Tags(_) => "تگ‌ها",
+                    BlockFieldUpdate::TextureRef(_) => "بافت",
+                    BlockFieldUpdate::CreativeTab(_) => "تب خلاقیت",
+                };
+                format!("{field} بلوک «{name}» عوض شد")
+            }
+            Command::CreateTexture { id, .. } => format!("بافت «{id}» ساخته شد"),
+            Command::PaintTexturePixels { uuid, pixels } => {
+                let name = project
+                    .texture(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("{} پیکسل از بافت «{name}» رنگ شد", pixels.len())
+            }
+            Command::CreateRecipe { id, .. } => format!("دستور ساخت «{id}» ساخته شد"),
+            Command::SetRecipeCell { uuid, .. } => {
+                let name = project
+                    .recipe(uuid)
+                    .map(|r| r.id.clone())
+                    .unwrap_or_default();
+                format!("جدول دستور ساخت «{name}» عوض شد")
+            }
+            Command::SetLangEntry { key, .. } => format!("متن «{key}» ذخیره شد"),
+            Command::RenameRegistryId { uuid, new_id } => {
+                let old = project
+                    .nodes
+                    .get(uuid)
+                    .map(|n| n.registry_id().to_string())
+                    .unwrap_or_default();
+                format!("شناسهٔ «{old}» شد «{new_id}»")
+            }
+            Command::DeleteNode { uuid } => {
+                let name = project
+                    .nodes
+                    .get(uuid)
+                    .map(|n| n.display_name())
+                    .unwrap_or_default();
+                format!("«{name}» حذف شد")
+            }
+            Command::RestoreNode { node } => format!("«{}» برگشت", node.display_name()),
+        }
+    }
+}
+
+impl crate::ir::ItemNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+impl crate::ir::BlockNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
