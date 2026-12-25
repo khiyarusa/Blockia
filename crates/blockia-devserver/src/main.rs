@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use blockia_core::bridge::Bridge;
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 
 fn content_type(path: &Path) -> &'static str {
@@ -40,7 +41,7 @@ fn find_file(dist: &Path, url_path: &str) -> Option<PathBuf> {
     };
     if candidate.is_file() {
         Some(candidate)
-    } else if dist.join("index.html").is_file() {
+    } else if !clean.starts_with("api/") && dist.join("index.html").is_file() {
         Some(dist.join("index.html"))
     } else {
         None
@@ -50,6 +51,8 @@ fn find_file(dist: &Path, url_path: &str) -> Option<PathBuf> {
 fn main() {
     let mut port: u16 = 4173;
     let mut dist = PathBuf::from("frontend/dist");
+    let mut demo = false;
+    let mut project_dir: Option<PathBuf> = None;
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1;
     while i < args.len() {
@@ -62,11 +65,27 @@ fn main() {
                 dist = PathBuf::from(&args[i + 1]);
                 i += 1;
             }
+            "--demo" => {
+                demo = true;
+            }
+            "--project-dir" if i + 1 < args.len() => {
+                project_dir = Some(PathBuf::from(&args[i + 1]));
+                i += 1;
+            }
             _ => {}
         }
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
+    let mut bridge = if demo {
+        Bridge::new_demo()
+    } else {
+        Bridge::new_empty()
+    };
+    if let Some(dir) = project_dir {
+        bridge.set_project_dir(dir);
+    }
+    let bridge = Arc::new(Mutex::new(bridge));
     let addr = format!("127.0.0.1:{port}");
     let server = Server::http(&addr).expect("bind devserver");
     eprintln!(
@@ -75,33 +94,34 @@ fn main() {
     );
 
     for request in server.incoming_requests() {
-        if let Err(err) = handle(request, &dist) {
+        if let Err(err) = handle(request, &dist, &bridge) {
             eprintln!("request error: {err}");
         }
     }
 }
 
-fn handle(request: Request, dist: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn handle(
+    mut request: Request,
+    dist: &Path,
+    bridge: &Arc<Mutex<Bridge>>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let url = request.url().split('?').next().unwrap_or("/").to_string();
-    if url == "/api/health" {
-        let body = serde_json::json!({
-            "ok": true,
-            "app": blockia_core::APP_NAME,
-            "target": blockia_core::target_summary(),
-            "irVersion": blockia_core::IR_VERSION,
-        })
-        .to_string();
-        request.respond(json_response(body, 200))?;
+    let method = request.method().as_str().to_string();
+
+    if url.starts_with("/api/") {
+        let mut body = String::new();
+        if method == "POST" {
+            request.as_reader().read_to_string(&mut body)?;
+        }
+        let (status, json) = {
+            let mut guard = bridge.lock().map_err(|_| "bridge lock poisoned")?;
+            guard.handle(&method, &url, &body)
+        };
+        request.respond(json_response(json, status))?;
         return Ok(());
     }
 
-    if url == "/api/snapshot" {
-        let body = serde_json::json!({ "stage": 0, "message": "هیچ پروژه‌ای باز نیست" }).to_string();
-        request.respond(json_response(body, 200))?;
-        return Ok(());
-    }
-
-    if request.method().as_str() == "POST" {
+    if method == "POST" {
         request.respond(Response::empty(StatusCode(404)))?;
         return Ok(());
     }

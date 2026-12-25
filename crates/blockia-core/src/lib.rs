@@ -3,11 +3,14 @@
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
 
+pub mod api;
+pub mod bridge;
 pub mod bus;
 pub mod command;
 pub mod fixture;
 pub mod ir;
 pub mod project_io;
+pub mod suggest;
 pub mod validate;
 
 pub use bus::{
@@ -84,6 +87,39 @@ mod tests {
         assert!(history[0].label_fa.contains("درخشش"));
         assert_eq!(history[0].steps[0].label_en, "SetItemField");
         assert_eq!(history[0].id, "tx-1");
+    }
+
+    #[test]
+    fn export_typescript_bindings() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../frontend/src/lib/generated"
+        );
+        std::fs::create_dir_all(dir).expect("create generated dir");
+        // SAFETY: test runs single-threaded with respect to env mutation in this crate.
+        unsafe {
+            std::env::set_var("TS_RS_EXPORT_DIR", dir);
+            std::env::set_var("TS_RS_IMPORT_EXTENSION", "");
+            std::env::set_var("TS_RS_LARGE_INT", "number");
+        }
+        let cfg = ts_rs::Config::from_env();
+        use ts_rs::TS;
+        api::Snapshot::export_all(&cfg).expect("export Snapshot");
+        command::Command::export_all(&cfg).expect("export Command");
+        api::CommandRequest::export_all(&cfg).expect("export CommandRequest");
+        api::TransactionRequest::export_all(&cfg).expect("export TransactionRequest");
+        api::ActionResponse::export_all(&cfg).expect("export ActionResponse");
+        api::SuggestIdRequest::export_all(&cfg).expect("export SuggestIdRequest");
+        api::SuggestIdResponse::export_all(&cfg).expect("export SuggestIdResponse");
+        api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
+        api::ExportRequest::export_all(&cfg).expect("export ExportRequest");
+        api::ExportResponse::export_all(&cfg).expect("export ExportResponse");
+        api::AgentRunRequest::export_all(&cfg).expect("export AgentRunRequest");
+        api::AgentRunResponse::export_all(&cfg).expect("export AgentRunResponse");
+        api::AgentKeyRequest::export_all(&cfg).expect("export AgentKeyRequest");
+        api::AgentKeyResponse::export_all(&cfg).expect("export AgentKeyResponse");
+        api::SimpleResponse::export_all(&cfg).expect("export SimpleResponse");
+        api::ExportPreview::export_all(&cfg).expect("export ExportPreview");
     }
 
     #[test]

@@ -1,0 +1,138 @@
+[
+  {
+    "name": "stage03-empty-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "شیءهای مود"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-empty-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "شیءهای مود"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-objects-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "شیءهای مود"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-objects-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "شیءهای مود"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-history-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تاریخچه"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-history-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تاریخچه"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-settings-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تنظیمات"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage03-settings-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تنظیمات"
+    },
+    "pass": true
+  }
+]

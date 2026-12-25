@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ir::{BlockShape, BlockTool, Node, Provenance, Rarity, RecipeType, ToolTier};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Actor {
     User,
@@ -39,7 +40,7 @@ impl Actor {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PixelPatch {
     pub x: u16,
@@ -47,7 +48,7 @@ pub struct PixelPatch {
     pub rgba: [u8; 4],
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ItemFieldUpdate {
     NameFa(String),
@@ -62,7 +63,7 @@ pub enum ItemFieldUpdate {
     CreativeTab(String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum BlockFieldUpdate {
     NameFa(String),
@@ -82,7 +83,7 @@ pub enum BlockFieldUpdate {
     CreativeTab(String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "cmd", rename_all_fields = "camelCase")]
 pub enum Command {
     CreateItem {
@@ -146,7 +147,7 @@ pub enum Command {
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandSpec {
     pub name_en: &'static str,

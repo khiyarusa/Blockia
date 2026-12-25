@@ -1,0 +1,380 @@
+<script lang="ts">
+  import { app } from '../lib/state.svelte';
+  import type { Node, TextureNode } from '../lib/types';
+  import Icon from './Icon.svelte';
+  import PixelSwatch from './PixelSwatch.svelte';
+  import logoUrl from '../assets/brand/logo.svg';
+
+  let query = $state('');
+  let filter = $state<'all' | 'item' | 'block' | 'texture' | 'recipe'>('all');
+
+  const kinds = [
+    { id: 'all', label: 'همه' },
+    { id: 'item', label: 'آیتم‌ها' },
+    { id: 'block', label: 'بلوک‌ها' },
+    { id: 'texture', label: 'بافت‌ها' },
+    { id: 'recipe', label: 'دستور ساخت' }
+  ] as const;
+
+  function faCount(n: number): string {
+    return n.toLocaleString('fa-IR');
+  }
+
+  function textureOf(node: Node): TextureNode | null {
+    if (!app.snapshot) return null;
+    if (node.kind === 'texture') return node;
+    if ((node.kind === 'item' || node.kind === 'block') && node.textureRef) {
+      const t = app.snapshot.project.nodes[node.textureRef];
+      if (t && t.kind === 'texture') return t;
+    }
+    return null;
+  }
+
+  function errorsFor(uuid: string): number {
+    if (!app.snapshot) return 0;
+    return app.snapshot.validation.errors.filter((e) => e.nodeUuid === uuid).length;
+  }
+
+  let filtered = $derived.by(() => {
+    let nodes = app.sortedNodes();
+    if (filter !== 'all') nodes = nodes.filter((n) => n.kind === filter);
+    const q = query.trim().toLowerCase();
+    if (q) {
+      nodes = nodes.filter((n) => {
+        const name = nodeName(n).toLowerCase();
+        return (
+          name.includes(q) ||
+          nodeId(n).toLowerCase().includes(q) ||
+          n.kind.includes(q)
+        );
+      });
+    }
+    return nodes;
+  });
+
+  function nodeId(node: Node): string {
+    return node.kind === 'lang_entry' ? node.key : node.id;
+  }
+
+  function nodeName(node: Node): string {
+    if (node.kind === 'item' || node.kind === 'block') {
+      return node.nameFa || node.nameEn || node.id;
+    }
+    if (node.kind === 'lang_entry') return node.key;
+    return node.id;
+  }
+
+  function kindLabel(node: Node): string {
+    switch (node.kind) {
+      case 'item':
+        return 'آیتم';
+      case 'block':
+        return 'بلوک';
+      case 'texture':
+        return 'بافت';
+      case 'recipe':
+        return 'دستور ساخت';
+      case 'lang_entry':
+        return 'متن زبان';
+    }
+  }
+
+  function openNode(node: Node) {
+    app.select(node.uuid);
+    if (node.kind === 'item') app.open('item');
+    else if (node.kind === 'block') app.open('block');
+    else if (node.kind === 'texture') app.open('painter');
+    else if (node.kind === 'recipe') app.open('recipe');
+  }
+</script>
+
+<div class="panel-body">
+  {#if app.snapshot && app.sortedNodes().length === 0}
+    <div class="empty">
+      <div class="empty-art">
+        <img src={logoUrl} alt="" width="46" height="46" />
+      </div>
+      <h3>اینجا خالیه، ولی آماده‌ست!</h3>
+      <p>اولین آیتم یا بلوکت رو بساز؛ بافت و دستور ساخت هم بعدش میان.</p>
+      <div class="row wrap" style="justify-content:center">
+        <button class="btn primary" onclick={() => app.loadDemo()}>
+          <Icon name="sparkle" size={15} />
+          پروژهٔ نمونه
+        </button>
+        <button class="btn" onclick={() => (app.screen = 'settings')}>
+          <Icon name="keyboard" size={15} />
+          میانبرها
+        </button>
+      </div>
+      <p class="faint tiny">پروژهٔ نمونه یه آیتم، یه بلوک، بافت و دستور ساخت آماده داره.</p>
+    </div>
+  {:else}
+    <div class="search-row">
+      <div class="search">
+        <Icon name="search" size={15} />
+        <input
+          class="input"
+          type="search"
+          placeholder="دنبال چی می‌گردی؟"
+          bind:value={query}
+          aria-label="جست‌وجوی شیءها"
+        />
+      </div>
+    </div>
+    <div class="chips" role="tablist" aria-label="نوع شیء">
+      {#each kinds as k (k.id)}
+        <button
+          class="chip"
+          class:active={filter === k.id}
+          role="tab"
+          aria-selected={filter === k.id}
+          onclick={() => (filter = k.id)}
+        >
+          {k.label}
+        </button>
+      {/each}
+    </div>
+    <div class="list-head">
+      <span>{faCount(filtered.length)} شیء</span>
+      <span class="faint">برای باز کردن بزن</span>
+    </div>
+    <div class="list">
+      {#each filtered as node (node.uuid)}
+        {@const tex = textureOf(node)}
+        {@const errs = errorsFor(node.uuid)}
+        <button
+          class="obj"
+          class:selected={app.selectedUuid === node.uuid}
+          onclick={() => openNode(node)}
+          data-kind={node.kind}
+          data-testid={`obj-${nodeId(node)}`}
+        >
+          <div class="thumb">
+            {#if tex}
+              <PixelSwatch pixels={tex.pixels} size={tex.size} display={40} label="" />
+            {:else if node.kind === 'recipe'}
+              <div class="recipe-mini" aria-hidden="true">
+                {#each node.grid as cell}
+                  <span class:filled={!!cell}></span>
+                {/each}
+              </div>
+            {:else}
+              <Icon name={node.kind === 'block' ? 'block' : node.kind === 'lang_entry' ? 'book' : 'item'} size={22} />
+            {/if}
+          </div>
+          <div class="meta">
+            <div class="name ellipsis">{nodeName(node)}</div>
+            <div class="id ltr mono ellipsis">{nodeId(node)}</div>
+          </div>
+          <div class="side">
+            <span class="pill">{kindLabel(node)}</span>
+            {#if errs > 0}
+              <span class="pill danger" title="این شیء یه ایراد داره">
+                <Icon name="warning" size={11} />
+                {faCount(errs)}
+              </span>
+            {/if}
+          </div>
+          <span class="chev"><Icon name="external" size={13} /></span>
+        </button>
+      {/each}
+      {#if filtered.length === 0}
+        <div class="no-result">
+          <Icon name="search" size={20} />
+          <p>چیزی با این اسم پیدا نشد. یه اسم دیگه امتحان کن.</p>
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+  .search-row {
+    flex: 0 0 auto;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline-start: 8px;
+    color: var(--muted);
+    background: rgba(5, 9, 15, 0.45);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .search .input {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    padding-inline-start: 2px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+  .chip {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 99px;
+    padding: 3px 9px;
+    font-size: 11px;
+    line-height: 1.5;
+    transition: all var(--t-fast) var(--ease);
+  }
+  .chip:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .chip.active {
+    color: var(--accent);
+    border-color: rgba(255, 180, 84, 0.4);
+    background: var(--accent-soft);
+  }
+  .list-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--muted);
+    padding: 0 2px;
+    flex: 0 0 auto;
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+    min-height: 0;
+    padding: 2px 2px 8px;
+  }
+  .obj {
+    position: relative;
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    text-align: right;
+    padding: 8px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.022);
+    color: var(--text);
+    transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease),
+      transform var(--t-fast) var(--ease);
+  }
+  .obj:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--border-strong);
+    transform: translateX(-2px);
+  }
+  .obj.selected {
+    border-color: rgba(255, 180, 84, 0.48);
+    background: var(--accent-soft);
+  }
+  .thumb {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: radial-gradient(circle at 40% 30%, #202b3c, #111822);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    overflow: hidden;
+  }
+  .meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .id {
+    color: var(--faint);
+    font-size: 10px;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+  }
+  .chev {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    color: var(--faint);
+    opacity: 0;
+    transition: opacity var(--t-fast) var(--ease);
+  }
+  .obj:hover .chev {
+    opacity: 1;
+  }
+  .recipe-mini {
+    display: grid;
+    grid-template-columns: repeat(3, 5px);
+    gap: 2px;
+  }
+  .recipe-mini span {
+    width: 5px;
+    height: 5px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .recipe-mini span.filled {
+    background: var(--accent);
+  }
+  .no-result,
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 26px 14px;
+    color: var(--muted);
+  }
+  .empty {
+    justify-content: center;
+    flex: 1;
+  }
+  .empty-art {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 35% 25%, #2b3344, #121a26);
+    border: 1px solid var(--border);
+    box-shadow: 0 16px 30px rgba(0, 0, 0, 0.35);
+  }
+  .empty h3 {
+    margin: 4px 0 0;
+    font-size: 15px;
+    color: var(--text);
+  }
+  .empty p {
+    margin: 0;
+    font-size: 12px;
+    max-width: 230px;
+  }
+  .tiny {
+    font-size: 10.5px;
+  }
+</style>

@@ -14,8 +14,9 @@ use crate::ir::{
     validate_registry_id,
 };
 use crate::validate::{referrers_of, valid_hex_color, validate_project};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Error, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Error, Serialize, Deserialize, PartialEq, TS)]
 #[error("{message_fa}")]
 #[serde(rename_all = "camelCase")]
 pub struct BusError {
@@ -61,7 +62,7 @@ impl BusError {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AppliedStep {
     pub command: Command,
@@ -70,7 +71,7 @@ pub struct AppliedStep {
     pub label_en: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionRecord {
     pub id: String,
@@ -86,7 +87,7 @@ pub struct TransactionRecord {
     pub redo_commands: Vec<Command>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditEntry {
     pub seq: u64,
@@ -97,7 +98,7 @@ pub struct AuditEntry {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyOutcome {
     pub transaction_id: String,
@@ -108,7 +109,7 @@ pub struct ApplyOutcome {
     pub step_count: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TransactionLabels {
     pub label_fa: Option<String>,

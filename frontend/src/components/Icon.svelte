@@ -1,0 +1,76 @@
+<script lang="ts">
+  interface Props {
+    name: string;
+    size?: number;
+    stroke?: number;
+    label?: string;
+  }
+  let { name, size = 18, stroke = 1.7, label }: Props = $props();
+
+  // Original Blockia SVG icon set (drawn for this repo, CC0). No emoji.
+  const icons: Record<string, string> = {
+    cube: `<path d="M12 2.8 20.4 7.4v9.2L12 21.2 3.6 16.6V7.4L12 2.8Z"/><path d="M3.8 7.5 12 12l8.2-4.5M12 12v9.1"/>`,
+    item: `<path d="M12 3 19 7.2v8.1L12 20.5 5 15.3V7.2L12 3Z"/><path d="M12 3v9.2l7-4.9M12 12.2 5 7.3"/><path d="m12 7.2 2.1 2.2-2.1 2.4-2.1-2.4L12 7.2Z" fill="currentColor" stroke="none"/>`,
+    block: `<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/><path d="M8 5.2 16 9.7" opacity=".5"/>`,
+    texture: `<path d="M14.8 4.6 19.4 9.2 9.2 19.4c-1.2 1.2-3.4 1.3-4.6.1-1.2-1.2-1.1-3.4.1-4.6L14.8 4.6Z"/><path d="m12.6 6.8 4.6 4.6M4.8 16.2c1.3.2 2.8 1.7 3 3M18.2 5.8l.9-.9a1.5 1.5 0 0 1 2.1 2.1l-.9.9"/>`,
+    recipe: `<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.2 3.8v16.4M14.8 3.8v16.4M3.8 9.2h16.4M3.8 14.8h16.4"/>`,
+    history: `<path d="M4.2 12a7.8 7.8 0 1 0 2.4-5.6"/><path d="M4 4.8v4.4h4.4"/><path d="M12 7.8V12l2.8 1.7"/>`,
+    export: `<path d="M12 3.5v10.8M8.2 10.7 12 14.5l3.8-3.8"/><path d="M4.5 15.2v3.3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3.3"/>`,
+    agent: `<path d="M12 3.2 13.8 9l5.8 1.8-5.8 1.8L12 18.4l-1.8-5.8L4.4 10.8 10.2 9 12 3.2Z"/><path d="m18.5 15.5.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z" fill="currentColor" stroke="none"/>`,
+    settings: `<path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h5M13 12h7"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="11" cy="12" r="2"/>`,
+    undo: `<path d="M8 5.5 4 9.5l4 4"/><path d="M4 9.5h9.2a5 5 0 0 1 0 10H10"/>`,
+    redo: `<path d="m16 5.5 4 4-4 4"/><path d="M20 9.5h-9.2a5 5 0 0 0 0 10H14"/>`,
+    save: `<path d="M5 4.5h11.5L19.5 7.5V19a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V6A1.5 1.5 0 0 1 6 4.5Z"/><path d="M8 4.8v5h7.2v-5M8 20.2v-6.5h8v6.5"/>`,
+    close: `<path d="m6 6 12 12M18 6 6 18"/>`,
+    plus: `<path d="M12 5v14M5 12h14"/>`,
+    trash: `<path d="M4.5 7h15M9 7V4.8h6V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v5.5M14 11v5.5"/>`,
+    check: `<path d="m5 12.5 4.5 4.5L19 7.5"/>`,
+    warning: `<path d="M12 4 21 19.5H3L12 4Z"/><path d="M12 9.5v4.8M12 17.2v.3"/>`,
+    info: `<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8v.3"/>`,
+    palette: `<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2.3-.9 2.3-2 0-.7-.3-1.2-.3-1.8 0-1 .8-1.8 1.9-1.8h1.7a2.9 2.9 0 0 0 2.9-2.9A8.5 8.5 0 0 0 12 3.5Z"/><circle cx="7.8" cy="11.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.2" cy="7.6" r="1" fill="currentColor" stroke="none"/><circle cx="14.2" cy="7.4" r="1" fill="currentColor" stroke="none"/><circle cx="16.9" cy="10.3" r="1" fill="currentColor" stroke="none"/>`,
+    pencil: `<path d="m4.5 19.5.9-4.4L16.7 3.8a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.9 18.6l-4.4.9Z"/><path d="m14.8 5.7 3.5 3.5"/>`,
+    fill: `<path d="m11 4 7.5 7.5-6.8 6.8a1.7 1.7 0 0 1-2.4 0l-5.1-5.1a1.7 1.7 0 0 1 0-2.4L11 4Z"/><path d="m7.4 7.6-3.2 3.2M19.5 15.5c1 1.6 1 3.5 0 4.4-.8.8-2.4.8-3.2 0-.9-.9-.9-2.8.1-4.4l1.5-2.3 1.6 2.3Z" fill="currentColor" stroke="none"/>`,
+    line: `<path d="m5 19 14-14"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="5" r="1.5" fill="currentColor" stroke="none"/>`,
+    rect: `<rect x="4.5" y="6" width="15" height="12" rx="1.5" stroke-dasharray="2.5 2"/>`,
+    eyedropper: `<path d="m14.5 4.5 5 5M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8 4 20Z"/><path d="m13 7.6 3.4 3.4"/>`,
+    mirror: `<path d="M12 3.5v17" stroke-dasharray="2.5 2.5"/><path d="M9 7.5 4.5 12 9 16.5V7.5ZM15 7.5 19.5 12 15 16.5V7.5Z"/>`,
+    sparkle: `<path d="M11 3.5 12.6 8.4 17.5 10l-4.9 1.6L11 16.5l-1.6-4.9L4.5 10l4.9-1.6L11 3.5Z"/><path d="m18 14 .9 2.6 2.6.9-2.6.9L18 21l-.9-2.6-2.6-.9 2.6-.9L18 14Z"/>`,
+    light: `<circle cx="12" cy="12" r="3.6"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/>`,
+    play: `<path d="M7.5 4.8v14.4L19 12 7.5 4.8Z" fill="currentColor" stroke="none"/>`,
+    stop: `<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>`,
+    folder: `<path d="M3.8 7.2a1.7 1.7 0 0 1 1.7-1.7h4l2 2.2h7a1.7 1.7 0 0 1 1.7 1.7v8.9a1.7 1.7 0 0 1-1.7 1.7H5.5a1.7 1.7 0 0 1-1.7-1.7V7.2Z"/>`,
+    keyboard: `<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6.5 10h1M10 10h1M13.5 10h1M17 10h1M6.5 13.5h1M10 13.5h1M13.5 13.5h4"/>`,
+    shield: `<path d="M12 3.2 19.5 6v6.2c0 4.2-3.2 7.2-7.5 8.6-4.3-1.4-7.5-4.4-7.5-8.6V6L12 3.2Z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/>`,
+    key: `<circle cx="8.2" cy="15.8" r="3.3"/><path d="m10.6 13.4 8.2-8.2M16.2 7.8l2.3 2.3M13.8 10.2l2.3 2.3"/>`,
+    search: `<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>`,
+    eye: `<path d="M2.8 12S6.2 6.2 12 6.2 21.2 12 21.2 12 17.8 17.8 12 17.8 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.6"/>`,
+    chevron: `<path d="m8 10 4 4 4-4"/>`,
+    external: `<path d="M13 5h6v6M19 5l-8 8M11 6H6a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 6 19h10a1.5 1.5 0 0 0 1.5-1.5V13"/>`,
+    refresh: `<path d="M19.5 8.5V4.2M19.5 8.5h-4.3M19.3 8.7A8 8 0 1 0 20 14"/><path d="M19.5 8.5 15.2 8.5"/>`,
+    moon: `<path d="M19 14.5A8 8 0 0 1 9.5 5a7.9 7.9 0 1 0 9.5 9.5Z"/>`,
+    book: `<path d="M4.5 5.5A2 2 0 0 1 6.5 3.5H19v15H6.5a2 2 0 0 0-2 2v-15ZM4.5 18.5A2 2 0 0 1 6.5 16.5H19"/>`
+  };
+</script>
+
+<svg
+  viewBox="0 0 24 24"
+  width={size}
+  height={size}
+  fill="none"
+  stroke="currentColor"
+  stroke-width={stroke}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden={label ? undefined : 'true'}
+  aria-label={label}
+  role={label ? 'img' : undefined}
+>
+  {@html icons[name] ?? icons.cube}
+</svg>
+
+<style>
+  svg {
+    display: block;
+    flex: 0 0 auto;
+  }
+</style>

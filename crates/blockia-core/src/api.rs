@@ -1,0 +1,240 @@
+//! Shared Tauri/devserver request/response DTOs. TypeScript bindings are
+//! generated from these Rust types (ts-rs); the UI never hand-duplicates them.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::bus::{ApplyOutcome, BusError, TransactionLabels};
+use crate::command::{Actor, Command};
+use crate::ir::ModProject;
+use crate::validate::ValidationReport;
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryItem {
+    pub id: String,
+    pub seq: u64,
+    pub label_fa: String,
+    pub label_en: String,
+    pub actor: Actor,
+    pub actor_label_fa: String,
+    pub actor_icon: String,
+    pub step_count: usize,
+    pub created_nodes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentView {
+    pub available: bool,
+    pub key_present: bool,
+    pub keyring_ok: bool,
+    pub running: bool,
+    pub session_cost_cents: f64,
+    pub cost_cap_cents: f64,
+    pub model: String,
+    pub endpoint_host: String,
+    pub checklist: Vec<AgentChecklistItem>,
+    pub cursor: Option<AgentCursor>,
+    pub message: String,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChecklistItem {
+    pub id: String,
+    pub label_fa: String,
+    pub done: bool,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCursor {
+    pub x: f64,
+    pub y: f64,
+    pub visible: bool,
+    pub label_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportView {
+    pub last_export_dir: Option<String>,
+    pub files_changed: usize,
+    pub files_same: usize,
+    pub summary_fa: String,
+    pub jar_path: Option<String>,
+    pub build_status: String,
+    pub build_message_fa: String,
+    pub log_tail: Vec<String>,
+    pub pending_diff: Vec<ExportDiffItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDiffItem {
+    pub path: String,
+    pub status_fa: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BootView {
+    pub state: String,
+    pub message_fa: String,
+    pub done_seen: bool,
+    pub mod_loaded: bool,
+    pub registries_ok: bool,
+    pub recipe_ok: bool,
+    pub clean_shutdown: bool,
+    pub log_lines: Vec<String>,
+    pub log_path: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub project: ModProject,
+    pub revision: u64,
+    pub validation: ValidationReport,
+    pub history: Vec<HistoryItem>,
+    pub redo: Vec<HistoryItem>,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub target: String,
+    pub app_name: String,
+    pub agent: AgentView,
+    pub export: ExportView,
+    pub boot: BootView,
+    /// UI navigation hint set by the Rust agent tools (open_screen/focus).
+    pub focus: Option<FocusHint>,
+    pub last_error: Option<BusError>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusHint {
+    pub screen: Option<String>,
+    pub node_uuid: Option<String>,
+    pub camera: Option<String>,
+    pub cursor: Option<AgentCursor>,
+    pub nonce: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandRequest {
+    pub command: Command,
+    pub actor: Option<Actor>,
+    pub labels: Option<TransactionLabels>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionRequest {
+    pub commands: Vec<Command>,
+    pub actor: Option<Actor>,
+    pub labels: Option<TransactionLabels>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionResponse {
+    pub ok: bool,
+    pub outcome: Option<ApplyOutcome>,
+    pub error: Option<BusError>,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestIdRequest {
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestIdResponse {
+    pub suggestion: String,
+    pub reason_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateTextureRequest {
+    pub uuid: String,
+    pub generator: String,
+    pub seed: u64,
+    pub palette: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRequest {
+    pub dir: Option<String>,
+    pub build: bool,
+    pub confirm_overwrite: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRunRequest {
+    pub prompt: String,
+    pub cost_cap_cents: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRunResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentKeyRequest {
+    pub api_key: String,
+    pub model: String,
+    pub base_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentKeyResponse {
+    pub ok: bool,
+    pub message_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SimpleResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPreview {
+    pub summary_fa: String,
+    pub files: Vec<ExportDiffItem>,
+    pub jar_available: bool,
+    pub jar_path: Option<String>,
+}
+
+/// Request shared by the Rust dev server; typed helpers keep serde local.
+pub fn _assert_ts(_: Option<(&Command, &ActionResponse, &Snapshot)>) {}

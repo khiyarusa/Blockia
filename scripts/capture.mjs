@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// Visual QA + screenshot capture for Blockia (docs/02 checklist).
+// Spawns the Rust devserver against the built frontend, drives real screens,
+// saves PNGs to screenshots/ and writes screenshots/visual-report.json.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { chromium } from '../frontend/node_modules/playwright/index.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+const outDir = resolve(root, 'screenshots');
+mkdirSync(outDir, { recursive: true });
+
+const scenarios = [
+  { name: 'stage03-empty-1280x800', width: 1280, height: 800, demo: false, screen: 'objects' },
+  { name: 'stage03-empty-1024x640', width: 1024, height: 640, demo: false, screen: 'objects' },
+  { name: 'stage03-objects-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_shard' },
+  { name: 'stage03-objects-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_shard' },
+  {
+    name: 'stage03-history-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'history',
+    select: 'firecraft:ember_shard',
+    commands: [{ cmd: 'SetItemField', uuid: '11111111-1111-4111-8111-111111111111', update: { field: 'glint', value: false } }]
+  },
+  { name: 'stage03-history-1024x640', width: 1024, height: 640, demo: true, screen: 'history', select: 'firecraft:ember_shard' },
+  { name: 'stage03-settings-1280x800', width: 1280, height: 800, demo: true, screen: 'settings' },
+  { name: 'stage03-settings-1024x640', width: 1024, height: 640, demo: true, screen: 'settings' }
+];
+
+async function startServer(mode, port) {
+  const args = ['--port', String(port), '--dist', resolve(root, 'frontend/dist')];
+  if (mode === 'demo') args.push('--demo');
+  const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let log = '';
+  proc.stderr.on('data', (d) => (log += String(d)));
+  for (let i = 0; i < 50; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (res.ok) return proc;
+    } catch {
+      // retry
+    }
+    await sleep(100);
+  }
+  proc.kill();
+  throw new Error(`devserver did not start: ${log}`);
+}
+
+async function evaluateChecks(page) {
+  return await page.evaluate(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const stage = document.querySelector('.preview-stage');
+    const rect = stage ? stage.getBoundingClientRect() : null;
+    const canvasShare = rect ? (rect.width * rect.height) / (vw * vh) : 0;
+
+    const vertical = [];
+    const overflow = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = (node.textContent || '').trim();
+      if (text.length < 4) continue;
+      const parent = node.parentElement;
+      if (!parent) continue;
+      const style = getComputedStyle(parent);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+      if ((style.writingMode || '').startsWith('vertical')) {
+        vertical.push({ text: text.slice(0, 30), reason: 'writing-mode', x: parent.getBoundingClientRect().x });
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width > 0 && box.height > box.width * 1.8 && box.width < 22) {
+        vertical.push({ text: text.slice(0, 30), reason: 'narrow-column', x: box.x, width: box.width, height: box.height });
+      }
+      if (box.width > 0 && box.right > vw + 2) {
+        overflow.push({ text: text.slice(0, 30), right: box.right });
+      }
+    }
+    const emojiMatches = [...document.body.innerText.matchAll(/[\u{1F300}-\u{1FAFF}]/gu)].map((m) => m[0]);
+    const bodyText = document.body.innerText;
+    return {
+      canvasShare: Number(canvasShare.toFixed(4)),
+      rtl: document.documentElement.dir === 'rtl' || getComputedStyle(document.body).direction === 'rtl',
+      fontLoaded: document.fonts.check('13px Vazirmatn'),
+      creatorCorner: bodyText.includes('ساختهٔ امین'),
+      verticalText: vertical,
+      overflow,
+      emojiIcons: emojiMatches,
+      title: document.title,
+      appName: window.__blockiaApp?.getSnapshot?.()?.appName ?? null,
+      screen: document.querySelector('.panel-title')?.textContent?.trim() ?? null
+    };
+  });
+}
+
+async function run() {
+  const only = process.argv.slice(2);
+  const selected = only.length ? scenarios.filter((s) => only.includes(s.name)) : scenarios;
+  const modes = [...new Set(selected.map((s) => (s.demo ? 'demo' : 'empty')))];
+  const servers = new Map();
+  let port = 4310;
+  for (const mode of modes) servers.set(mode, await startServer(mode, port++));
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const report = [];
+  let failed = false;
+
+  for (const sc of selected) {
+    const portForMode = 4310 + modes.indexOf(sc.demo ? 'demo' : 'empty');
+    const context = await browser.newContext({
+      viewport: { width: sc.width, height: sc.height },
+      deviceScaleFactor: 1,
+      locale: 'fa-IR'
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (err) => console.error(`[${sc.name}] pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') console.error(`[${sc.name}] console: ${msg.text()}`);
+    });
+    await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
+
+    if (sc.commands?.length) {
+      await page.evaluate(async (commands) => {
+        for (const command of commands) {
+          await fetch('/api/command', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ command, actor: 'user', labels: null })
+          });
+        }
+      }, sc.commands);
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
+    }
+
+    if (sc.select) {
+      await page.evaluate((id) => window.__blockiaApp.selectByRegistryId(id), sc.select);
+    }
+    if (sc.screen) {
+      await page.evaluate((screen) => window.__blockiaApp.openScreen(screen), sc.screen);
+    }
+    if (sc.eval) {
+      await page.evaluate(sc.eval);
+    }
+    await page.waitForTimeout(650);
+    const checks = await evaluateChecks(page);
+    const name = `${sc.name}.png`;
+    await page.screenshot({ path: resolve(outDir, name) });
+    const pass =
+      checks.canvasShare >= 0.9 &&
+      checks.rtl &&
+      checks.creatorCorner &&
+      checks.verticalText.length === 0 &&
+      checks.overflow.length === 0 &&
+      checks.emojiIcons.length === 0 &&
+      checks.fontLoaded;
+    if (!pass) failed = true;
+    const entry = { name: sc.name, size: `${sc.width}x${sc.height}`, checks, pass };
+    report.push(entry);
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${sc.name} canvas=${(checks.canvasShare * 100).toFixed(1)}% vertical=${checks.verticalText.length} overflow=${checks.overflow.length} font=${checks.fontLoaded}`);
+    if (!pass) console.log(JSON.stringify(checks, null, 2));
+    await context.close();
+  }
+
+  await browser.close();
+  for (const proc of servers.values()) proc.kill();
+  writeFileSync(resolve(outDir, 'visual-report.json'), JSON.stringify(report, null, 2) + '\n');
+  if (failed) process.exit(1);
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

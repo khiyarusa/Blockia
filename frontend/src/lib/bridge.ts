@@ -1,0 +1,80 @@
+// Thin typed bridge to the Rust core. Browser preview/screenshots go through
+// the local Rust devserver `/api/*`; the Tauri shell routes the same requests
+// through one typed Rust command. No project state or heavy logic lives here.
+import type { ActionResponse } from './generated/ActionResponse';
+import type { Command } from './generated/Command';
+import type { TransactionRequest } from './generated/TransactionRequest';
+import type { SuggestIdResponse } from './generated/SuggestIdResponse';
+import type { SimpleResponse } from './generated/SimpleResponse';
+import type { Snapshot } from './generated/Snapshot';
+import type { AgentKeyRequest } from './generated/AgentKeyRequest';
+import type { AgentKeyResponse } from './generated/AgentKeyResponse';
+import type { AgentRunRequest } from './generated/AgentRunRequest';
+import type { AgentRunResponse } from './generated/AgentRunResponse';
+import type { ExportRequest } from './generated/ExportRequest';
+import type { ExportResponse } from './generated/ExportResponse';
+import type { ExportPreview } from './generated/ExportPreview';
+import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
+import type { TransactionLabels } from './generated/TransactionLabels';
+import type { Actor } from './generated/Actor';
+
+type TauriInvoke = (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+
+function tauriInvoke(): TauriInvoke | null {
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: { invoke?: TauriInvoke };
+  };
+  return w.__TAURI_INTERNALS__?.invoke ?? null;
+}
+
+async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const rawBody = body === undefined ? '' : JSON.stringify(body);
+  const invoke = tauriInvoke();
+  if (invoke) {
+    const raw = await invoke('bridge_request', { method, path, body: rawBody });
+    return JSON.parse(String(raw)) as T;
+  }
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+    body: method === 'POST' ? rawBody : undefined
+  });
+  const text = await res.text();
+  if (!text) throw new Error(`empty response ${res.status}`);
+  const parsed = JSON.parse(text);
+  if (!res.ok && parsed && typeof parsed === 'object' && 'error' in parsed) {
+    throw new Error(String(parsed.error));
+  }
+  return parsed as T;
+}
+
+export const api = {
+  snapshot: () => request<Snapshot>('GET', '/snapshot'),
+  command: (
+    command: Command,
+    actor?: Actor,
+    labels?: TransactionLabels
+  ) =>
+    request<ActionResponse>('POST', '/command', {
+      command,
+      actor: actor ?? null,
+      labels: labels ?? null
+    }),
+  transaction: (req: TransactionRequest) => request<ActionResponse>('POST', '/transaction', req),
+  undo: () => request<ActionResponse>('POST', '/undo', {}),
+  redo: () => request<ActionResponse>('POST', '/redo', {}),
+  suggestId: (name: string, kind: string) =>
+    request<SuggestIdResponse>('POST', '/suggest-id', { name, kind }),
+  saveProject: () => request<SimpleResponse>('POST', '/project/save', {}),
+  loadDemo: () => request<SimpleResponse>('POST', '/demo/load', {}),
+  generateTexture: (req: GenerateTextureRequest) =>
+    request<ActionResponse>('POST', '/texture/generate', req),
+  exportPreview: () => request<ExportPreview>('GET', '/export/preview'),
+  exportProject: (req: ExportRequest) => request<ExportResponse>('POST', '/export', req),
+  agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
+  agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
+  agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),
+  agentStop: () => request<AgentRunResponse>('POST', '/agent/stop', {}),
+  health: () =>
+    request<{ ok: boolean; app: string; target: string; irVersion: number }>('GET', '/health')
+};

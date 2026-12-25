@@ -1,0 +1,229 @@
+import { api } from './bridge';
+import type { Snapshot } from './generated/Snapshot';
+import type { Command } from './generated/Command';
+import type { TransactionLabels } from './generated/TransactionLabels';
+import type { Actor } from './generated/Actor';
+import type { Node } from './generated/Node';
+
+export type ScreenName =
+  | 'objects'
+  | 'item'
+  | 'block'
+  | 'painter'
+  | 'recipe'
+  | 'history'
+  | 'export'
+  | 'agent'
+  | 'settings';
+
+export interface ToastState {
+  kind: 'ok' | 'error' | 'info';
+  text: string;
+  detail?: string;
+  nonce: number;
+}
+
+export function registryId(node: Node): string {
+  return node.kind === 'lang_entry' ? node.key : node.id;
+}
+
+class AppStore {
+  snapshot = $state<Snapshot | null>(null);
+  screen = $state<ScreenName>('objects');
+  selectedUuid = $state<string | null>(null);
+  busy = $state(false);
+  toast = $state<ToastState | null>(null);
+  weakMode = $state(false);
+  panelCollapsed = $state(false);
+  saving = $state(false);
+  errorField = $state<{ field: string | null; message: string } | null>(null);
+  lastFocusNonce = $state(0);
+  #toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async init() {
+    try {
+      const snap = await api.snapshot();
+      this.#applySnapshot(snap);
+      const first = this.sortedNodes()[0];
+      if (first && !this.selectedUuid) this.selectedUuid = first.uuid;
+      const weak = localStorage.getItem('blockia.weakPc') === '1';
+      this.weakMode = weak;
+      document.documentElement.classList.toggle('weak-pc', weak);
+    } catch (err) {
+      this.notify('error', 'به هستهٔ بلاکیا وصل نشدم. یه بار برنامه رو باز و بسته کن.', String(err));
+    }
+  }
+
+  #applySnapshot(snap: Snapshot) {
+    this.snapshot = snap;
+    if (snap.lastError) {
+      this.errorField = {
+        field: snap.lastError.field ?? null,
+        message: snap.lastError.messageFa
+      };
+    }
+    if (snap.focus && snap.focus.nonce !== this.lastFocusNonce) {
+      this.lastFocusNonce = snap.focus.nonce;
+      if (snap.focus.screen) {
+        const allowed: ScreenName[] = [
+          'objects',
+          'item',
+          'block',
+          'painter',
+          'recipe',
+          'history',
+          'export',
+          'agent',
+          'settings'
+        ];
+        if (allowed.includes(snap.focus.screen as ScreenName)) {
+          this.screen = snap.focus.screen as ScreenName;
+        }
+      }
+      if (snap.focus.nodeUuid) {
+        this.selectedUuid = snap.focus.nodeUuid;
+      }
+      if (snap.focus.camera) {
+        window.dispatchEvent(
+          new CustomEvent('blockia:camera', { detail: snap.focus.camera })
+        );
+      }
+      if (snap.focus.cursor !== undefined) {
+        window.dispatchEvent(
+          new CustomEvent('blockia:cursor', { detail: snap.focus.cursor })
+        );
+      }
+    }
+  }
+
+  sortedNodes(): Node[] {
+    const nodes = this.snapshot ? Object.values(this.snapshot.project.nodes) : [];
+    const order: Record<string, number> = {
+      item: 0,
+      block: 1,
+      recipe: 2,
+      texture: 3,
+      lang_entry: 4
+    };
+    return nodes.sort((a, b) => {
+      const ka = order[a.kind] ?? 9;
+      const kb = order[b.kind] ?? 9;
+      if (ka !== kb) return ka - kb;
+      return registryId(a).localeCompare(registryId(b));
+    });
+  }
+
+  node(uuid: string | null): Node | null {
+    if (!uuid || !this.snapshot) return null;
+    return this.snapshot.project.nodes[uuid] ?? null;
+  }
+
+  selectedNode(): Node | null {
+    return this.node(this.selectedUuid);
+  }
+
+  select(uuid: string | null, screen?: ScreenName) {
+    this.selectedUuid = uuid;
+    if (screen) this.screen = screen;
+  }
+
+  open(screen: ScreenName) {
+    this.screen = screen;
+    this.panelCollapsed = false;
+  }
+
+  clearErrorField(field?: string) {
+    if (!field || this.errorField?.field === field) this.errorField = null;
+  }
+
+  notify(kind: ToastState['kind'], text: string, detail?: string) {
+    this.toast = { kind, text, detail, nonce: Date.now() };
+    if (this.#toastTimer) clearTimeout(this.#toastTimer);
+    this.#toastTimer = setTimeout(() => {
+      this.toast = null;
+    }, 4200);
+  }
+
+  async runCommand(command: Command, actor: Actor = 'user', labels?: TransactionLabels) {
+    this.busy = true;
+    try {
+      const res = await api.command(command, actor, labels);
+      this.#applySnapshot(res.snapshot);
+      if (!res.ok && res.error) {
+        this.errorField = {
+          field: res.error.field,
+          message: res.error.messageFa
+        };
+        this.notify('error', res.error.messageFa, res.error.detail);
+        return false;
+      }
+      this.errorField = null;
+      return true;
+    } catch (err) {
+      this.notify('error', 'یه مشکلی پیش اومد؛ دوباره امتحان کن.', String(err));
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async undo() {
+    this.busy = true;
+    try {
+      const res = await api.undo();
+      this.#applySnapshot(res.snapshot);
+      if (res.ok) this.notify('info', 'آخرین کار برگشت.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async redo() {
+    this.busy = true;
+    try {
+      const res = await api.redo();
+      this.#applySnapshot(res.snapshot);
+      if (res.ok) this.notify('info', 'کار دوباره انجام شد.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async save() {
+    this.saving = true;
+    try {
+      const res = await api.saveProject();
+      this.#applySnapshot(res.snapshot);
+      this.notify(res.ok ? 'ok' : 'error', res.messageFa);
+    } catch (err) {
+      this.notify('error', 'ذخیره نشد.', String(err));
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  async loadDemo() {
+    this.busy = true;
+    try {
+      const res = await api.loadDemo();
+      this.#applySnapshot(res.snapshot);
+      const first = this.sortedNodes()[0];
+      if (first) this.selectedUuid = first.uuid;
+      this.notify('ok', res.messageFa);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  toggleWeakMode() {
+    this.weakMode = !this.weakMode;
+    localStorage.setItem('blockia.weakPc', this.weakMode ? '1' : '0');
+    document.documentElement.classList.toggle('weak-pc', this.weakMode);
+  }
+
+  handleFocus(snap: Snapshot) {
+    this.#applySnapshot(snap);
+  }
+}
+
+export const app = new AppStore();
