@@ -1,4 +1,4 @@
-#![allow(clippy::collapsible_if, clippy::manual_map)]
+#![allow(clippy::collapsible_if, clippy::manual_map, clippy::result_large_err)]
 
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
@@ -7,6 +7,7 @@ pub mod bus;
 pub mod command;
 pub mod fixture;
 pub mod ir;
+pub mod project_io;
 pub mod validate;
 
 pub use bus::{
