@@ -183,6 +183,39 @@ fn arb_command() -> impl Strategy<Value = Command> {
             uuid: fixed_item_uuid(),
             new_id: format!("firecraft:{name}"),
         }),
+        (
+            prop_oneof![
+                Just("ore".to_string()),
+                Just("planks".to_string()),
+                Just("stone".to_string()),
+                Just("metal".to_string()),
+                Just("leaves".to_string())
+            ],
+            any::<u64>()
+        )
+            .prop_map(move |(generator, seed)| Command::GenerateTexture {
+                uuid: fixed_texture_uuid(),
+                generator,
+                seed,
+                palette: blockia_core::fixture::ember_palette(),
+            }),
+        (1u8..=3, prop::option::of(1u8..=3)).prop_map(move |(a, _)| Command::ShadeTexture {
+            uuid: fixed_texture_uuid(),
+            strength: Some(a),
+        }),
+        ("[a-z_ ]{1,16}", "[a-z_ ]{1,16}").prop_map(move |(author, license)| {
+            Command::SetTextureProvenance {
+                uuid: fixed_texture_uuid(),
+                provenance: Provenance {
+                    source: "painted".to_string(),
+                    author,
+                    license,
+                    url: None,
+                    date: "2026-12-25".to_string(),
+                    note: "test".to_string(),
+                },
+            }
+        }),
         prop_oneof![
             Just(Command::DeleteNode {
                 uuid: fixed_lang_uuid()

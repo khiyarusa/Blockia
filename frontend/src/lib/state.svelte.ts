@@ -4,6 +4,7 @@ import type { Command } from './generated/Command';
 import type { TransactionLabels } from './generated/TransactionLabels';
 import type { Actor } from './generated/Actor';
 import type { Node } from './generated/Node';
+import type { ApplyOutcome } from './generated/ApplyOutcome';
 
 export type ScreenName =
   | 'objects'
@@ -144,7 +145,11 @@ class AppStore {
     }, 4200);
   }
 
-  async runCommand(command: Command, actor: Actor = 'user', labels?: TransactionLabels) {
+  async runCommand(
+    command: Command,
+    actor: Actor = 'user',
+    labels?: TransactionLabels
+  ): Promise<ApplyOutcome | null> {
     this.busy = true;
     try {
       const res = await api.command(command, actor, labels);
@@ -155,13 +160,13 @@ class AppStore {
           message: res.error.messageFa
         };
         this.notify('error', res.error.messageFa, res.error.detail);
-        return false;
+        return null;
       }
       this.errorField = null;
-      return true;
+      return res.outcome ?? null;
     } catch (err) {
       this.notify('error', 'یه مشکلی پیش اومد؛ دوباره امتحان کن.', String(err));
-      return false;
+      return null;
     } finally {
       this.busy = false;
     }

@@ -229,6 +229,26 @@ impl Bridge {
                     .unwrap(),
                 )
             }
+            ("POST", "/api/texture/generate") => {
+                match serde_json::from_str::<GenerateTextureRequest>(body) {
+                    Ok(req) => {
+                        let command = crate::command::Command::GenerateTexture {
+                            uuid: req.uuid,
+                            generator: req.generator,
+                            seed: req.seed,
+                            palette: req.palette,
+                        };
+                        let payload = serde_json::to_string(&CommandRequest {
+                            command,
+                            actor: Some(Actor::User),
+                            labels: None,
+                        })
+                        .unwrap_or_default();
+                        self.handle_command(&payload)
+                    }
+                    Err(e) => (400, json!({"error": e.to_string()})),
+                }
+            }
             ("POST", "/api/project/save") => {
                 let history = HistoryFile {
                     history: self.bus.history().to_vec(),

@@ -8,6 +8,16 @@ use crate::ir::{
     Provenance, Rarity, RecipeNode, RecipeType, TextureNode, ToolTier,
 };
 
+pub fn ember_palette() -> Vec<String> {
+    vec![
+        "#26120c".to_string(),
+        "#3a2b27".to_string(),
+        "#5c2212".to_string(),
+        "#ff802c".to_string(),
+        "#ffd67a".to_string(),
+    ]
+}
+
 pub fn fixed_item_uuid() -> String {
     "11111111-1111-4111-8111-111111111111".to_string()
 }
@@ -65,16 +75,10 @@ pub fn slice_project() -> ModProject {
         id: "firecraft:block/ember_crystal".to_string(),
         size: 16,
         pixels: ember_pixels(16),
-        palette: vec![
-            "#26120c".to_string(),
-            "#5c2212".to_string(),
-            "#b03e18".to_string(),
-            "#ff802c".to_string(),
-            "#ffd67a".to_string(),
-        ],
+        palette: ember_palette(),
         provenance: Provenance {
             source: "procedural".to_string(),
-            author: "Blockia procedural generator".to_string(),
+            author: "سازندهٔ خودکار بلاکیا".to_string(),
             license: "CC0-1.0".to_string(),
             url: None,
             date: "2026-12-25".to_string(),

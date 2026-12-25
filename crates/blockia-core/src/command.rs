@@ -117,6 +117,27 @@ pub enum Command {
         uuid: String,
         pixels: Vec<PixelPatch>,
     },
+    GenerateTexture {
+        uuid: String,
+        generator: String,
+        seed: u64,
+        palette: Vec<String>,
+    },
+    ShadeTexture {
+        uuid: String,
+        strength: Option<u8>,
+    },
+    SetTextureProvenance {
+        uuid: String,
+        provenance: Provenance,
+    },
+    /// Internal inverse patch: restore full texture pixels/palette/provenance.
+    RestoreTextureState {
+        uuid: String,
+        pixels: Vec<u8>,
+        palette: Vec<String>,
+        provenance: Provenance,
+    },
     CreateRecipe {
         id: String,
         result: String,
@@ -233,6 +254,40 @@ impl Command {
                     "pixel buffer unchanged in length",
                     "inverse restores previous pixels",
                 ],
+            },
+            Command::GenerateTexture { .. } => CommandSpec {
+                name_en: "GenerateTexture",
+                label_fa: "بافت خودکار ساخته شد",
+                requires: vec![
+                    "texture exists",
+                    "known generator",
+                    "palette colors valid (or empty for default)",
+                ],
+                ensures: vec![
+                    "pixels length = size*size*4",
+                    "provenance records generator + seed",
+                ],
+            },
+            Command::ShadeTexture { .. } => CommandSpec {
+                name_en: "ShadeTexture",
+                label_fa: "بافت خوشگل‌تر شد",
+                requires: vec!["texture exists", "strength in 1..=3"],
+                ensures: vec![
+                    "pixels length unchanged",
+                    "inverse restores exact previous pixels",
+                ],
+            },
+            Command::SetTextureProvenance { .. } => CommandSpec {
+                name_en: "SetTextureProvenance",
+                label_fa: "منبع بافت ثبت شد",
+                requires: vec!["texture exists", "source/author/license non-empty"],
+                ensures: vec!["provenance stored", "inverse restores previous provenance"],
+            },
+            Command::RestoreTextureState { .. } => CommandSpec {
+                name_en: "RestoreTextureState",
+                label_fa: "بافت برگشت",
+                requires: vec!["texture exists", "pixels length matches size"],
+                ensures: vec!["texture state restored verbatim"],
             },
             Command::CreateRecipe { .. } => CommandSpec {
                 name_en: "CreateRecipe",
@@ -360,6 +415,36 @@ impl Command {
                     .map(|t| t.id.clone())
                     .unwrap_or_default();
                 format!("{} پیکسل از بافت «{name}» رنگ شد", pixels.len())
+            }
+            Command::GenerateTexture {
+                uuid, generator, ..
+            } => {
+                let name = project
+                    .texture(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("بافت «{name}» با «{generator}» ساخته شد")
+            }
+            Command::ShadeTexture { uuid, .. } => {
+                let name = project
+                    .texture(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("بافت «{name}» خوشگل‌تر شد")
+            }
+            Command::SetTextureProvenance { uuid, .. } => {
+                let name = project
+                    .texture(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("منبع بافت «{name}» ثبت شد")
+            }
+            Command::RestoreTextureState { uuid, .. } => {
+                let name = project
+                    .texture(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("بافت «{name}» برگشت")
             }
             Command::CreateRecipe { id, .. } => format!("دستور ساخت «{id}» ساخته شد"),
             Command::SetRecipeCell { uuid, .. } => {

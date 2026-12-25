@@ -33,7 +33,43 @@ const scenarios = [
   { name: 'stage04-item-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_shard' },
   { name: 'stage04-block-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
   { name: 'stage04-block-1024x640', width: 1024, height: 640, demo: true, screen: 'objects', select: 'firecraft:ember_block' },
-  { name: 'stage04-topview-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block', camera: 'top' }
+  { name: 'stage04-topview-1280x800', width: 1280, height: 800, demo: true, screen: 'objects', select: 'firecraft:ember_block', camera: 'top' },
+  { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
+  { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
+  {
+    name: 'stage05-planks-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'painter',
+    select: 'firecraft:ember_shard',
+    commands: [
+      {
+        cmd: 'GenerateTexture',
+        uuid: '33333333-3333-4333-8333-333333333333',
+        generator: 'planks',
+        seed: 7,
+        palette: ['#2b1a10', '#4a2c18', '#6f4324', '#94603a', '#c08a58']
+      }
+    ]
+  },
+  {
+    name: 'stage05-leaves-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'painter',
+    select: 'firecraft:ember_shard',
+    commands: [
+      {
+        cmd: 'GenerateTexture',
+        uuid: '33333333-3333-4333-8333-333333333333',
+        generator: 'leaves',
+        seed: 11,
+        palette: ['#102419', '#1c4429', '#2f6b3a', '#4f9451', '#9acb75']
+      }
+    ]
+  }
 ];
 
 async function startServer(mode, port) {
@@ -132,6 +168,14 @@ async function run() {
     });
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
+
+    if (sc.demo) {
+      await page.evaluate(async () => {
+        await fetch('/api/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
+    }
 
     if (sc.commands?.length) {
       await page.evaluate(async (commands) => {

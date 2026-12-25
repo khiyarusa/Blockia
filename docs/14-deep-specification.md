@@ -531,7 +531,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Create*/Delete* per node kind (delete is confirmation-gated for agent, undoable for all)
 - Set<Field> commands with range/enum validation and Persian labels
 - RenameRegistryId (transactional reference rewrite or refusal with blockers)
-- PaintTexturePixels (stroke-batched), GenerateTexture (seeded procedural)
+- PaintTexturePixels (stroke-batched), GenerateTexture (seeded procedural), ShadeTexture («خوشگلش کن» inverse patch), SetTextureProvenance (source/author/license required)
 - AddRecipeCell/ClearRecipeCell, SetLootWeight, ToggleTagMember
 - AddBehaviorSentence/ReorderBehavior, AddKeyframe/MoveKeyframe
 - ImportAsset (provenance required), ExportJar, BootTest, PublishMod (confirmation-gated)

@@ -7,6 +7,7 @@
   import HistoryPanel from './components/HistoryPanel.svelte';
   import SettingsPanel from './components/SettingsPanel.svelte';
   import ComingSoon from './components/ComingSoon.svelte';
+  import PainterPanel from './components/PainterPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
@@ -350,7 +351,7 @@
           {:else if app.screen === 'block'}
             <ComingSoon icon="block" title="ساخت بلوک" text="سختی، نور، ابزار و شکل بلوک اینجا تنظیم می‌شه." />
           {:else if app.screen === 'painter'}
-            <ComingSoon icon="texture" title="قلم‌موی بافت" text="اینجا پیکسل‌به‌پیکسل بافت می‌کشی و همون لحظه توی پیش‌نمایش می‌بینی." />
+            <PainterPanel />
           {:else if app.screen === 'recipe'}
             <ComingSoon icon="recipe" title="دستور ساخت" text="جدول ۳ در ۳ برای ساختن آیتم‌ها و بلوک‌ها." />
           {:else if app.screen === 'export'}

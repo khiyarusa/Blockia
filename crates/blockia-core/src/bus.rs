@@ -432,6 +432,20 @@ fn kind_fa(kind: &str) -> &'static str {
     }
 }
 
+fn require_valid_provenance(provenance: &crate::ir::Provenance) -> Result<(), BusError> {
+    if provenance.source.trim().is_empty()
+        || provenance.author.trim().is_empty()
+        || provenance.license.trim().is_empty()
+    {
+        return Err(BusError::requires(
+            "مشخص کن این بافت از کجاست و مال کیه؛ بدون این اطلاعات export انجام نمی‌شه.",
+            Some("provenance"),
+            "provenance source/author/license must be non-empty",
+        ));
+    }
+    Ok(())
+}
+
 fn require_texture_ref(
     project: &ModProject,
     value: &Option<String>,
@@ -821,13 +835,15 @@ fn apply_step_inner(
                 "#{:02x}{:02x}{:02x}",
                 fill_rgba[0], fill_rgba[1], fill_rgba[2]
             )];
+            let provenance = provenance.unwrap_or_default();
+            require_valid_provenance(&provenance)?;
             let node = TextureNode {
                 uuid: uuid.clone(),
                 id: id.clone(),
                 size,
                 pixels,
                 palette,
-                provenance: provenance.unwrap_or_default(),
+                provenance,
             };
             project.nodes.insert(uuid.clone(), Node::Texture(node));
             let check = project
@@ -905,6 +921,190 @@ fn apply_step_inner(
                     uuid,
                     pixels: inverse_patches,
                 },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::GenerateTexture {
+            uuid,
+            generator,
+            seed,
+            palette,
+        } => {
+            let Some(existing) = project.texture(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بافت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("texture {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            if !crate::texture::GENERATORS.contains(&generator.as_str()) {
+                return Err(BusError::requires(
+                    "این نوع بافت خودکار رو نمی‌شناسم؛ یکی از گزینه‌های خودمون رو انتخاب کن.",
+                    Some("generator"),
+                    format!("unknown generator {generator}"),
+                ));
+            }
+            if !palette.is_empty() && !crate::texture::valid_palette(&palette) {
+                return Err(BusError::requires(
+                    "یکی از رنگ‌های پالت درست نیست. رنگ‌ها باید شبیه #ffb454 باشن.",
+                    Some("palette"),
+                    "invalid palette hex color",
+                ));
+            }
+            let (pixels, palette_used, note) =
+                crate::texture::generate_texture(existing.size, &generator, seed, &palette)
+                    .map_err(|e| {
+                        BusError::requires("ساختن بافت خودکار نشد.", Some("generator"), e)
+                    })?;
+            let provenance = crate::ir::Provenance {
+                source: format!("procedural:{generator}"),
+                author: "سازندهٔ خودکار بلاکیا".to_string(),
+                license: "CC0-1.0".to_string(),
+                url: None,
+                date: "2026-12-25".to_string(),
+                note,
+            };
+            let mut updated = existing.clone();
+            updated.pixels = pixels;
+            updated.palette = palette_used;
+            updated.provenance = provenance;
+            if updated.pixels.len() != (updated.size as usize) * (updated.size as usize) * 4 {
+                return Err(BusError::ensures(
+                    "تعداد پیکسل‌های بافت خودکار با اندازه‌اش جور نشد.",
+                    Some("pixels"),
+                    "generated pixel length mismatch",
+                ));
+            }
+            let inverse = Command::RestoreTextureState {
+                uuid: uuid.clone(),
+                pixels: existing.pixels.clone(),
+                palette: existing.palette.clone(),
+                provenance: existing.provenance.clone(),
+            };
+            let label_fa = format!("بافت «{}» با «{generator}» ساخته شد", existing.id);
+            project.nodes.insert(uuid, Node::Texture(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::ShadeTexture { uuid, strength } => {
+            let Some(existing) = project.texture(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بافت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("texture {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let strength = strength.unwrap_or(1);
+            if !(1..=3).contains(&strength) {
+                return Err(BusError::requires(
+                    "شدت سایه‌دار کردن باید بین ۱ تا ۳ باشه.",
+                    Some("strength"),
+                    "strength outside 1..=3",
+                ));
+            }
+            let new_pixels =
+                crate::texture::shade_texture(existing.size, &existing.pixels, strength);
+            let mut updated = existing.clone();
+            updated.pixels = new_pixels;
+            if updated.pixels.len() != existing.pixels.len() {
+                return Err(BusError::ensures(
+                    "اندازهٔ بافت بعد از سایه‌دار کردن عوض شد.",
+                    Some("pixels"),
+                    "shade changed pixel length",
+                ));
+            }
+            let inverse = Command::RestoreTextureState {
+                uuid: uuid.clone(),
+                pixels: existing.pixels.clone(),
+                palette: existing.palette.clone(),
+                provenance: existing.provenance.clone(),
+            };
+            let label_fa = format!("بافت «{}» خوشگل‌تر شد", existing.id);
+            project.nodes.insert(uuid, Node::Texture(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetTextureProvenance { uuid, provenance } => {
+            let Some(existing) = project.texture(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بافت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("texture {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            require_valid_provenance(&provenance)?;
+            let inverse = Command::SetTextureProvenance {
+                uuid: uuid.clone(),
+                provenance: existing.provenance.clone(),
+            };
+            let mut updated = existing.clone();
+            updated.provenance = provenance;
+            let label_fa = format!("منبع بافت «{}» ثبت شد", existing.id);
+            project.nodes.insert(uuid, Node::Texture(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreTextureState {
+            uuid,
+            pixels,
+            palette,
+            provenance,
+        } => {
+            let Some(existing) = project.texture(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بافت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("texture {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let expected = (existing.size as usize) * (existing.size as usize) * 4;
+            if pixels.len() != expected {
+                return Err(BusError::requires(
+                    "تعداد پیکسل‌های ذخیره‌شده با اندازهٔ بافت جور نیست.",
+                    Some("pixels"),
+                    "restore pixel length mismatch",
+                ));
+            }
+            require_valid_provenance(&provenance)?;
+            if !crate::texture::valid_palette(&palette) {
+                return Err(BusError::requires(
+                    "پالت ذخیره‌شده درست نیست.",
+                    Some("palette"),
+                    "invalid palette",
+                ));
+            }
+            let mut updated = existing.clone();
+            updated.pixels = pixels;
+            updated.palette = palette;
+            updated.provenance = provenance;
+            let inverse = Command::RestoreTextureState {
+                uuid: uuid.clone(),
+                pixels: existing.pixels.clone(),
+                palette: existing.palette.clone(),
+                provenance: existing.provenance.clone(),
+            };
+            let label_fa = format!("بافت «{}» برگشت", existing.id);
+            project.nodes.insert(uuid, Node::Texture(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
                 label_fa,
                 label_en: spec.name_en.to_string(),
             })

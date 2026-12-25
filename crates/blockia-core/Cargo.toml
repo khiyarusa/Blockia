@@ -11,6 +11,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 zip.workspace = true
+png.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]

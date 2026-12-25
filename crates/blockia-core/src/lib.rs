@@ -1,4 +1,9 @@
-#![allow(clippy::collapsible_if, clippy::manual_map, clippy::result_large_err)]
+#![allow(
+    clippy::collapsible_if,
+    clippy::manual_map,
+    clippy::result_large_err,
+    clippy::explicit_counter_loop
+)]
 
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
@@ -11,6 +16,7 @@ pub mod fixture;
 pub mod ir;
 pub mod project_io;
 pub mod suggest;
+pub mod texture;
 pub mod validate;
 
 pub use bus::{
@@ -120,6 +126,7 @@ mod tests {
         api::AgentKeyResponse::export_all(&cfg).expect("export AgentKeyResponse");
         api::SimpleResponse::export_all(&cfg).expect("export SimpleResponse");
         api::ExportPreview::export_all(&cfg).expect("export ExportPreview");
+        api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
     }
 
     #[test]

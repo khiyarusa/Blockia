@@ -1,0 +1,15 @@
+{
+  "paintChanged": true,
+  "swapMs": 0.4,
+  "swapUnder16ms": true,
+  "undoRoundTrip": true,
+  "shadeChanged": true,
+  "shadeUndo": true,
+  "genChanged": true,
+  "genProvenance": true,
+  "genUndo": true,
+  "historyLabels": [
+    "8 پیکسل از بافت «firecraft:block/ember_crystal» رنگ شد",
+    "بافت «firecraft:block/ember_crystal» خوشگل‌تر شد"
+  ]
+}
