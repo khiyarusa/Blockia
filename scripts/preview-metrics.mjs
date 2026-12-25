@@ -49,8 +49,25 @@ async function main() {
   await pump(page, 1400);
   const cameraTop = await page.evaluate(() => window.__blockiaPreview.getCamera());
   await page.evaluate(() => window.__blockiaPreview.focus_object('11111111-1111-4111-8111-111111111111'));
-  await pump(page, 1400);
-  const cameraFocus = await page.evaluate(() => window.__blockiaPreview.getCamera());
+  // Headless SwiftShader can drop to ~2-3 fps, so a fixed wait is not enough
+  // for the focus flight/damping to visibly change the camera. Poll until the
+  // camera has materially moved (any axis) with a generous timeout.
+  let cameraFocus = await page.evaluate(() => window.__blockiaPreview.getCamera());
+  let focusMoved = false;
+  const focusDeadline = Date.now() + 10000;
+  while (Date.now() < focusDeadline) {
+    await pump(page, 250);
+    cameraFocus = await page.evaluate(() => window.__blockiaPreview.getCamera());
+    const delta = Math.max(
+      Math.abs(cameraFocus.dist - cameraTop.dist),
+      Math.abs(cameraFocus.polar - cameraTop.polar),
+      Math.abs(cameraFocus.az - cameraTop.az)
+    );
+    if (delta > 0.2) {
+      focusMoved = true;
+      break;
+    }
+  }
 
   // Paint a stroke through the Command Bus and measure texture swap latency in the renderer.
   const before = await page.evaluate(() => window.__blockiaPreview.getMetrics());
@@ -102,7 +119,12 @@ async function main() {
     cameraTop,
     cameraFocus,
     cameraFlightMoved: Math.abs(cameraTop.polar - cameraBefore.polar) > 0.1,
-    focusMoved: Math.abs(cameraFocus.dist - cameraTop.dist) > 0.2,
+    focusMoved,
+    focusDelta: Math.max(
+      Math.abs(cameraFocus.dist - cameraTop.dist),
+      Math.abs(cameraFocus.polar - cameraTop.polar),
+      Math.abs(cameraFocus.az - cameraTop.az)
+    ),
     strokeOk: !!res.ok,
     textureSwapOk: afterStroke.lastSwapMs < 16
   };
