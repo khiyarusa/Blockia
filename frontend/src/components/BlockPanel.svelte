@@ -18,9 +18,10 @@
   let newId = $state('');
   let newTextureRef = $state('');
   let newHardness = $state(3);
-  let idTouched = false;
+  let idTouched = $state(false);
   let suggestReason = $state('');
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+  let suggestSeq = 0;
 
   let nameFa = $state('');
   let nameEn = $state('');
@@ -104,10 +105,11 @@
       suggestReason = '';
       return;
     }
+    const seq = ++suggestSeq;
     suggestTimer = setTimeout(async () => {
       try {
         const res = await api.suggestId(name, 'block');
-        if (!idTouched) {
+        if (!idTouched && creating && seq === suggestSeq) {
           newId = res.suggestion;
           suggestReason = res.reasonFa;
         }
@@ -207,6 +209,8 @@
 
   function startCreating() {
     creating = true;
+    suggestSeq += 1;
+    if (suggestTimer) clearTimeout(suggestTimer);
     app.clearErrorField();
     newNameFa = '';
     newNameEn = '';
@@ -220,13 +224,21 @@
   async function createBlock() {
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
-    if (!newId.trim()) {
+    const id = newId.trim();
+    if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
+      return;
+    }
+    if (blocks.some((b) => b.id === id)) {
+      app.errorField = {
+        field: 'id',
+        message: 'این شناسه قبلاً برای یه بلوک دیگه استفاده شده. یه اسم دیگه انتخاب کن.'
+      };
       return;
     }
     const made = await app.runCommand({
       cmd: 'CreateBlock',
-      id: newId.trim(),
+      id,
       nameFa: fa,
       nameEn: en,
       hardness: Number(newHardness) || 3,
