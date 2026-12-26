@@ -112,6 +112,150 @@ impl Bridge {
         self.agent = agent;
     }
 
+    pub fn default_export_dir(&self) -> PathBuf {
+        if let Some(dir) = &self.export.last_export_dir {
+            PathBuf::from(dir)
+        } else {
+            self.project_dir.join("export")
+        }
+    }
+
+    pub fn export_preview(&self) -> crate::api::ExportPreview {
+        let dir = self.default_export_dir();
+        match crate::export::preview(self.bus.project(), &dir) {
+            Ok(plan) => crate::api::ExportPreview {
+                summary_fa: plan.summary_fa.clone(),
+                files: crate::export::plan_to_diff(&plan),
+                jar_available: self
+                    .export
+                    .jar_path
+                    .as_ref()
+                    .map(|p| std::path::Path::new(p).is_file())
+                    .unwrap_or(false),
+                jar_path: self.export.jar_path.clone(),
+            },
+            Err(fail) => crate::api::ExportPreview {
+                summary_fa: fail.message_fa,
+                files: Vec::new(),
+                jar_available: false,
+                jar_path: self.export.jar_path.clone(),
+            },
+        }
+    }
+
+    fn handle_export(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::api::ExportRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => {
+                return (400, json!({"error": e.to_string()}));
+            }
+        };
+        let dir = req
+            .dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.default_export_dir());
+        match crate::export::export_project(self.bus.project(), &dir, req.confirm_overwrite) {
+            Ok(crate::export::ExportAttempt::NeedsConfirm(plan)) => {
+                self.export.pending_diff = crate::export::plan_to_diff(&plan);
+                self.export.summary_fa = plan.summary_fa.clone();
+                let message_fa = if plan
+                    .files
+                    .iter()
+                    .all(|f| f.status == crate::export::FileStatus::Same)
+                {
+                    "همهٔ فایل‌ها مثل قبل هستن؛ چیزی برای عوض کردن نیست.".to_string()
+                } else {
+                    "قبل از عوض کردن فایل‌های قبلی، خلاصهٔ تغییرات رو نگاه کن و دوباره تأیید کن."
+                        .to_string()
+                };
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(ExportResponse {
+                        ok: false,
+                        message_fa,
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+            Ok(crate::export::ExportAttempt::Written(written)) => {
+                let plan = written.plan;
+                let dir_string = plan.dir.display().to_string();
+                self.export.last_export_dir = Some(dir_string);
+                self.export.files_changed = plan.changed + plan.new + plan.removed;
+                self.export.files_same = plan.same;
+                self.export.summary_fa = plan.summary_fa.clone();
+                self.export.pending_diff.clear();
+                let mut ok = true;
+                let mut message_fa = if written.files_written == 0 {
+                    "فایل‌ها از قبل به‌روز بودن؛ چیزی عوض نشد.".to_string()
+                } else {
+                    format!(
+                        "{} فایل سورس مود ساخته شد. {}",
+                        crate::export::to_fa_digits(written.files_written),
+                        plan.summary_fa
+                    )
+                };
+                if req.build {
+                    self.export.build_status = "building".to_string();
+                    self.export.build_message_fa = "در حال کامپایل و بسته‌بندی jar…".to_string();
+                    let outcome = crate::export::run_gradle_build(
+                        &plan.dir,
+                        &self.bus.project().meta.mod_id,
+                        300,
+                    );
+                    self.export.build_status = if outcome.ok {
+                        "success".to_string()
+                    } else {
+                        "failed".to_string()
+                    };
+                    self.export.build_message_fa = outcome.message_fa.clone();
+                    self.export.log_tail = outcome.log_tail;
+                    self.export.jar_path = outcome.jar_path;
+                    ok = outcome.ok;
+                    message_fa = outcome.message_fa;
+                } else {
+                    self.export.build_status = "idle".to_string();
+                    self.export.build_message_fa =
+                        "سورس‌ها آماده‌ست؛ برای ساختن jar دکمهٔ «بساز» رو بزن.".to_string();
+                }
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(ExportResponse {
+                        ok,
+                        message_fa,
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+            Err(fail) => {
+                self.last_error = Some(crate::bus::BusError {
+                    code: "export".to_string(),
+                    message_fa: fail.message_fa.clone(),
+                    field: None,
+                    node_uuid: None,
+                    detail: fail.detail,
+                });
+                self.export.pending_diff.clear();
+                self.export.summary_fa = fail.message_fa.clone();
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(ExportResponse {
+                        ok: false,
+                        message_fa: fail.message_fa,
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+        }
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let project = self.bus.project();
         let validation = crate::validate::validate_project(project);
@@ -259,6 +403,11 @@ impl Bridge {
                     Err(e) => (400, json!({"error": e.to_string()})),
                 }
             }
+            ("GET", "/api/export/preview") => {
+                let preview = self.export_preview();
+                (200, serde_json::to_value(preview).unwrap())
+            }
+            ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/project/save") => {
                 let history = HistoryFile {
                     history: self.bus.history().to_vec(),

@@ -14,7 +14,7 @@ in the same commit. Nothing enters the repo without a row here.
 | Minecraft Java (export target) | 26.4.1 | Mojang (user's own game; not distributed) | Proprietary game; mods per Mojang EULA/usage guidelines |
 | Fabric Loader | 0.20.1 | fabricmc.net | Apache-2.0 |
 | Fabric API | 0.170.1+26.4.1 | Modrinth/Fabric maven | Apache-2.0 |
-| Fabric Loom (Gradle plugin `net.fabricmc.fabric-loom`) | 1.20 (release; template snapshot not used) | FabricMC/fabric-loom | MIT |
+| Fabric Loom (Gradle plugin `net.fabricmc.fabric-loom`) | 1.20.2 (Loom 1.20 line; plain `1.20` is not on Fabric maven) | FabricMC/fabric-loom | MIT |
 | Gradle wrapper | 9.9.4 | services.gradle.org | Apache-2.0 |
 | JDK for mod builds | Temurin 25 (or any JDK 25) | Adoptium | GPL-2.0+CE |
 | Tauri / tauri-build | 2.13.1 / 2.8.1 (`src-tauri/Cargo.toml`) | tauri.app | MIT/Apache-2.0 |
@@ -27,7 +27,7 @@ in the same commit. Nothing enters the repo without a row here.
 
 Verification notes (2026-12-25): Minecraft 26.4 released 2026-12-08,
 26.4.1 on 2026-12-17; Fabric Loader 0.20.1 stable; Fabric API 0.170.1+26.4.1
-released 2026-12-22; Loom 1.20 released 2026-12-15; the official
+released 2026-12-22; Loom 1.20 line released 2026-12-15; Fabric maven publishes 1.20.1/1.20.2, so Blockia pins 1.20.2 (plain 1.20 absent); the official
 fabric-example-mod default branch is `26.4.1` with Gradle 9.9.4 wrapper.
 26.x requires Java 25 and is non-obfuscated (Loom plugin id without
 `-remap`). NeoForge/Forge had only early 26.4.1 builds at verification time —

@@ -10,6 +10,8 @@
   import PainterPanel from './components/PainterPanel.svelte';
   import ItemPanel from './components/ItemPanel.svelte';
   import BlockPanel from './components/BlockPanel.svelte';
+  import RecipePanel from './components/RecipePanel.svelte';
+  import ExportPanel from './components/ExportPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
@@ -383,9 +385,9 @@
           {:else if app.screen === 'painter'}
             <PainterPanel />
           {:else if app.screen === 'recipe'}
-            <ComingSoon icon="recipe" title="دستور ساخت" text="جدول ۳ در ۳ برای ساختن آیتم‌ها و بلوک‌ها." />
+            <RecipePanel />
           {:else if app.screen === 'export'}
-            <ComingSoon icon="export" title="خروجی مود" text="سورس جاوا، تنظیمات و فایل jar آمادهٔ نصب اینجا ساخته می‌شه." />
+            <ExportPanel />
           {:else if app.screen === 'agent'}
             <ComingSoon icon="agent" title="دستیار" text="دستیار با کلید خودت کار می‌کنه و هر تغییرش روی همون تاریخچه ثبت می‌شه." />
           {/if}

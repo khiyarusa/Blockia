@@ -1,0 +1,18 @@
+{
+  "category": "misc",
+  "group": "ember",
+  "key": {
+    "A": {
+      "item": "firecraft:ember_shard"
+    }
+  },
+  "pattern": [
+    "AA",
+    "AA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "firecraft:ember_block"
+  },
+  "type": "minecraft:crafting_shaped"
+}

@@ -82,6 +82,10 @@ const scenarios = [
     select: 'firecraft:ember_block',
     actions: [{ click: '[data-testid="block-advanced"]' }]
   },
+  { name: 'stage08-recipe-1280x800', width: 1280, height: 800, demo: true, screen: 'recipe', select: 'firecraft:ember_block_from_shards' },
+  { name: 'stage08-recipe-1024x640', width: 1024, height: 640, demo: true, screen: 'recipe', select: 'firecraft:ember_block_from_shards' },
+  { name: 'stage08-export-1280x800', width: 1280, height: 800, demo: true, screen: 'export' },
+  { name: 'stage08-export-1024x640', width: 1024, height: 640, demo: true, screen: 'export' },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {

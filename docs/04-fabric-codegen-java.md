@@ -5,7 +5,7 @@
 Codegen turns IR into a complete, professional Fabric mod project: Java
 sources, `fabric.mod.json`, mixins config only when needed, data and asset
 JSON, lang files (fa + en), textures, sounds, Gradle build files with pinned
-versions (Minecraft 26.4.1, Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.20,
+versions (Minecraft 26.4.1, Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.20.2,
 Gradle 9.9.4, Java 25), and a README for the mod. The reference for
 project shape is the vendored official template
 `tools/vendor/fabric-example-mod` (CC0, commit recorded in its SOURCE.md) —

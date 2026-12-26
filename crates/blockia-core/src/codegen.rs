@@ -3,7 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ir::{BlockNode, BlockTool, ItemNode, ModProject, Node, ToolTier, registry_path};
+use crate::ir::{
+    BlockNode, BlockShape, BlockTool, ItemNode, ModProject, Node, RecipeNode, RecipeType, ToolTier,
+    registry_path,
+};
 
 /// Effective block tags: custom tags + `mineable/<tool>` + tier need tag.
 pub fn effective_block_tags(block: &BlockNode) -> Vec<String> {
@@ -298,6 +301,946 @@ pub fn validate_block_files(files: &BTreeMap<String, Vec<u8>>, block: &BlockNode
     issues
 }
 
+// ---------------------------------------------------------------------------
+// Recipe JSON generation (stage 08)
+// ---------------------------------------------------------------------------
+
+fn recipe_result_id(project: &ModProject, recipe: &RecipeNode) -> Result<String, String> {
+    let Some(result) = &recipe.result else {
+        return Err(format!("{}: recipe has no result", recipe.id));
+    };
+    match project.nodes.get(result) {
+        Some(Node::Item(i)) => Ok(i.id.clone()),
+        Some(Node::Block(b)) => Ok(b.id.clone()),
+        _ => Err(format!(
+            "{}: recipe result {result} does not resolve",
+            recipe.id
+        )),
+    }
+}
+
+fn grid_item_id(project: &ModProject, cell: &Option<String>) -> Result<Option<String>, String> {
+    let Some(uuid) = cell else {
+        return Ok(None);
+    };
+    match project.nodes.get(uuid) {
+        Some(Node::Item(item)) => Ok(Some(item.id.clone())),
+        _ => Err(format!("recipe grid ref {uuid} is not an item")),
+    }
+}
+
+/// Recipe JSON in the pinned 26.x schema (singular data folder `recipe/`).
+pub fn recipe_json(project: &ModProject, recipe: &RecipeNode) -> Result<serde_json::Value, String> {
+    if recipe.grid.len() != 9 {
+        return Err(format!("{}: recipe grid must have 9 cells", recipe.id));
+    }
+    let result_id = recipe_result_id(project, recipe)?;
+    let result_obj = serde_json::json!({
+        "count": recipe.result_count,
+        "id": result_id
+    });
+    let group = recipe
+        .group
+        .as_ref()
+        .map(|g| g.trim())
+        .filter(|g| !g.is_empty());
+
+    match recipe.recipe_type {
+        RecipeType::Shaped => {
+            let mut cells: Vec<Option<String>> = Vec::with_capacity(9);
+            for cell in &recipe.grid {
+                cells.push(grid_item_id(project, cell)?);
+            }
+            let mut min_x = 3usize;
+            let mut min_y = 3usize;
+            let mut max_x = 0usize;
+            let mut max_y = 0usize;
+            for (i, cell) in cells.iter().enumerate() {
+                if cell.is_some() {
+                    let x = i % 3;
+                    let y = i / 3;
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+            if min_x == 3 {
+                return Err(format!("{}: shaped recipe grid is empty", recipe.id));
+            }
+            let mut symbols: BTreeMap<String, char> = BTreeMap::new();
+            let mut key = serde_json::Map::new();
+            let mut pattern: Vec<String> = Vec::new();
+            for y in min_y..=max_y {
+                let mut row = String::new();
+                for x in min_x..=max_x {
+                    match &cells[y * 3 + x] {
+                        Some(item_id) => {
+                            let symbol = if let Some(s) = symbols.get(item_id) {
+                                *s
+                            } else {
+                                let next = char::from(b'A' + symbols.len() as u8);
+                                symbols.insert(item_id.clone(), next);
+                                key.insert(
+                                    next.to_string(),
+                                    serde_json::json!({ "item": item_id }),
+                                );
+                                next
+                            };
+                            row.push(symbol);
+                        }
+                        None => row.push(' '),
+                    }
+                }
+                pattern.push(row);
+            }
+            let mut obj = serde_json::Map::new();
+            obj.insert(
+                "type".to_string(),
+                serde_json::json!("minecraft:crafting_shaped"),
+            );
+            obj.insert("category".to_string(), serde_json::json!("misc"));
+            if let Some(g) = group {
+                obj.insert("group".to_string(), serde_json::json!(g));
+            }
+            obj.insert("key".to_string(), serde_json::Value::Object(key));
+            obj.insert("pattern".to_string(), serde_json::json!(pattern));
+            obj.insert("result".to_string(), result_obj);
+            Ok(serde_json::Value::Object(obj))
+        }
+        RecipeType::Shapeless => {
+            let mut ingredients = Vec::new();
+            for cell in &recipe.grid {
+                if let Some(id) = grid_item_id(project, cell)? {
+                    ingredients.push(serde_json::json!({ "item": id }));
+                }
+            }
+            if ingredients.is_empty() {
+                return Err(format!("{}: shapeless recipe grid is empty", recipe.id));
+            }
+            let mut obj = serde_json::Map::new();
+            obj.insert(
+                "type".to_string(),
+                serde_json::json!("minecraft:crafting_shapeless"),
+            );
+            obj.insert("category".to_string(), serde_json::json!("misc"));
+            if let Some(g) = group {
+                obj.insert("group".to_string(), serde_json::json!(g));
+            }
+            obj.insert("ingredients".to_string(), serde_json::json!(ingredients));
+            obj.insert("result".to_string(), result_obj);
+            Ok(serde_json::Value::Object(obj))
+        }
+        RecipeType::Stonecutting => {
+            let mut ingredient = None;
+            for cell in &recipe.grid {
+                if let Some(id) = grid_item_id(project, cell)? {
+                    ingredient = Some(id);
+                    break;
+                }
+            }
+            let Some(id) = ingredient else {
+                return Err(format!(
+                    "{}: stonecutting recipe needs an ingredient",
+                    recipe.id
+                ));
+            };
+            let mut obj = serde_json::Map::new();
+            obj.insert(
+                "type".to_string(),
+                serde_json::json!("minecraft:stonecutting"),
+            );
+            obj.insert("ingredient".to_string(), serde_json::json!({ "item": id }));
+            obj.insert("result".to_string(), result_obj);
+            Ok(serde_json::Value::Object(obj))
+        }
+        kind => {
+            let mut ingredient = None;
+            for cell in &recipe.grid {
+                if let Some(id) = grid_item_id(project, cell)? {
+                    ingredient = Some(id);
+                    break;
+                }
+            }
+            let Some(id) = ingredient else {
+                return Err(format!("{}: cooking recipe needs an ingredient", recipe.id));
+            };
+            let type_id = match kind {
+                RecipeType::Smelting => "minecraft:smelting",
+                RecipeType::Blasting => "minecraft:blasting",
+                RecipeType::Smoking => "minecraft:smoking",
+                _ => unreachable!(),
+            };
+            let cookingtime = match kind {
+                RecipeType::Smelting => 200,
+                _ => 100,
+            };
+            let mut obj = serde_json::Map::new();
+            obj.insert("type".to_string(), serde_json::json!(type_id));
+            obj.insert("category".to_string(), serde_json::json!("misc"));
+            obj.insert("cookingtime".to_string(), serde_json::json!(cookingtime));
+            obj.insert("experience".to_string(), serde_json::json!(0.1));
+            obj.insert("ingredient".to_string(), serde_json::json!({ "item": id }));
+            obj.insert("result".to_string(), result_obj);
+            Ok(serde_json::Value::Object(obj))
+        }
+    }
+}
+
+pub fn recipe_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for node in project.nodes.values() {
+        if let Node::Recipe(recipe) = node {
+            let path = registry_path(&recipe.id).unwrap_or(&recipe.id).to_string();
+            let json = recipe_json(project, recipe)?;
+            files.insert(
+                format!("data/{mod_id}/recipe/{path}.json"),
+                pretty_json(&json),
+            );
+        }
+    }
+    Ok(files)
+}
+
+/// Minimal schema check for generated recipe JSON before writing.
+pub fn validate_recipe_files(
+    files: &BTreeMap<String, Vec<u8>>,
+    recipe: &RecipeNode,
+) -> Vec<String> {
+    let mut issues = Vec::new();
+    let Some((ns, _)) = recipe.id.split_once(':') else {
+        return vec![format!("{}: recipe id has no namespace", recipe.id)];
+    };
+    let path = registry_path(&recipe.id).unwrap_or(&recipe.id);
+    let file_path = format!("data/{ns}/recipe/{path}.json");
+    match files
+        .get(&file_path)
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+    {
+        Some(v) => {
+            let kind = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
+            if !kind.starts_with("minecraft:") {
+                issues.push(format!("{file_path}: type must be a minecraft namespace"));
+            }
+            if v.get("result")
+                .and_then(|r| r.get("id"))
+                .and_then(|id| id.as_str())
+                .is_none()
+            {
+                issues.push(format!("{file_path}: missing result.id"));
+            }
+            if v.get("result")
+                .and_then(|r| r.get("count"))
+                .and_then(|c| c.as_u64())
+                .is_none()
+            {
+                issues.push(format!("{file_path}: missing result.count"));
+            }
+            match recipe.recipe_type {
+                RecipeType::Shaped => {
+                    if v.get("pattern")
+                        .and_then(|p| p.as_array())
+                        .map(|a| a.is_empty())
+                        .unwrap_or(true)
+                    {
+                        issues.push(format!("{file_path}: pattern must not be empty"));
+                    }
+                    if v.get("key")
+                        .and_then(|k| k.as_object())
+                        .map(|o| o.is_empty())
+                        .unwrap_or(true)
+                    {
+                        issues.push(format!("{file_path}: key must not be empty"));
+                    }
+                }
+                RecipeType::Shapeless => {
+                    if v.get("ingredients")
+                        .and_then(|p| p.as_array())
+                        .map(|a| a.is_empty())
+                        .unwrap_or(true)
+                    {
+                        issues.push(format!("{file_path}: ingredients must not be empty"));
+                    }
+                }
+                _ => {
+                    if v.get("ingredient").is_none() {
+                        issues.push(format!("{file_path}: missing ingredient"));
+                    }
+                }
+            }
+        }
+        None => issues.push(format!("{file_path}: missing or invalid JSON")),
+    }
+    issues
+}
+
+// ---------------------------------------------------------------------------
+// Full Fabric project generation (stage 08)
+// ---------------------------------------------------------------------------
+
+const GRADLEW: &[u8] = include_bytes!("../../../tools/vendor/fabric-example-mod/gradlew");
+const GRADLEW_BAT: &[u8] = include_bytes!("../../../tools/vendor/fabric-example-mod/gradlew.bat");
+const GRADLE_WRAPPER_JAR: &[u8] =
+    include_bytes!("../../../tools/vendor/fabric-example-mod/gradle/wrapper/gradle-wrapper.jar");
+
+fn pascal_case(path: &str) -> String {
+    path.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(|seg| {
+            let mut chars = seg.chars();
+            match chars.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect()
+}
+
+fn upper_snake(path: &str) -> String {
+    path.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_uppercase())
+        .collect::<Vec<_>>()
+        .join("_")
+}
+
+pub fn java_package(mod_id: &str) -> String {
+    format!("com.blockia.{mod_id}")
+}
+
+pub fn main_class(mod_id: &str) -> String {
+    format!("{}Mod", pascal_case(mod_id))
+}
+
+fn map_color_const(color: &str) -> &'static str {
+    match color.trim().to_ascii_lowercase().as_str() {
+        "orange" => "MapColor.COLOR_ORANGE",
+        "red" => "MapColor.COLOR_RED",
+        "blue" => "MapColor.COLOR_BLUE",
+        "green" | "grass" => "MapColor.GRASS",
+        "yellow" => "MapColor.COLOR_YELLOW",
+        "purple" => "MapColor.COLOR_PURPLE",
+        "gray" | "stone" => "MapColor.STONE",
+        "black" => "MapColor.COLOR_BLACK",
+        "white" => "MapColor.SNOW",
+        "sand" => "MapColor.SAND",
+        "wood" => "MapColor.WOOD",
+        "water" => "MapColor.WATER",
+        "fire" => "MapColor.FIRE",
+        _ => "MapColor.STONE",
+    }
+}
+
+fn sound_type_const(sound: &str) -> &'static str {
+    // 26.4.x replaced SoundType with data-driven BlockSoundSets keys.
+    match sound.trim().to_ascii_lowercase().as_str() {
+        "wood" => "BlockSoundSets.WOOD",
+        "grass" => "BlockSoundSets.GRASS",
+        "gravel" => "BlockSoundSets.GRAVEL",
+        "sand" => "BlockSoundSets.SAND",
+        "metal" => "BlockSoundSets.METAL",
+        "glass" => "BlockSoundSets.GLASS",
+        "wool" => "BlockSoundSets.WOOL",
+        "deepslate" => "BlockSoundSets.DEEPSLATE",
+        _ => "BlockSoundSets.STONE",
+    }
+}
+
+fn rarity_const(rarity: crate::ir::Rarity) -> &'static str {
+    use crate::ir::Rarity;
+    match rarity {
+        Rarity::Common => "Rarity.COMMON",
+        Rarity::Uncommon => "Rarity.UNCOMMON",
+        Rarity::Rare => "Rarity.RARE",
+        Rarity::Epic => "Rarity.EPIC",
+    }
+}
+
+fn sorted_items(project: &ModProject) -> Vec<&ItemNode> {
+    let mut items: Vec<&ItemNode> = project
+        .nodes
+        .values()
+        .filter_map(|n| match n {
+            Node::Item(i) => Some(i),
+            _ => None,
+        })
+        .collect();
+    items.sort_by(|a, b| a.id.cmp(&b.id));
+    items
+}
+
+fn sorted_blocks(project: &ModProject) -> Vec<&BlockNode> {
+    let mut blocks: Vec<&BlockNode> = project
+        .nodes
+        .values()
+        .filter_map(|n| match n {
+            Node::Block(b) => Some(b),
+            _ => None,
+        })
+        .collect();
+    blocks.sort_by(|a, b| a.id.cmp(&b.id));
+    blocks
+}
+
+fn main_mod_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let class = main_class(mod_id);
+    let has_items = !sorted_items(project).is_empty();
+    let has_blocks = !sorted_blocks(project).is_empty();
+    let mut calls = String::new();
+    if has_blocks {
+        calls.push_str("\t\tModBlocks.register();\n");
+    }
+    if has_items {
+        calls.push_str("\t\tModItems.register();\n");
+    }
+    let mut imports = String::new();
+    if has_items {
+        imports.push_str(&format!("import {pkg}.registry.ModItems;\n"));
+    }
+    if has_blocks {
+        imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    format!(
+        "package {pkg};\n\n\
+import net.fabricmc.api.ModInitializer;\n\
+import net.minecraft.resources.Identifier;\n\
+\n\
+import org.slf4j.Logger;\n\
+import org.slf4j.LoggerFactory;\n\
+{imports}\n\
+public class {class} implements ModInitializer {{\n\
+\tpublic static final String MOD_ID = \"{mod_id}\";\n\
+\tpublic static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);\n\
+\n\
+\t@Override\n\
+\tpublic void onInitialize() {{\n\
+{calls}\t\tLOGGER.info(\"Loaded {{}} {{}}\", \"{mod_id}\", \"1.0.0\");\n\
+\t}}\n\
+\n\
+\tpublic static Identifier id(String path) {{\n\
+\t\treturn Identifier.fromNamespaceAndPath(MOD_ID, path);\n\
+\t}}\n\
+}}\n",
+        imports = imports,
+        calls = calls
+    )
+}
+
+fn client_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let class = format!("{}Client", pascal_case(mod_id));
+    format!(
+        "package {pkg}.client;\n\n\
+import net.fabricmc.api.ClientModInitializer;\n\n\
+public class {class} implements ClientModInitializer {{\n\
+\t@Override\n\
+\tpublic void onInitializeClient() {{\n\
+\t\t// Client-only hooks (screens, renderers) go here in later stages.\n\
+\t}}\n\
+}}\n"
+    )
+}
+
+fn items_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let items = sorted_items(project);
+    let blocks = sorted_blocks(project);
+    let mut body = String::new();
+    for item in &items {
+        let path = item_path(item);
+        let field = upper_snake(&path);
+        // Item.Properties is a builder passed to the Item constructor.
+        let props_expr = {
+            let mut p = format!("new Item.Properties().stacksTo({})", item.max_stack);
+            if item.rarity != crate::ir::Rarity::Common {
+                p.push_str(&format!(".rarity({})", rarity_const(item.rarity)));
+            }
+            if item.fire_resistant {
+                p.push_str(".fireResistant()");
+            }
+            p
+        };
+        body.push_str(&format!(
+            "\tpublic static final Item {field} = register(\"{path}\", new Item({props_expr}));\n"
+        ));
+    }
+    for block in &blocks {
+        let path = block_path(block);
+        let field = upper_snake(&path);
+        body.push_str(&format!(
+            "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModBlocks.{field}, new Item.Properties()));\n"
+        ));
+    }
+    let mut extra_imports = String::new();
+    if !blocks.is_empty() {
+        extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
+        extra_imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    if items.iter().any(|i| i.rarity != crate::ir::Rarity::Common) {
+        extra_imports.push_str("import net.minecraft.world.item.Rarity;\n");
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.world.item.Item;\n\
+{extra_imports}import {pkg}.{main};\n\n\
+public final class ModItems {{\n\
+\tprivate ModItems() {{}}\n\
+\n\
+{body}\n\
+\tprivate static Item register(String name, Item item) {{\n\
+\t\treturn Registry.register(BuiltInRegistries.ITEM, {main}.id(name), item);\n\
+\t}}\n\
+\n\
+\tpublic static void register() {{\n\
+\t\t// Registration happens at class-load time; this forces initialization.\n\
+\t}}\n\
+}}\n",
+        extra_imports = extra_imports
+    )
+}
+
+fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = block_path(block);
+    let class = pascal_case(&path);
+    let mut props = format!(
+        "BlockBehaviour.Properties.of().strength({}f, {}f).sound({}).mapColor({})",
+        block.hardness,
+        block.resistance,
+        sound_type_const(&block.sound_group),
+        map_color_const(&block.map_color)
+    );
+    if block.light > 0 {
+        props.push_str(&format!(".lightLevel(state -> {})", block.light));
+    }
+    // Keep shape in the generated comment so the intent is documented until
+    // the block-family stage expands subclasses.
+    let shape = match block.shape {
+        BlockShape::Cube => "cube",
+        BlockShape::Slab => "slab",
+        BlockShape::Stair => "stair",
+        BlockShape::Fence => "fence",
+        BlockShape::Pane => "pane",
+        BlockShape::Custom => "custom",
+    };
+    format!(
+        "package {pkg}.block;\n\n\
+import net.minecraft.world.level.block.Block;\n\
+import net.minecraft.world.level.block.sounds.BlockSoundSets;\n\
+import net.minecraft.world.level.block.state.BlockBehaviour;\n\
+import net.minecraft.world.level.material.MapColor;\n\n\
+/**\n\
+ * Registered block `{id}` (shape: {shape}).\n\
+ */\n\
+public class {class} extends Block {{\n\
+\tpublic {class}() {{\n\
+\t\tsuper({props});\n\
+\t}}\n\
+}}\n",
+        id = block.id
+    )
+}
+
+fn blocks_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let blocks = sorted_blocks(project);
+    let mut body = String::new();
+    let mut imports = String::new();
+    for block in &blocks {
+        let path = block_path(block);
+        let field = upper_snake(&path);
+        let class = pascal_case(&path);
+        imports.push_str(&format!("import {pkg}.block.{class};\n"));
+        body.push_str(&format!(
+            "\tpublic static final Block {field} = register(\"{path}\", new {class}());\n"
+        ));
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.world.level.block.Block;\n\
+{imports}import {pkg}.{main};\n\n\
+public final class ModBlocks {{\n\
+\tprivate ModBlocks() {{}}\n\
+\n\
+{body}\n\
+\tprivate static Block register(String name, Block block) {{\n\
+\t\treturn Registry.register(BuiltInRegistries.BLOCK, {main}.id(name), block);\n\
+\t}}\n\
+\n\
+\tpublic static void register() {{\n\
+\t\t// Registration happens at class-load time; this forces initialization.\n\
+\t}}\n\
+}}\n"
+    )
+}
+
+fn item_model_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for item in sorted_items(project) {
+        let path = item_path(item);
+        let tex = texture_asset_path(project, &item.texture_ref, "item");
+        let json = serde_json::json!({
+            "parent": "minecraft:item/generated",
+            "textures": {
+                "layer0": format!("{mod_id}:{tex}")
+            }
+        });
+        files.insert(
+            format!("assets/{mod_id}/models/item/{path}.json"),
+            pretty_json(&json),
+        );
+    }
+    files
+}
+
+fn texture_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for node in project.nodes.values() {
+        if let Node::Texture(tex) = node {
+            let path = registry_path(&tex.id).unwrap_or(&tex.id);
+            let png = crate::texture::encode_png(tex)?;
+            files.insert(format!("assets/{mod_id}/textures/{path}.png"), png);
+        }
+    }
+    Ok(files)
+}
+
+fn lang_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let lang = project.derived_lang();
+    let mut en = serde_json::Map::new();
+    let mut fa = serde_json::Map::new();
+    for (key, (fa_text, en_text)) in lang {
+        en.insert(key.clone(), serde_json::Value::String(en_text));
+        fa.insert(key, serde_json::Value::String(fa_text));
+    }
+    let mut files = BTreeMap::new();
+    files.insert(
+        format!("assets/{mod_id}/lang/en_us.json"),
+        pretty_json(&serde_json::Value::Object(en)),
+    );
+    files.insert(
+        format!("assets/{mod_id}/lang/fa_ir.json"),
+        pretty_json(&serde_json::Value::Object(fa)),
+    );
+    files
+}
+
+fn fabric_mod_json(project: &ModProject) -> Vec<u8> {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let mut obj = serde_json::Map::new();
+    obj.insert("schemaVersion".into(), serde_json::json!(1));
+    obj.insert("id".into(), serde_json::json!(mod_id));
+    obj.insert("version".into(), serde_json::json!("${version}"));
+    obj.insert(
+        "name".into(),
+        serde_json::json!(if project.meta.name_en.trim().is_empty() {
+            mod_id.clone()
+        } else {
+            project.meta.name_en.clone()
+        }),
+    );
+    obj.insert(
+        "description".into(),
+        serde_json::json!(project.meta.description_en),
+    );
+    obj.insert("authors".into(), serde_json::json!(project.meta.authors));
+    obj.insert("license".into(), serde_json::json!(project.meta.license));
+    if let Some(icon) = &project.meta.icon {
+        if !icon.trim().is_empty() {
+            obj.insert("icon".into(), serde_json::json!(icon));
+        }
+    }
+    obj.insert("environment".into(), serde_json::json!("*"));
+    obj.insert(
+        "entrypoints".into(),
+        serde_json::json!({
+            "main": [format!("{pkg}.{main}")],
+            "client": [format!("{pkg}.client.{}Client", pascal_case(mod_id))]
+        }),
+    );
+    obj.insert(
+        "depends".into(),
+        serde_json::json!({
+            "fabricloader": format!(">={}", crate::TARGET_LOADER),
+            "minecraft": format!("~{}", crate::TARGET_MINECRAFT),
+            "java": format!(">={}", crate::TARGET_JAVA),
+            "fabric-api": "*"
+        }),
+    );
+    pretty_json(&serde_json::Value::Object(obj))
+}
+
+fn build_gradle(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    format!(
+        "plugins {{\n\
+\tid 'net.fabricmc.fabric-loom' version \"${{loom_version}}\"\n\
+}}\n\
+\n\
+repositories {{\n\
+\t// Loom adds the essential Fabric/Mojang repositories automatically.\n\
+}}\n\
+\n\
+loom {{\n\
+\tsplitEnvironmentSourceSets()\n\
+\n\
+\tmods {{\n\
+\t\t\"{mod_id}\" {{\n\
+\t\t\tsourceSet sourceSets.main\n\
+\t\t\tsourceSet sourceSets.client\n\
+\t\t}}\n\
+\t}}\n\
+}}\n\
+\n\
+dependencies {{\n\
+\tminecraft \"com.mojang:minecraft:${{project.minecraft_version}}\"\n\
+\timplementation \"net.fabricmc:fabric-loader:${{project.loader_version}}\"\n\
+\timplementation \"net.fabricmc.fabric-api:fabric-api:${{project.fabric_api_version}}\"\n\
+}}\n\
+\n\
+processResources {{\n\
+\tdef version = project.version\n\
+\tinputs.property \"version\", version\n\
+\n\
+\tfilesMatching(\"fabric.mod.json\") {{\n\
+\t\texpand \"version\": version\n\
+\t}}\n\
+}}\n\
+\n\
+tasks.withType(JavaCompile).configureEach {{\n\
+\tit.options.release = {java}\n\
+}}\n\
+\n\
+java {{\n\
+\twithSourcesJar()\n\
+\tsourceCompatibility = JavaVersion.VERSION_{java}\n\
+\ttargetCompatibility = JavaVersion.VERSION_{java}\n\
+}}\n\
+\n\
+jar {{\n\
+\tdef projectName = project.name\n\
+\tinputs.property \"projectName\", projectName\n\
+\tfrom(\"LICENSE\") {{\n\
+\t\trename {{ \"${{it}}_$projectName\" }}\n\
+\t}}\n\
+}}\n",
+        java = crate::TARGET_JAVA
+    )
+}
+
+fn settings_gradle(project: &ModProject) -> String {
+    format!(
+        "pluginManagement {{\n\
+\trepositories {{\n\
+\t\tmaven {{\n\
+\t\t\tname = 'Fabric'\n\
+\t\t\turl = 'https://maven.fabricmc.net/'\n\
+\t\t}}\n\
+\t\tmavenCentral()\n\
+\t\tgradlePluginPortal()\n\
+\t}}\n\
+}}\n\
+\n\
+rootProject.name = '{}'\n",
+        project.meta.mod_id
+    )
+}
+
+fn gradle_properties(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    format!(
+        "# Done to increase the memory available to gradle.\n\
+org.gradle.jvmargs=-Xmx1G\n\
+org.gradle.parallel=true\n\
+org.gradle.configuration-cache=true\n\
+\n\
+# Fabric Properties (pinned by Blockia)\n\
+minecraft_version={mc}\n\
+loader_version={loader}\n\
+loom_version={loom}\n\
+\n\
+# Mod Properties\n\
+version={version}\n\
+group={pkg}\n\
+\n\
+# Dependencies\n\
+fabric_api_version={api}\n",
+        mc = project.meta.target.minecraft,
+        loader = project.meta.target.loader,
+        loom = project.meta.target.loom,
+        version = project.meta.version,
+        pkg = java_package(mod_id),
+        api = project.meta.target.fabric_api,
+    )
+}
+
+fn wrapper_properties() -> String {
+    "distributionBase=GRADLE_USER_HOME\n\
+distributionPath=wrapper/dists\n\
+distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n\
+networkTimeout=10000\n\
+retries=0\n\
+retryBackOffMs=500\n\
+validateDistributionUrl=true\n\
+zipStoreBase=GRADLE_USER_HOME\n\
+zipStorePath=wrapper/dists\n"
+        .to_string()
+}
+
+fn readme_md(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    format!(
+        "# {name}\n\n\
+{desc_fa}\n\n\
+{desc_en}\n\n\
+Generated by Blockia for Fabric on Minecraft {mc} (Loader {loader}, Fabric API {api}).\n\n\
+## Build\n\n\
+1. Install JDK {java}.\n\
+2. Run `./gradlew build` (first run needs internet for Minecraft/Fabric artifacts).\n\
+3. The jar appears in `build/libs/`; copy it into your Minecraft `mods/` folder with Fabric API.\n\n\
+The Blockia credit in this README can be removed freely.\n",
+        name = if project.meta.name_en.trim().is_empty() {
+            mod_id.clone()
+        } else {
+            project.meta.name_en.clone()
+        },
+        desc_fa = project.meta.description_fa,
+        desc_en = project.meta.description_en,
+        mc = project.meta.target.minecraft,
+        loader = project.meta.target.loader,
+        api = project.meta.target.fabric_api,
+        java = project.meta.target.java,
+    )
+}
+
+fn license_text(project: &ModProject) -> String {
+    format!(
+        "{} ({})\n\nThis mod's code and original assets are released under the license above.\nNo Mojang assets are included.\n",
+        project.meta.license, project.meta.name_en
+    )
+}
+
+fn api_notes(project: &ModProject) -> String {
+    let mut apis = [
+        "`net.fabricmc.api.ModInitializer` — mod entrypoint (common source set)",
+        "`net.fabricmc.api.ClientModInitializer` — client-only entrypoint (client source set)",
+        "`net.minecraft.core.Registry` + `BuiltInRegistries` — item/block registration",
+        "`net.minecraft.resources.Identifier` — mod namespaced ids",
+        "`net.minecraft.world.item.Item`, `Item.Properties`, `BlockItem` — item behavior",
+        "`net.minecraft.world.level.block.Block`, `BlockBehaviour.Properties` — block behavior",
+    ];
+    apis.sort();
+    format!(
+        "# Fabric APIs used by {mod_id}\n\n\
+Every Fabric/Minecraft API used in this generated mod is listed here so a\nhuman can audit dependencies before shipping:\n\n{list}\n\n\
+Mixins: none.\n",
+        mod_id = project.meta.mod_id,
+        list = apis
+            .iter()
+            .map(|a| format!("- {a}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    )
+}
+
+/// Complete deterministic Fabric mod project (all files, relative paths).
+/// Same IR + same pins always yields byte-identical output.
+pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let pkg_path = pkg.replace('.', "/");
+    let mod_path = format!("src/main/java/{pkg_path}");
+    let client_path = format!("src/client/java/{pkg_path}/client");
+    let mut files = BTreeMap::new();
+
+    files.insert("build.gradle".into(), build_gradle(project).into_bytes());
+    files.insert(
+        "settings.gradle".into(),
+        settings_gradle(project).into_bytes(),
+    );
+    files.insert(
+        "gradle.properties".into(),
+        gradle_properties(project).into_bytes(),
+    );
+    files.insert("gradlew".into(), GRADLEW.to_vec());
+    files.insert("gradlew.bat".into(), GRADLEW_BAT.to_vec());
+    files.insert(
+        "gradle/wrapper/gradle-wrapper.jar".into(),
+        GRADLE_WRAPPER_JAR.to_vec(),
+    );
+    files.insert(
+        "gradle/wrapper/gradle-wrapper.properties".into(),
+        wrapper_properties().into_bytes(),
+    );
+    files.insert("README.md".into(), readme_md(project).into_bytes());
+    files.insert("LICENSE".into(), license_text(project).into_bytes());
+    files.insert("BLOCKIA-APIS.md".into(), api_notes(project).into_bytes());
+
+    files.insert(
+        format!("{mod_path}/{}.java", main_class(mod_id)),
+        main_mod_java(project).into_bytes(),
+    );
+    files.insert(
+        format!("{client_path}/{}Client.java", pascal_case(mod_id)),
+        client_java(project).into_bytes(),
+    );
+    files.insert(
+        format!("{mod_path}/registry/ModItems.java"),
+        items_java(project).into_bytes(),
+    );
+    files.insert(
+        format!("{mod_path}/registry/ModBlocks.java"),
+        blocks_java(project).into_bytes(),
+    );
+    for block in sorted_blocks(project) {
+        let path = block_path(block);
+        let class = pascal_case(&path);
+        files.insert(
+            format!("{mod_path}/block/{class}.java"),
+            block_class_java(project, block).into_bytes(),
+        );
+    }
+    let resource = |path: String| format!("src/main/resources/{path}");
+    files.insert(
+        "src/main/resources/fabric.mod.json".into(),
+        fabric_mod_json(project),
+    );
+    for (path, bytes) in project_block_files(project) {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in item_model_files(project) {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in texture_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in recipe_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in lang_files(project) {
+        files.insert(resource(path), bytes);
+    }
+    Ok(files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,6 +1316,127 @@ mod tests {
             tag_json["values"],
             serde_json::json!(["firecraft:ember_block"])
         );
+    }
+
+    #[test]
+    fn recipe_json_round_trips_shape_and_is_deterministic() {
+        let project = slice_project();
+        let files = recipe_files(&project).unwrap();
+        let recipe = match project
+            .nodes
+            .get(&crate::fixture::fixed_recipe_uuid())
+            .unwrap()
+        {
+            Node::Recipe(r) => r.clone(),
+            _ => unreachable!(),
+        };
+        assert_eq!(validate_recipe_files(&files, &recipe), Vec::<String>::new());
+        assert_eq!(files, recipe_files(&project).unwrap());
+        let path = "data/firecraft/recipe/ember_block_from_shards.json";
+        let json: serde_json::Value = serde_json::from_slice(files.get(path).unwrap()).unwrap();
+        assert_eq!(json["type"], "minecraft:crafting_shaped");
+        assert_eq!(json["pattern"], serde_json::json!(["AA", "AA"]));
+        assert_eq!(json["key"]["A"]["item"], "firecraft:ember_shard");
+        assert_eq!(json["result"]["id"], "firecraft:ember_block");
+        assert_eq!(json["result"]["count"], 1);
+        assert_eq!(json["group"], "ember");
+    }
+
+    #[test]
+    fn shapeless_recipe_ignores_empty_cells() {
+        let mut project = slice_project();
+        let recipe_uuid = crate::fixture::fixed_recipe_uuid();
+        let mut recipe = match project.nodes.get(&recipe_uuid).unwrap() {
+            Node::Recipe(r) => r.clone(),
+            _ => unreachable!(),
+        };
+        recipe.recipe_type = RecipeType::Shapeless;
+        recipe.grid = RecipeNode::empty_grid();
+        recipe.grid[2] = Some(crate::fixture::fixed_item_uuid());
+        recipe.grid[4] = Some(crate::fixture::fixed_item_uuid());
+        recipe.group = None;
+        project.nodes.insert(recipe_uuid, Node::Recipe(recipe));
+        let files = recipe_files(&project).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(
+            files
+                .get("data/firecraft/recipe/ember_block_from_shards.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(json["type"], "minecraft:crafting_shapeless");
+        assert_eq!(json["ingredients"].as_array().unwrap().len(), 2);
+        assert!(json.get("pattern").is_none());
+    }
+
+    #[test]
+    fn slice_project_matches_committed_golden_sources() {
+        let project = slice_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/slice-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(
+                &actual, bytes,
+                "golden drift in {path}: re-run with UPDATE_GOLDEN=1 and review the diff"
+            );
+        }
+    }
+
+    #[test]
+    fn project_generation_is_byte_identical_and_contains_pins() {
+        let project = slice_project();
+        let first = project_files(&project).unwrap();
+        let second = project_files(&project).unwrap();
+        assert_eq!(first, second);
+        let props = String::from_utf8(first.get("gradle.properties").unwrap().clone()).unwrap();
+        assert!(props.contains("minecraft_version=26.4.1"));
+        assert!(props.contains("loader_version=0.20.1"));
+        assert!(props.contains("loom_version=1.20.2"));
+        assert!(props.contains("fabric_api_version=0.170.1+26.4.1"));
+        let build = String::from_utf8(first.get("build.gradle").unwrap().clone()).unwrap();
+        assert!(build.contains("net.fabricmc.fabric-loom"));
+        assert!(!build.contains("-remap"));
+        assert!(build.contains("splitEnvironmentSourceSets()"));
+        let fmj: serde_json::Value =
+            serde_json::from_slice(first.get("src/main/resources/fabric.mod.json").unwrap())
+                .unwrap();
+        assert_eq!(fmj["id"], "firecraft");
+        assert!(
+            fmj["depends"]["fabricloader"]
+                .as_str()
+                .unwrap()
+                .contains("0.20.1")
+        );
+        assert!(first.contains_key("src/main/resources/assets/firecraft/lang/fa_ir.json"));
+        assert!(first.contains_key("src/main/resources/assets/firecraft/lang/en_us.json"));
+        assert!(
+            first.contains_key(
+                "src/main/resources/assets/firecraft/textures/block/ember_crystal.png"
+            )
+        );
+        assert!(
+            first.contains_key(
+                "src/main/resources/data/firecraft/recipe/ember_block_from_shards.json"
+            )
+        );
+        assert!(first.contains_key("src/main/java/com/blockia/firecraft/FirecraftMod.java"));
+        assert!(
+            first.contains_key("src/client/java/com/blockia/firecraft/client/FirecraftClient.java")
+        );
+        assert!(!first.contains_key("src/main/resources/firecraft.mixins.json"));
     }
 
     #[test]

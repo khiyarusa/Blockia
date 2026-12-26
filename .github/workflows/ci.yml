@@ -83,6 +83,25 @@ jobs:
       - name: bundle budget
         run: bash scripts/check-bundle.sh
 
+  mod-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build golden slice mod with Gradle wrapper
+        working-directory: golden/slice-mod
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --console=plain
+          ls -l build/libs/*.jar
+          jar tf build/libs/firecraft-1.0.0.jar | grep -q 'fabric.mod.json'
+          jar tf build/libs/firecraft-1.0.0.jar | grep -q 'data/firecraft/recipe/ember_block_from_shards.json'
+          jar tf build/libs/firecraft-1.0.0.jar | grep -q 'assets/firecraft/lang/fa_ir.json'
+
   visual:
     runs-on: ubuntu-latest
     steps:
@@ -113,6 +132,7 @@ jobs:
           node scripts/painter-test.mjs
           node scripts/item-test.mjs
           node scripts/block-test.mjs
+          node scripts/recipe-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:
