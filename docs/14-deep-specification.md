@@ -38,7 +38,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Fluid | still/flow textures, color, viscosity, bucket item, block form | form + preview | `CreateFluid` |
 | Crop | stages, growth speed, light need, drops per stage, seed item | form + stage preview | `CreateCrop` |
 | Machine | slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine` |
-| TagSet | registry kind, members[], replace flag | visual picker | `CreateTagSet, ToggleTagMember` |
+| TagSet | registry kind (block/item/entity_type), members[], replace flag; merges into 26.x singular tag files with replace=true warning + fix; file preview | visual picker + datapack preview | `CreateTagSet, ToggleTagMember, SetTagField` |
 | Texture | size, pixels/frames, palette, provenance | pixel painter | `PaintTexturePixels, GenerateTexture` |
 | Model | elements[] (from/to/rotation allowed axis/angle, per-face UV, origin), display transforms (gui/hand/ground), parent preset, texture, item/block model binding | box editor + UV atlas | `CreateModel, AddModelElement, SetElementUv, SetModelField` |
 | Animation | keyframes per bone/part, easing, loop, length | timeline | `AddKeyframe, MoveKeyframe` |
@@ -420,7 +420,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Authoring: visual picker; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
-- Commands: `CreateTagSet, ToggleTagMember` — each with requires/ensures/inverse and Persian history
+- Commands: `CreateTagSet, ToggleTagMember, SetTagField` — each with requires/ensures/inverse and Persian history
   label (docs/01, docs/09).
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the

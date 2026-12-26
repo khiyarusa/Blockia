@@ -7,7 +7,8 @@ import type { LangEntryNode } from "./LangEntryNode";
 import type { LootTableNode } from "./LootTableNode";
 import type { ModelNode } from "./ModelNode";
 import type { RecipeNode } from "./RecipeNode";
+import type { TagSetNode } from "./TagSetNode";
 import type { TextureNode } from "./TextureNode";
 import type { ToolProfileNode } from "./ToolProfileNode";
 
-export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode;
+export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode | { "kind": "tag_set" } & TagSetNode;

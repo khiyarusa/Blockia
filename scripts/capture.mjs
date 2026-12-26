@@ -276,6 +276,30 @@ const scenarios = [
       if (el) el.scrollIntoView({ block: 'start' });
     }
   },
+  {
+    name: 'stage17-tags-1280x800',
+    width: 1280,
+    height: 800,
+    tags: true,
+    screen: 'tags',
+    select: 'firecraft:ember_supplies',
+    eval: () => {
+      const el = document.querySelector('.replace-card');
+      if (el) el.scrollIntoView({ block: 'center' });
+    }
+  },
+  {
+    name: 'stage17-tags-1024x640',
+    width: 1024,
+    height: 640,
+    tags: true,
+    screen: 'tags',
+    select: 'firecraft:ember_supplies',
+    eval: () => {
+      const el = document.querySelector('.replace-card');
+      if (el) el.scrollIntoView({ block: 'center' });
+    }
+  },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {
@@ -323,6 +347,7 @@ async function startServer(mode, port) {
   if (mode === 'family') args.push('--family-demo');
   if (mode === 'model') args.push('--model-demo');
   if (mode === 'loot') args.push('--loot-demo');
+  if (mode === 'tags') args.push('--tag-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -398,7 +423,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;
@@ -434,7 +459,7 @@ async function run() {
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
 
-    if (sc.demo && !sc.food && !sc.tools && !sc.armor && !sc.family && !sc.model && !sc.loot) {
+    if (sc.demo && !sc.food && !sc.tools && !sc.armor && !sc.family && !sc.model && !sc.loot && !sc.tags) {
       await page.evaluate(async () => {
         await fetch('/api/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       });

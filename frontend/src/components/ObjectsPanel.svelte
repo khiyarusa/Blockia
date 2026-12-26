@@ -7,7 +7,7 @@
   import logoUrl from '../assets/brand/logo.svg';
 
   let query = $state('');
-  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table'>('all');
+  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -24,7 +24,8 @@
     { id: 'block', label: 'بلوک‌ها' },
     { id: 'texture', label: 'بافت‌ها' },
     { id: 'recipe', label: 'دستور ساخت' },
-    { id: 'loot_table', label: 'لوت‌ها' }
+    { id: 'loot_table', label: 'لوت‌ها' },
+    { id: 'tag_set', label: 'تگ‌ها' }
   ] as const;
 
   function faCount(n: number): string {
@@ -76,6 +77,7 @@
     }
     if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -104,6 +106,8 @@
         return 'مدل';
       case 'loot_table':
         return 'جدول لوت';
+      case 'tag_set':
+        return 'تگ';
     }
   }
 
@@ -116,6 +120,7 @@
     else if (node.kind === 'armor_set') app.open('armor');
     else if (node.kind === 'model') app.open('model');
     else if (node.kind === 'loot_table') app.open('loot');
+    else if (node.kind === 'tag_set') app.open('tags');
   }
 
   async function createQuickModel() {
@@ -288,6 +293,8 @@
               <Icon name="model" size={22} />
             {:else if node.kind === 'loot_table'}
               <Icon name="loot" size={22} />
+            {:else if node.kind === 'tag_set'}
+              <Icon name="tag" size={22} />
             {:else}
               <Icon name={node.kind === 'block' ? 'block' : node.kind === 'lang_entry' ? 'book' : 'item'} size={22} />
             {/if}

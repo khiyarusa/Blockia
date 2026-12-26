@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ir::{
     BlockShape, BlockTool, FoodAnimation, FoodEffect, LootContext, LootPool, Node, Provenance,
-    Rarity, RecipeType, ToolKind, ToolTier,
+    Rarity, RecipeType, TagRegistry, ToolKind, ToolTier,
 };
 use ts_rs::TS;
 
@@ -129,6 +129,14 @@ pub enum ArmorFieldUpdate {
     Layer2(Option<String>),
     TrimNote(String),
     CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum TagFieldUpdate {
+    Registry(TagRegistry),
+    Members(Vec<String>),
+    Replace(bool),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -347,6 +355,24 @@ pub enum Command {
     /// Internal inverse patch: restore a loot table verbatim.
     RestoreLootState {
         table: crate::ir::LootTableNode,
+    },
+    CreateTagSet {
+        id: String,
+        registry: Option<TagRegistry>,
+        members: Option<Vec<String>>,
+        replace: Option<bool>,
+    },
+    ToggleTagMember {
+        uuid: String,
+        member: String,
+    },
+    SetTagField {
+        uuid: String,
+        update: TagFieldUpdate,
+    },
+    /// Internal inverse patch: restore a tag set verbatim.
+    RestoreTagState {
+        tag: crate::ir::TagSetNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -734,6 +760,37 @@ impl Command {
                 requires: vec!["loot table exists"],
                 ensures: vec!["loot table restored verbatim"],
             },
+            Command::CreateTagSet { .. } => CommandSpec {
+                name_en: "CreateTagSet",
+                label_fa: "تگ ساخته شد",
+                requires: vec![
+                    "valid tag id namespace:path",
+                    "unique tag id per registry kind",
+                    "member ids valid registry ids",
+                ],
+                ensures: vec![
+                    "tag set node exists with registry/members/replace",
+                    "inverse removes it",
+                ],
+            },
+            Command::ToggleTagMember { .. } => CommandSpec {
+                name_en: "ToggleTagMember",
+                label_fa: "عضو تگ عوض شد",
+                requires: vec!["tag set exists", "member id valid"],
+                ensures: vec!["member toggled once", "inverse restores previous state"],
+            },
+            Command::SetTagField { .. } => CommandSpec {
+                name_en: "SetTagField",
+                label_fa: "تنظیم تگ عوض شد",
+                requires: vec!["tag set exists", "registry/members/replace valid"],
+                ensures: vec!["tag field updated", "inverse restores previous state"],
+            },
+            Command::RestoreTagState { .. } => CommandSpec {
+                name_en: "RestoreTagState",
+                label_fa: "تگ برگشت",
+                requires: vec!["tag set exists"],
+                ensures: vec!["tag set restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -1069,6 +1126,27 @@ impl Command {
             Command::RestoreLootState { table } => {
                 format!("جدول لوت «{}» برگشت", table.name_fa)
             }
+            Command::CreateTagSet { id, .. } => format!("تگ «{id}» ساخته شد"),
+            Command::ToggleTagMember { uuid, member } => {
+                let id = project
+                    .tag_set(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                format!("عضو «{member}» تگ «{id}» عوض شد")
+            }
+            Command::SetTagField { uuid, update } => {
+                let id = project
+                    .tag_set(uuid)
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+                let field = match update {
+                    TagFieldUpdate::Registry(_) => "نوع تگ",
+                    TagFieldUpdate::Members(_) => "اعضای تگ",
+                    TagFieldUpdate::Replace(_) => "حالت جایگزینی",
+                };
+                format!("{field} تگ «{id}» عوض شد")
+            }
+            Command::RestoreTagState { tag } => format!("تگ «{}» برگشت", tag.id),
             Command::DeleteNode { uuid } => {
                 let name = project
                     .nodes

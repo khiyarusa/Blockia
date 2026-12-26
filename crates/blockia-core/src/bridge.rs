@@ -59,6 +59,10 @@ impl Bridge {
         Self::with_project(crate::fixture::loot_project())
     }
 
+    pub fn new_tag_demo() -> Self {
+        Self::with_project(crate::fixture::tag_project())
+    }
+
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
         let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =
@@ -334,6 +338,10 @@ impl Bridge {
                 );
             }
         }
+        let mut tag_files = std::collections::BTreeMap::new();
+        for (path, bytes) in crate::codegen::project_tag_files(project) {
+            tag_files.insert(path, String::from_utf8_lossy(&bytes).to_string());
+        }
         let mut loot_json = std::collections::BTreeMap::new();
         for table in project.loot_tables() {
             loot_json.insert(
@@ -361,6 +369,7 @@ impl Bridge {
             focus: self.focus.clone(),
             block_tags,
             loot_json,
+            tag_files,
             last_error: self.last_error.clone(),
         }
     }

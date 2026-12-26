@@ -12,6 +12,7 @@ export type ScreenName =
   | 'armor'
   | 'model'
   | 'loot'
+  | 'tags'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -80,6 +81,7 @@ class AppStore {
           'armor',
           'model',
           'loot',
+          'tags',
           'block',
           'painter',
           'recipe',
@@ -122,8 +124,9 @@ class AppStore {
       block: 3,
       recipe: 4,
       loot_table: 5,
-      texture: 6,
-      lang_entry: 7
+      tag_set: 6,
+      texture: 7,
+      lang_entry: 8
     };
     return nodes.sort((a, b) => {
       const ka = order[a.kind] ?? 9;

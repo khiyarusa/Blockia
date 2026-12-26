@@ -9,13 +9,13 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, ModelFieldUpdate, PixelPatch, ToolFieldUpdate,
+    LootFieldUpdate, ModelFieldUpdate, PixelPatch, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
     LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, ModProject, ModelElement,
-    ModelNode, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode, ToolTier,
-    canonical_json, registry_path, validate_registry_id,
+    ModelNode, Node, Rarity, RecipeNode, RecipeType, TagRegistry, TagSetNode, TextureNode,
+    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -438,6 +438,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "armor_set" => "زره کامل",
         "model" => "مدل",
         "loot_table" => "جدول لوت",
+        "tag_set" => "تگ",
         _ => "شیء",
     }
 }
@@ -1509,6 +1510,7 @@ fn apply_step_inner(
                 Node::ArmorSet(_) => "armor",
                 Node::Model(_) => "model",
                 Node::LootTable(_) => "loot",
+                Node::TagSet(_) => "tag",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1530,6 +1532,7 @@ fn apply_step_inner(
                 Node::ArmorSet(n) => n.id = new_id.clone(),
                 Node::Model(n) => n.id = new_id.clone(),
                 Node::LootTable(n) => n.id = new_id.clone(),
+                Node::TagSet(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
@@ -2640,6 +2643,112 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateTagSet {
+            id,
+            registry,
+            members,
+            replace,
+        } => {
+            unique_registry_id(project, "tag_set", &id, None)?;
+            require_mod_or_minecraft_tag(&id)?;
+            let members = members.unwrap_or_default();
+            require_tag_members(&members)?;
+            let uuid = create_uuid();
+            let node = TagSetNode {
+                uuid: uuid.clone(),
+                id: id.clone(),
+                registry: registry.unwrap_or(TagRegistry::Block),
+                members,
+                replace: replace.unwrap_or(false),
+            };
+            let label_fa = format!("تگ «{id}» ساخته شد");
+            project.nodes.insert(uuid.clone(), Node::TagSet(node));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::ToggleTagMember { uuid, member } => {
+            let Some(existing) = project.tag_set(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این تگ پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("tag set {uuid} not found"),
+                ));
+            };
+            require_tag_members(std::slice::from_ref(&member))?;
+            let mut updated = existing.clone();
+            if let Some(pos) = updated.members.iter().position(|m| m == &member) {
+                updated.members.remove(pos);
+            } else {
+                updated.members.push(member.clone());
+                updated.members.sort();
+                updated.members.dedup();
+            }
+            let label_fa = format!("عضو «{member}» تگ «{}» عوض شد", existing.id);
+            project.nodes.insert(uuid, Node::TagSet(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreTagState { tag: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetTagField { uuid, update } => {
+            let Some(existing) = project.tag_set(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این تگ پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("tag set {uuid} not found"),
+                ));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                TagFieldUpdate::Registry(r) => updated.registry = *r,
+                TagFieldUpdate::Members(m) => {
+                    require_tag_members(m)?;
+                    updated.members = m.clone();
+                }
+                TagFieldUpdate::Replace(v) => updated.replace = *v,
+            }
+            let label_fa = format!("تنظیم تگ «{}» عوض شد", existing.id);
+            project.nodes.insert(uuid, Node::TagSet(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreTagState { tag: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreTagState { tag } => {
+            let uuid = tag.uuid.clone();
+            let Some(existing) = project.tag_set(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این تگ پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("tag set {uuid} not found"),
+                ));
+            };
+            let label_fa = format!("تگ «{}» برگشت", existing.id);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::TagSet(tag.clone()));
+            if project.tag_set(&uuid) != Some(&tag) {
+                return Err(BusError::ensures(
+                    "برگرداندن تگ انجام نشد.",
+                    None,
+                    "restore tag set postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreTagState { tag: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::DeleteNode { uuid } => {
             let Some(existing) = project.nodes.get(&uuid).cloned() else {
                 return Err(BusError::requires(
@@ -2707,6 +2816,38 @@ fn apply_step_inner(
             })
         }
     }
+}
+
+fn require_mod_or_minecraft_tag(id: &str) -> Result<(), BusError> {
+    if validate_registry_id(id).is_err() {
+        return Err(BusError::requires(
+            "شناسهٔ تگ باید شبیه namespace:path باشه (مثلاً minecraft:mineable/pickaxe).",
+            Some("id"),
+            format!("invalid tag id {id:?}"),
+        ));
+    }
+    let ns = crate::ir::registry_namespace(id).unwrap_or("");
+    if ns.is_empty() {
+        return Err(BusError::requires(
+            "شناسهٔ تگ باید namespace داشته باشه.",
+            Some("id"),
+            format!("missing tag namespace in {id:?}"),
+        ));
+    }
+    Ok(())
+}
+
+fn require_tag_members(members: &[String]) -> Result<(), BusError> {
+    for (i, m) in members.iter().enumerate() {
+        if validate_registry_id(m).is_err() {
+            return Err(BusError::requires(
+                "شناسهٔ عضو تگ باید شبیه namespace:name باشه.",
+                Some("members"),
+                format!("members[{i}] invalid id {m:?}"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn require_model_ref(

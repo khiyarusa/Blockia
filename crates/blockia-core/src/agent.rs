@@ -651,6 +651,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::ArmorSet(_) => "armor",
         Node::Model(_) => "model",
         Node::LootTable(_) => "loot",
+        Node::TagSet(_) => "tags",
     }
 }
 
@@ -666,6 +667,7 @@ fn describe_node(node: &Node) -> String {
         Node::ArmorSet(a) => format!("armor:{}", a.id),
         Node::Model(m) => format!("model:{}", m.id),
         Node::LootTable(t) => format!("loot:{}", t.id),
+        Node::TagSet(t) => format!("tag:{}", t.id),
     }
 }
 
@@ -1579,6 +1581,10 @@ fn project_context(bridge: &Bridge) -> String {
             Node::LootTable(t) => json!({
                 "kind": "loot_table", "uuid": t.uuid, "id": t.id, "nameFa": t.name_fa,
                 "context": t.context, "pools": t.pools.len()
+            }),
+            Node::TagSet(t) => json!({
+                "kind": "tag_set", "uuid": t.uuid, "id": t.id, "registry": t.registry,
+                "members": t.members, "replace": t.replace
             }),
         };
         nodes.push(value);

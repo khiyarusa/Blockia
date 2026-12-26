@@ -522,16 +522,64 @@ fn block_mod_hint(block_id: &str) -> &str {
         .unwrap_or("minecraft")
 }
 
-/// All block files for the project with merged tags.
-pub fn project_block_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
-    let mut result: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let mut tags: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+/// Merge block-derived tags, tool repair tags and explicit TagSet nodes into
+/// pinned 26.x singular tag files. `replace=true` is emitted faithfully; the
+/// validation engine raises a Persian warning before export.
+pub fn project_tag_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mut tags: BTreeMap<String, (bool, BTreeSet<String>)> = BTreeMap::new();
     for node in project.nodes.values() {
         if let Node::Block(block) = node {
             for tag in effective_block_tags(block) {
                 let (path, _) = tag_file_for(&tag, &block.id);
-                tags.entry(path).or_default().insert(block.id.clone());
+                tags.entry(path)
+                    .or_insert_with(|| (false, BTreeSet::new()))
+                    .1
+                    .insert(block.id.clone());
             }
+        }
+        if let Node::Item(item) = node {
+            if let Some(tool) = project.tool_for_item(&item.uuid) {
+                let path = format!(
+                    "data/{}/tags/item/{}_repair.json",
+                    project.meta.mod_id,
+                    item_path(item)
+                );
+                tags.entry(path)
+                    .or_insert_with(|| (false, BTreeSet::new()))
+                    .1
+                    .insert(tool.repair_ingredient.clone());
+            }
+        }
+    }
+    for set in project.tag_sets() {
+        let Some((ns, path)) = set.id.split_once(':') else {
+            continue;
+        };
+        let file = format!("data/{ns}/tags/{}/{path}.json", set.registry.folder());
+        let entry = tags.entry(file).or_insert_with(|| (false, BTreeSet::new()));
+        if set.replace {
+            entry.0 = true;
+        }
+        for m in &set.members {
+            entry.1.insert(m.clone());
+        }
+    }
+    let mut result = BTreeMap::new();
+    for (path, (replace, values)) in tags {
+        let json = serde_json::json!({
+            "replace": replace,
+            "values": values.into_iter().collect::<Vec<_>>()
+        });
+        result.insert(path, pretty_json(&json));
+    }
+    result
+}
+
+/// All block files for the project with merged tags.
+pub fn project_block_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mut result: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for node in project.nodes.values() {
+        if let Node::Block(block) = node {
             for (path, bytes) in block_files(project, block) {
                 if !path.contains("/tags/") {
                     result.insert(path, bytes);
@@ -557,12 +605,8 @@ pub fn project_block_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
             }
         }
     }
-    for (path, values) in tags {
-        let json = serde_json::json!({
-            "replace": false,
-            "values": values.into_iter().collect::<Vec<_>>()
-        });
-        result.insert(path, pretty_json(&json));
+    for (path, bytes) in project_tag_files(project) {
+        result.insert(path, bytes);
     }
     result
 }
@@ -2277,19 +2321,7 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
     for (path, bytes) in loot_table_files(project)? {
         files.insert(resource(path), bytes);
     }
-    for item in sorted_items(project) {
-        if let Some(tool) = project.tool_for_item(&item.uuid) {
-            let path = item_path(item);
-            let json = serde_json::json!({
-                "replace": false,
-                "values": [tool.repair_ingredient]
-            });
-            files.insert(
-                resource(format!("data/{mod_id}/tags/item/{path}_repair.json")),
-                pretty_json(&json),
-            );
-        }
-    }
+
     for (path, bytes) in lang_files(project) {
         files.insert(resource(path), bytes);
     }
@@ -2472,6 +2504,83 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
             assert_eq!(&actual, bytes, "tools golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn tag_project_matches_committed_golden_sources() {
+        let project = crate::fixture::tag_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/tags-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(&actual, bytes, "tags golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn tag_files_merge_vanilla_and_custom_and_guard_replace() {
+        let project = crate::fixture::tag_project();
+        let files = project_files(&project).unwrap();
+        let pickaxe: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/data/minecraft/tags/block/mineable/pickaxe.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(pickaxe["replace"], false);
+        let values = pickaxe["values"].as_array().unwrap();
+        assert_eq!(values, &vec![serde_json::json!("firecraft:ember_block")]);
+        assert_eq!(
+            files
+                .get("src/main/resources/data/minecraft/tags/block/needs_iron_tool.json")
+                .unwrap()
+                .len()
+                > 0,
+            true
+        );
+        let item_tag: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/data/firecraft/tags/item/ember_supplies.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(item_tag["replace"], false);
+        assert_eq!(
+            item_tag["values"],
+            serde_json::json!(["firecraft:ember_shard"])
+        );
+        // replace=true is emitted faithfully (and validation warns separately).
+        let mut project = crate::fixture::tag_project();
+        let uuid = crate::fixture::fixed_tag_item_uuid();
+        if let Some(Node::TagSet(tag)) = project.nodes.get_mut(&uuid) {
+            tag.replace = true;
+            tag.members.push("minecraft:diamond".to_string());
+        }
+        let files = project_files(&project).unwrap();
+        let replaced: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/data/firecraft/tags/item/ember_supplies.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(replaced["replace"], true);
+        assert_eq!(
+            replaced["values"],
+            serde_json::json!(["firecraft:ember_shard", "minecraft:diamond"])
+        );
     }
 
     #[test]

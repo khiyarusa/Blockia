@@ -7,7 +7,8 @@ use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, DisplayTransform, FoodAnimation, FoodEffect,
     FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
     ModProject, ModelDisplay, ModelElement, ModelNode, Node, ProjectMeta, Provenance, Rarity,
-    RecipeNode, RecipeType, TextureNode, ToolKind, ToolProfileNode, ToolTier,
+    RecipeNode, RecipeType, TagRegistry, TagSetNode, TextureNode, ToolKind, ToolProfileNode,
+    ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -701,5 +702,39 @@ pub fn loot_project() -> ModProject {
     if let Some(Node::Block(block)) = project.nodes.get_mut(&fixed_block_uuid()) {
         block.loot_ref = Some(loot_uuid);
     }
+    project
+}
+
+pub fn fixed_tag_block_uuid() -> String {
+    "aa111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_tag_item_uuid() -> String {
+    "aa222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Golden tags/datapack mod: explicit vanilla-wired block tag, custom item tag
+/// and a merge-safe tag set (replace=false). No Mojang data is copied.
+pub fn tag_project() -> ModProject {
+    let mut project = slice_project();
+    let block_tag = TagSetNode {
+        uuid: fixed_tag_block_uuid(),
+        id: "minecraft:mineable/pickaxe".to_string(),
+        registry: TagRegistry::Block,
+        members: vec!["firecraft:ember_block".to_string()],
+        replace: false,
+    };
+    project
+        .nodes
+        .insert(block_tag.uuid.clone(), Node::TagSet(block_tag));
+    let item_tag = TagSetNode {
+        uuid: fixed_tag_item_uuid(),
+        id: "firecraft:ember_supplies".to_string(),
+        registry: TagRegistry::Item,
+        members: vec!["firecraft:ember_shard".to_string()],
+        replace: false,
+    };
+    project
+        .nodes
+        .insert(item_tag.uuid.clone(), Node::TagSet(item_tag));
     project
 }

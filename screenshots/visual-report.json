@@ -763,5 +763,39 @@
       "screen": "جدول لوت"
     },
     "pass": true
+  },
+  {
+    "name": "stage17-tags-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تگ‌ها و دیتاپک"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage17-tags-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تگ‌ها و دیتاپک"
+    },
+    "pass": true
   }
 ]

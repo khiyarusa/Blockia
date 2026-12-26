@@ -138,6 +138,8 @@ pub struct Snapshot {
     pub block_tags: std::collections::BTreeMap<String, Vec<String>>,
     /// Derived pinned-schema loot JSON per loot table uuid (view only in UI).
     pub loot_json: std::collections::BTreeMap<String, String>,
+    /// Derived tag/datapack files (path -> JSON text) for view only in UI.
+    pub tag_files: std::collections::BTreeMap<String, String>,
     pub last_error: Option<BusError>,
 }
 

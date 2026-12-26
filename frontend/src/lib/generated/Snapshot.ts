@@ -20,4 +20,8 @@ blockTags: { [key in string]: Array<string> },
 /**
  * Derived pinned-schema loot JSON per loot table uuid (view only in UI).
  */
-lootJson: { [key in string]: string }, lastError: BusError | null, };
+lootJson: { [key in string]: string }, 
+/**
+ * Derived tag/datapack files (path -> JSON text) for view only in UI.
+ */
+tagFiles: { [key in string]: string }, lastError: BusError | null, };

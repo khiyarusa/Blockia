@@ -12,8 +12,8 @@ use crate::command::{
 };
 use crate::ir::{
     ArmorPiece, ArmorSetNode, BlockNode, DisplayTransform, FoodEffect, FoodProfileNode, ItemNode,
-    LootTableNode, ModProject, ModelElement, ModelNode, Node, Provenance, RecipeType, TextureNode,
-    ToolProfileNode, registry_path, validate_registry_id,
+    LootTableNode, ModProject, ModelElement, ModelNode, Node, Provenance, RecipeType, TagRegistry,
+    TagSetNode, TextureNode, ToolProfileNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
 
@@ -1835,6 +1835,89 @@ fn validate_loot_table(project: &ModProject, table: &LootTableNode, report: &mut
     }
 }
 
+fn validate_tag_set(project: &ModProject, tag: &TagSetNode, report: &mut ValidationReport) {
+    if validate_registry_id(&tag.id).is_err() {
+        report.push(issue(
+            Severity::Error,
+            "tags.id_invalid",
+            Some(&tag.uuid),
+            "id",
+            "شناسهٔ تگ باید شبیه namespace:path باشه (مثلاً minecraft:mineable/pickaxe).",
+            &format!("invalid tag id {:?}", tag.id),
+        ));
+    }
+    if tag.members.is_empty() {
+        report.push(issue(
+            Severity::Warning,
+            "tags.empty",
+            Some(&tag.uuid),
+            "members",
+            "این تگ هنوز هیچ عضوی نداره؛ یه آیتم یا بلوک بهش اضافه کن.",
+            "tag set has no members",
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, member) in tag.members.iter().enumerate() {
+        if validate_registry_id(member).is_err() {
+            report.push(issue(
+                Severity::Error,
+                "tags.member_id",
+                Some(&tag.uuid),
+                &format!("members[{i}]"),
+                "شناسهٔ عضو تگ باید شبیه namespace:name باشه.",
+                &format!("invalid tag member id {:?}", member),
+            ));
+            continue;
+        }
+        if !seen.insert(member.as_str()) {
+            report.push(issue(
+                Severity::Warning,
+                "tags.duplicate_member",
+                Some(&tag.uuid),
+                &format!("members[{i}]"),
+                "این عضو دو بار توی تگ نوشته شده؛ یکی‌شون رو بردار.",
+                &format!("duplicate tag member {:?}", member),
+            ));
+        }
+        if member.starts_with(&format!("{}:", project.meta.mod_id)) {
+            let resolves = match tag.registry {
+                TagRegistry::Block => project.block_by_id(member).is_some(),
+                TagRegistry::Item => {
+                    project.item_by_id(member).is_some() || project.block_by_id(member).is_some()
+                }
+                TagRegistry::EntityType => true,
+            };
+            if !resolves {
+                report.push(issue(
+                    Severity::Error,
+                    "tags.member_missing",
+                    Some(&tag.uuid),
+                    &format!("members[{i}]"),
+                    "این عضو توی پروژه پیدا نشد؛ یکی از آیتم‌ها یا بلوک‌های خودت رو انتخاب کن.",
+                    &format!("tag member {member} does not resolve in project"),
+                ));
+            }
+        }
+    }
+    if tag.replace {
+        let fix_update = Command::SetTagField {
+            uuid: tag.uuid.clone(),
+            update: crate::command::TagFieldUpdate::Replace(false),
+        };
+        report.push(
+            issue(
+                Severity::Warning,
+                "tags.replace_warns",
+                Some(&tag.uuid),
+                "replace",
+                "حالت replace=true کل تگ قبلی (حتی تگ‌های خود ماینکرفت) رو پاک می‌کنه و فقط اعضای همین‌جا می‌مونه؛ اگه نمی‌خوای این اتفاق بیفته خاموشش کن.",
+                "tag replace=true wipes existing tag contents",
+            )
+            .with_fix("ادغام با تگ قبلی (replace=false)", vec![fix_update]),
+        );
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -1952,6 +2035,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::ArmorSet(armor) => validate_armor(project, armor, &mut report),
             Node::Model(model) => validate_model(project, model, &mut report),
             Node::LootTable(table) => validate_loot_table(project, table, &mut report),
+            Node::TagSet(tag) => validate_tag_set(project, tag, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -2601,6 +2685,97 @@ mod tests {
         // Undo everything: exact canonical JSON restore.
         while bus.can_undo() {
             bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_tag_project_is_clean() {
+        let project = crate::fixture::tag_project();
+        let report = validate_project(&project);
+        assert!(report.errors.is_empty(), "tag errors: {:?}", report.errors);
+        assert!(
+            report.warnings.is_empty(),
+            "tag warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn tag_replace_warns_with_fix_and_commands_undo_exactly() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let project = crate::fixture::tag_project();
+        let uuid = crate::fixture::fixed_tag_item_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetTagField {
+                uuid: uuid.clone(),
+                update: crate::command::TagFieldUpdate::Replace(true),
+            },
+            Actor::User,
+        )
+        .expect("set replace");
+        let report = validate_project(bus.project());
+        let warning = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "tags.replace_warns")
+            .expect("replace warning");
+        assert_eq!(warning.field, "replace");
+        assert!(warning.message_fa.contains("replace=true"));
+        let fix = warning.fix.clone().expect("replace fix");
+        bus.apply_transaction(fix.commands, Actor::User, Default::default())
+            .expect("apply fix");
+        assert_eq!(bus.project().tag_set(&uuid).unwrap().replace, false);
+        // Toggle a member on/off with one undo.
+        bus.apply(
+            Command::ToggleTagMember {
+                uuid: uuid.clone(),
+                member: "minecraft:diamond".to_string(),
+            },
+            Actor::User,
+        )
+        .expect("toggle member");
+        assert!(
+            bus.project()
+                .tag_set(&uuid)
+                .unwrap()
+                .members
+                .contains(&"minecraft:diamond".to_string())
+        );
+        bus.apply(
+            Command::ToggleTagMember {
+                uuid: uuid.clone(),
+                member: "minecraft:diamond".to_string(),
+            },
+            Actor::User,
+        )
+        .expect("toggle member off");
+        assert!(
+            !bus.project()
+                .tag_set(&uuid)
+                .unwrap()
+                .members
+                .contains(&"minecraft:diamond".to_string())
+        );
+        // Invalid member ids are rejected in Persian at the exact field.
+        let err = bus
+            .apply(
+                Command::CreateTagSet {
+                    id: "firecraft:bad_tag".to_string(),
+                    registry: None,
+                    members: Some(vec!["NOT VALID".to_string()]),
+                    replace: None,
+                },
+                Actor::User,
+            )
+            .expect_err("bad member id rejected");
+        assert_eq!(err.field.as_deref(), Some("members"));
+        assert!(err.message_fa.contains("عضو"));
+        while bus.can_undo() {
+            bus.undo().expect("undo tags");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }

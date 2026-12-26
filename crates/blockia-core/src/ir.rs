@@ -740,6 +740,50 @@ pub struct LootTableNode {
     pub pools: Vec<LootPool>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TagRegistry {
+    Block,
+    Item,
+    EntityType,
+}
+
+impl TagRegistry {
+    pub fn folder(self) -> &'static str {
+        match self {
+            TagRegistry::Block => "block",
+            TagRegistry::Item => "item",
+            TagRegistry::EntityType => "entity_type",
+        }
+    }
+
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            TagRegistry::Block => "بلوک",
+            TagRegistry::Item => "آیتم",
+            TagRegistry::EntityType => "موجود",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSetNode {
+    pub uuid: NodeId,
+    /// Full tag id, e.g. `minecraft:mineable/pickaxe` or `firecraft:ember_group`.
+    pub id: String,
+    pub registry: TagRegistry,
+    pub members: Vec<String>,
+    /// True wipes the vanilla/other tag file instead of merging (dangerous).
+    pub replace: bool,
+}
+
+impl TagSetNode {
+    pub fn display_name(&self) -> String {
+        self.id.clone()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -762,6 +806,7 @@ pub enum Node {
     ArmorSet(ArmorSetNode),
     Model(ModelNode),
     LootTable(LootTableNode),
+    TagSet(TagSetNode),
 }
 
 impl Node {
@@ -777,6 +822,7 @@ impl Node {
             Node::ArmorSet(n) => &n.uuid,
             Node::Model(n) => &n.uuid,
             Node::LootTable(n) => &n.uuid,
+            Node::TagSet(n) => &n.uuid,
         }
     }
 
@@ -792,6 +838,7 @@ impl Node {
             Node::ArmorSet(n) => &n.id,
             Node::Model(n) => &n.id,
             Node::LootTable(n) => &n.id,
+            Node::TagSet(n) => &n.id,
         }
     }
 
@@ -807,6 +854,7 @@ impl Node {
             Node::ArmorSet(_) => "armor_set",
             Node::Model(_) => "model",
             Node::LootTable(_) => "loot_table",
+            Node::TagSet(_) => "tag_set",
         }
     }
 
@@ -822,6 +870,7 @@ impl Node {
             Node::ArmorSet(_) => "زره کامل",
             Node::Model(_) => "مدل",
             Node::LootTable(_) => "جدول لوت",
+            Node::TagSet(_) => "تگ",
         }
     }
 
@@ -849,6 +898,7 @@ impl Node {
             Node::ArmorSet(n) => n.display_name(),
             Node::Model(n) => n.name_fa.clone(),
             Node::LootTable(n) => n.name_fa.clone(),
+            Node::TagSet(n) => n.id.clone(),
         }
     }
 }
@@ -950,6 +1000,23 @@ impl ModProject {
             Node::ToolProfile(t) if t.item_uuid == item_uuid => Some(t),
             _ => None,
         })
+    }
+
+    pub fn tag_set(&self, uuid: &str) -> Option<&TagSetNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::TagSet(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn tag_sets(&self) -> Vec<&TagSetNode> {
+        self.nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::TagSet(t) => Some(t),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn loot_table(&self, uuid: &str) -> Option<&LootTableNode> {
