@@ -7,6 +7,9 @@
     MobFieldUpdate,
     MobNode,
     Node,
+    SentenceAction,
+    SentenceCondition,
+    SentenceTrigger,
     SpawnGroup,
     ValidationIssue
   } from '../lib/types';
@@ -17,6 +20,63 @@
     { id: 'neutral', label: 'خنثی (تا تحریک نشده کاری نداره)', hint: 'تا وقتی اذیتش نکنی آرومه؛ مثل گرگ.' },
     { id: 'hostile', label: 'خطرناک (حمله می‌کنه)', hint: 'به بازیکن نزدیک می‌شه و حمله می‌کنه؛ مثل زامبی.' }
   ];
+
+  const TRIGGERS: { id: SentenceTrigger; label: string }[] = [
+    { id: 'player_near', label: 'وقتی بازیکن نزدیک شد' },
+    { id: 'damaged', label: 'وقتی آسیب دید' },
+    { id: 'low_health', label: 'اگر سلامتی کم شد' },
+    { id: 'day', label: 'روزها' },
+    { id: 'night', label: 'شب‌ها' },
+    { id: 'player_holds_item', label: 'اگر آیتمی دست بازیکن بود' },
+    { id: 'every_seconds', label: 'هر چند ثانیه' },
+    { id: 'death', label: 'وقتی مرد' },
+    { id: 'in_water', label: 'اگر در آب بود' },
+    { id: 'in_fire', label: 'اگر در آتش بود' },
+    { id: 'near_block', label: 'نزدیک بلوک شد' },
+    { id: 'ridden', label: 'وقتی بازیکن سوارش شد' }
+  ];
+  const ACTIONS: { id: SentenceAction; label: string }[] = [
+    { id: 'move_toward', label: 'به سمتش برو' },
+    { id: 'flee', label: 'فرار کن' },
+    { id: 'attack', label: 'حمله کن' },
+    { id: 'play_sound', label: 'صدا دربیار' },
+    { id: 'spawn_particle', label: 'ذره پخش کن' },
+    { id: 'eat_food', label: 'غذا بخور' },
+    { id: 'drink_potion', label: 'معجون بخور' },
+    { id: 'retreat', label: 'عقب‌نشینی کن' },
+    { id: 'sleep', label: 'بخواب' },
+    { id: 'wake_and_wander', label: 'بیدار شو و گشت بزن' },
+    { id: 'follow_item', label: 'دنبالش برو' },
+    { id: 'give_loot', label: 'لوت بده' },
+    { id: 'small_explosion', label: 'انفجار کوچک کن' },
+    { id: 'chat_message', label: 'پیام بده' },
+    { id: 'swim', label: 'شنا کن' },
+    { id: 'jump_out', label: 'بیرون بپر' },
+    { id: 'mine_block', label: 'بکنش' },
+    { id: 'stand_on_block', label: 'رویش بایست' },
+    { id: 'avoid_block', label: 'ازش دوری کن' },
+    { id: 'controlled_ride', label: 'کنترل‌پذیر شو' }
+  ];
+  const CONDITIONS: { id: SentenceCondition; label: string }[] = [
+    { id: 'none', label: 'بدون شرط اضافه' },
+    { id: 'health_below', label: 'اگر جان کمتر از این مقدار بود' },
+    { id: 'night_only', label: 'فقط شب' },
+    { id: 'day_only', label: 'فقط روز' }
+  ];
+  const ALLOWED: Record<SentenceTrigger, SentenceAction[]> = {
+    player_near: ['move_toward', 'flee', 'attack'],
+    damaged: ['flee', 'attack', 'play_sound', 'spawn_particle'],
+    low_health: ['eat_food', 'drink_potion', 'retreat'],
+    day: ['sleep'],
+    night: ['wake_and_wander'],
+    player_holds_item: ['follow_item'],
+    every_seconds: ['play_sound', 'spawn_particle', 'give_loot'],
+    death: ['give_loot', 'small_explosion', 'chat_message'],
+    in_water: ['swim', 'jump_out'],
+    in_fire: ['flee'],
+    near_block: ['mine_block', 'stand_on_block', 'avoid_block'],
+    ridden: ['controlled_ride']
+  };
 
   const SPAWN_GROUPS: { id: SpawnGroup; label: string }[] = [
     { id: 'monster', label: 'هیولا (شب و تاریکی)' },
@@ -48,6 +108,15 @@
   let biomesDraft = $state('');
   let dropsDraft = $state<MobDrop[]>([]);
   let addDropId = $state('');
+  let triggerDraft = $state<SentenceTrigger>('player_near');
+  let actionDraft = $state<SentenceAction>('move_toward');
+  let conditionDraft = $state<SentenceCondition>('none');
+  let conditionValueDraft = $state(30);
+  let itemDraft = $state('');
+  let radiusDraft = $state(8);
+  let cooldownDraft = $state(1);
+  let tameItemDraft = $state('');
+  let breedItemDraft = $state('');
 
   const mobs = $derived(
     app.sortedNodes().filter((n): n is Extract<Node, { kind: 'mob' }> => n.kind === 'mob')
@@ -108,6 +177,8 @@
       spawnMaxDraft = m.spawn.maxGroup;
       biomesDraft = m.spawn.biomes.join(', ');
       dropsDraft = m.drops.map((d) => ({ ...d }));
+      tameItemDraft = m.tameItem ?? '';
+      breedItemDraft = m.breedItem ?? '';
       if (!dropCandidates.some((c) => c.id === addDropId)) {
         addDropId = dropCandidates[0]?.id ?? '';
       }
@@ -246,6 +317,59 @@
     if (!mob) return;
     const next = dropsDraft.map((d, i) => (i === index ? { ...d, ...patch } : d));
     void commitDrops(next);
+  }
+
+  const allowedActions = $derived(ALLOWED[triggerDraft] ?? []);
+  const sentenceError = $derived(
+    app.errorField && /^sentences|^mobUuid$|^index$|^from$|^to$/.test(app.errorField.field ?? '')
+      ? app.errorField
+      : null
+  );
+
+  function changeTrigger(e: Event) {
+    triggerDraft = (e.currentTarget as HTMLSelectElement).value as SentenceTrigger;
+    const allowed = ALLOWED[triggerDraft] ?? [];
+    if (!allowed.includes(actionDraft)) actionDraft = allowed[0] ?? 'attack';
+  }
+
+  async function addSentence() {
+    if (!mob) return;
+    await app.runCommand({
+      cmd: 'AddBehaviorSentence',
+      mobUuid: mob.uuid,
+      trigger: triggerDraft,
+      action: actionDraft,
+      condition: conditionDraft,
+      conditionValue: conditionValueDraft,
+      item: itemDraft.trim() || null,
+      radius: radiusDraft,
+      cooldownSecs: cooldownDraft
+    });
+  }
+
+  async function reorderSentence(from: number, to: number) {
+    if (!mob || to < 0 || to >= (mob.sentences?.length ?? 0)) return;
+    await app.runCommand({ cmd: 'ReorderBehavior', mobUuid: mob.uuid, from, to });
+  }
+
+  async function removeSentence(index: number) {
+    if (!mob) return;
+    await app.runCommand({ cmd: 'RemoveBehaviorSentence', mobUuid: mob.uuid, index });
+  }
+
+  async function setPreset(kind: 'tame' | 'breed' | 'ride', enabled: boolean) {
+    if (!mob) return;
+    const item =
+      kind === 'tame' ? tameItemDraft.trim() || null : kind === 'breed' ? breedItemDraft.trim() || null : null;
+    await app.runCommand({ cmd: 'SetMobPreset', uuid: mob.uuid, preset: kind, enabled, item });
+  }
+
+  function sentenceLabel(trigger: SentenceTrigger, action: SentenceAction): string {
+    return `${TRIGGERS.find((t) => t.id === trigger)?.label ?? trigger} ← ${ACTIONS.find((a) => a.id === action)?.label ?? action}`;
+  }
+
+  function conditionLabel(condition: SentenceCondition): string {
+    return CONDITIONS.find((c) => c.id === condition)?.label ?? condition;
   }
 
   function addDrop() {
@@ -670,6 +794,130 @@
       </div>
     </section>
 
+    <section class="card" data-testid="mob-behavior-section">
+      <div class="section-title">جمله‌های رفتاری (اول این، بعد این)</div>
+      <span class="hint">رفتار موجود رو با جمله‌های ساده بگو؛ هر جمله بالاتر توی لیست اولویت بیشتری داره و مستقیم به هدف بازی تبدیل می‌شه.</span>
+      {#if (mob.sentences ?? []).length === 0}
+        <div class="empty-members"><Icon name="info" size={13} /> هنوز جملهٔ رفتاری نداری؛ از پایین یکی اضافه کن.</div>
+      {:else}
+        <div class="sentence-list" data-testid="mob-sentence-list">
+          {#each mob.sentences ?? [] as sentence, i (i)}
+            <div class="sentence-row" data-testid={`mob-sentence-${i}`}>
+              <span class="priority-badge">{i === 0 ? 'اول' : i === 1 ? 'بعد' : (i + 1).toLocaleString('fa-IR')}</span>
+              <div class="sentence-text">
+                <strong>{sentenceLabel(sentence.trigger, sentence.action)}</strong>
+                <span class="faint tiny">
+                  {conditionLabel(sentence.condition)}
+                  {#if sentence.condition === 'health_below'} ({sentence.conditionValue.toLocaleString('fa-IR')}٪){/if}
+                  {#if sentence.item} · {sentence.item}{/if}
+                  {#if sentence.trigger === 'player_near'} · شعاع {sentence.radius.toLocaleString('fa-IR')}{/if}
+                  {#if sentence.cooldownSecs > 0} · هر بار {sentence.cooldownSecs.toLocaleString('fa-IR')} ثانیه صبر{/if}
+                </span>
+              </div>
+              <button class="icon-btn small" onclick={() => reorderSentence(i, i - 1)} disabled={i === 0} aria-label="بالاتر" data-testid={`mob-sentence-up-${i}`}>
+                <Icon name="chevron" size={12} />
+              </button>
+              <button class="icon-btn small" onclick={() => reorderSentence(i, i + 1)} disabled={i === (mob.sentences?.length ?? 0) - 1} aria-label="پایین‌تر" data-testid={`mob-sentence-down-${i}`}>
+                <Icon name="chevron" size={12} />
+              </button>
+              <button class="icon-btn danger small" onclick={() => removeSentence(i)} aria-label="حذف جمله" data-testid={`mob-sentence-remove-${i}`}>
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          {/each}
+        </div>
+        <div class="hint" data-testid="mob-sentence-order">
+          ترتیب اولویت: {(mob.sentences ?? []).map((s, i) => `${(i + 1).toLocaleString('fa-IR')}. ${ACTIONS.find((a) => a.id === s.action)?.label ?? s.action}`).join(' ← ')}
+        </div>
+      {/if}
+      {#each issues.filter((i) => i.field?.startsWith('sentences') && i.severity === 'error') as e (e.code + e.field + e.messageFa)}
+        <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+      {/each}
+      {#if sentenceError}
+        <div class="field-error" data-testid="mob-sentence-error"><Icon name="warning" size={12} /> {sentenceError.message}</div>
+      {/if}
+      <div class="sentence-builder">
+        <div class="two-col">
+          <div class="field">
+            <label for="mob-sentence-trigger">کِی اتفاق بیفته؟</label>
+            <select id="mob-sentence-trigger" class="select" value={triggerDraft} onchange={changeTrigger} data-testid="mob-sentence-trigger">
+              {#each TRIGGERS as t (t.id)}
+                <option value={t.id}>{t.label}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="field">
+            <label for="mob-sentence-action">چیکار کنه؟</label>
+            <select id="mob-sentence-action" class="select" value={actionDraft} onchange={(e) => (actionDraft = (e.currentTarget as HTMLSelectElement).value as SentenceAction)} data-testid="mob-sentence-action">
+              {#each allowedActions as a (a)}
+                <option value={a}>{ACTIONS.find((x) => x.id === a)?.label ?? a}</option>
+              {/each}
+            </select>
+            <span class="hint">فقط کارهایی که این حالت واقعاً پشتیبانی می‌کنه این‌جا میاد.</span>
+          </div>
+        </div>
+        <div class="three-col">
+          <div class="field">
+            <label for="mob-sentence-condition">شرط اضافه</label>
+            <select id="mob-sentence-condition" class="select" value={conditionDraft} onchange={(e) => (conditionDraft = (e.currentTarget as HTMLSelectElement).value as SentenceCondition)} data-testid="mob-sentence-condition">
+              {#each CONDITIONS as c (c.id)}
+                <option value={c.id}>{c.label}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="field">
+            <label for="mob-sentence-condition-value">درصد جان برای شرط</label>
+            <input id="mob-sentence-condition-value" class="input" type="number" min="1" max="100" bind:value={conditionValueDraft} data-testid="mob-sentence-condition-value" />
+          </div>
+          <div class="field">
+            <label for="mob-sentence-item">آیتم یا بلوک (اختیاری)</label>
+            <input id="mob-sentence-item" class="input ltr" placeholder="firecraft:ember_shard" bind:value={itemDraft} data-testid="mob-sentence-item" />
+          </div>
+        </div>
+        <div class="three-col">
+          <div class="field">
+            <label for="mob-sentence-radius">شعاع نزدیک‌شدن (بلوک)</label>
+            <input id="mob-sentence-radius" class="input" type="number" min="1" max="32" bind:value={radiusDraft} data-testid="mob-sentence-radius" />
+          </div>
+          <div class="field">
+            <label for="mob-sentence-cooldown">فاصلهٔ تکرار (ثانیه)</label>
+            <input id="mob-sentence-cooldown" class="input" type="number" min="0" max="60" step="0.5" bind:value={cooldownDraft} data-testid="mob-sentence-cooldown" />
+          </div>
+          <div class="field end-field">
+            <button class="btn small primary" onclick={addSentence} disabled={app.busy} data-testid="mob-sentence-add">
+              <Icon name="plus" size={13} /> افزودن جمله
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title presets-title">پیش‌تنظیم‌های موجود</div>
+      <span class="hint">رام‌شدن، تولیدمثل و سواری با یه تیک روشن می‌شن؛ آیتم لازم رو هم کنارش می‌نویسیم.</span>
+      <div class="preset-grid">
+        <div class="preset-card" data-testid="mob-preset-tame-card">
+          <label class="check-line">
+            <input type="checkbox" checked={mob.tameable} onchange={(e) => { tameItemDraft = tameItemDraft || mob.tameItem || 'firecraft:ember_shard'; void setPreset('tame', (e.currentTarget as HTMLInputElement).checked); }} data-testid="mob-preset-tame" />
+            <span>رام‌شدنی</span>
+          </label>
+          <input class="input ltr" placeholder="آیتم رام‌کردن" value={tameItemDraft} oninput={(e) => (tameItemDraft = (e.currentTarget as HTMLInputElement).value)} onchange={() => mob.tameable && setPreset('tame', true)} data-testid="mob-preset-tame-item" />
+        </div>
+        <div class="preset-card" data-testid="mob-preset-breed-card">
+          <label class="check-line">
+            <input type="checkbox" checked={mob.breedable} onchange={(e) => { breedItemDraft = breedItemDraft || mob.breedItem || 'minecraft:wheat'; void setPreset('breed', (e.currentTarget as HTMLInputElement).checked); }} data-testid="mob-preset-breed" />
+            <span>تولیدمثل</span>
+          </label>
+          <input class="input ltr" placeholder="آیتم غذا" value={breedItemDraft} oninput={(e) => (breedItemDraft = (e.currentTarget as HTMLInputElement).value)} onchange={() => mob.breedable && setPreset('breed', true)} data-testid="mob-preset-breed-item" />
+        </div>
+        <div class="preset-card" data-testid="mob-preset-ride-card">
+          <label class="check-line">
+            <input type="checkbox" checked={mob.rideable} onchange={(e) => setPreset('ride', (e.currentTarget as HTMLInputElement).checked)} data-testid="mob-preset-ride" />
+            <span>قابل سواری</span>
+          </label>
+          <span class="hint tiny">بازیکن می‌تونه سوارش بشه و باهاش راه بره.</span>
+        </div>
+      </div>
+    </section>
+
     <section class="card" data-testid="mob-drops-section">
       <div class="section-row">
         <div>
@@ -893,5 +1141,68 @@
     .drop-nums {
       grid-column: 1 / -1;
     }
+  }
+
+  .sentence-list {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .sentence-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(10, 16, 26, 0.45);
+  }
+  .priority-badge {
+    min-width: 34px;
+    text-align: center;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: rgba(255, 180, 84, 0.18);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .sentence-text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+  }
+  .sentence-builder {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed var(--line);
+    border-radius: 14px;
+  }
+  .end-field {
+    align-self: end;
+  }
+  .presets-title {
+    margin-top: 16px;
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .preset-card {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(10, 16, 26, 0.35);
+  }
+  .check-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
   }
 </style>

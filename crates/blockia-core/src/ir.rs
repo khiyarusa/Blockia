@@ -957,6 +957,216 @@ pub struct MobDrop {
     pub chance: f32,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SentenceTrigger {
+    PlayerNear,
+    Damaged,
+    LowHealth,
+    Day,
+    Night,
+    PlayerHoldsItem,
+    EverySeconds,
+    Death,
+    InWater,
+    InFire,
+    NearBlock,
+    Ridden,
+}
+
+impl SentenceTrigger {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SentenceTrigger::PlayerNear => "وقتی بازیکن نزدیک شد",
+            SentenceTrigger::Damaged => "وقتی آسیب دید",
+            SentenceTrigger::LowHealth => "اگر سلامتی کم شد",
+            SentenceTrigger::Day => "روزها",
+            SentenceTrigger::Night => "شب‌ها",
+            SentenceTrigger::PlayerHoldsItem => "اگر آیتمی دست بازیکن بود",
+            SentenceTrigger::EverySeconds => "هر چند ثانیه",
+            SentenceTrigger::Death => "وقتی مرد",
+            SentenceTrigger::InWater => "اگر در آب بود",
+            SentenceTrigger::InFire => "اگر در آتش بود",
+            SentenceTrigger::NearBlock => "نزدیک بلوک شد",
+            SentenceTrigger::Ridden => "وقتی بازیکن سوارش شد",
+        }
+    }
+    pub fn allowed_actions(self) -> &'static [SentenceAction] {
+        use SentenceAction as A;
+        match self {
+            SentenceTrigger::PlayerNear => &[A::MoveToward, A::Flee, A::Attack],
+            SentenceTrigger::Damaged => &[A::Flee, A::Attack, A::PlaySound, A::SpawnParticle],
+            SentenceTrigger::LowHealth => &[A::EatFood, A::DrinkPotion, A::Retreat],
+            SentenceTrigger::Day => &[A::Sleep],
+            SentenceTrigger::Night => &[A::WakeAndWander],
+            SentenceTrigger::PlayerHoldsItem => &[A::FollowItem],
+            SentenceTrigger::EverySeconds => &[A::PlaySound, A::SpawnParticle, A::GiveLoot],
+            SentenceTrigger::Death => &[A::GiveLoot, A::SmallExplosion, A::ChatMessage],
+            SentenceTrigger::InWater => &[A::Swim, A::JumpOut],
+            SentenceTrigger::InFire => &[A::Flee],
+            SentenceTrigger::NearBlock => &[A::MineBlock, A::StandOnBlock, A::AvoidBlock],
+            SentenceTrigger::Ridden => &[A::ControlledRide],
+        }
+    }
+    pub fn needs_item(self) -> bool {
+        matches!(
+            self,
+            SentenceTrigger::PlayerHoldsItem | SentenceTrigger::NearBlock
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SentenceAction {
+    MoveToward,
+    Flee,
+    Attack,
+    PlaySound,
+    SpawnParticle,
+    EatFood,
+    DrinkPotion,
+    Retreat,
+    Sleep,
+    WakeAndWander,
+    FollowItem,
+    GiveLoot,
+    SmallExplosion,
+    ChatMessage,
+    Swim,
+    JumpOut,
+    MineBlock,
+    StandOnBlock,
+    AvoidBlock,
+    ControlledRide,
+}
+
+impl SentenceAction {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SentenceAction::MoveToward => "به سمتش برو",
+            SentenceAction::Flee => "فرار کن",
+            SentenceAction::Attack => "حمله کن",
+            SentenceAction::PlaySound => "صدا دربیار",
+            SentenceAction::SpawnParticle => "ذره پخش کن",
+            SentenceAction::EatFood => "غذا بخور",
+            SentenceAction::DrinkPotion => "معجون بخور",
+            SentenceAction::Retreat => "عقب‌نشینی کن",
+            SentenceAction::Sleep => "بخواب",
+            SentenceAction::WakeAndWander => "بیدار شو و گشت بزن",
+            SentenceAction::FollowItem => "دنبالش برو",
+            SentenceAction::GiveLoot => "لوت بده",
+            SentenceAction::SmallExplosion => "انفجار کوچک کن",
+            SentenceAction::ChatMessage => "پیام بده",
+            SentenceAction::Swim => "شنا کن",
+            SentenceAction::JumpOut => "بیرون بپر",
+            SentenceAction::MineBlock => "بکنش",
+            SentenceAction::StandOnBlock => "رویش بایست",
+            SentenceAction::AvoidBlock => "ازش دوری کن",
+            SentenceAction::ControlledRide => "کنترل‌پذیر شو",
+        }
+    }
+    pub fn goal_selector(self) -> &'static str {
+        match self {
+            SentenceAction::Attack => "MeleeAttackGoal",
+            SentenceAction::MoveToward => "MoveTowardGoal",
+            SentenceAction::Flee | SentenceAction::Retreat => "PanicGoal",
+            SentenceAction::Swim | SentenceAction::JumpOut => "FloatGoal",
+            SentenceAction::WakeAndWander => "RandomStrollGoal",
+            SentenceAction::Sleep => "SleepGoal",
+            SentenceAction::FollowItem => "TemptGoal",
+            _ => "SentenceGoal",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SentenceCondition {
+    None,
+    HealthBelow,
+    NightOnly,
+    DayOnly,
+}
+
+impl SentenceCondition {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SentenceCondition::None => "بدون شرط اضافه",
+            SentenceCondition::HealthBelow => "اگر جان کمتر از این مقدار بود",
+            SentenceCondition::NightOnly => "فقط شب",
+            SentenceCondition::DayOnly => "فقط روز",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BehaviorSentence {
+    pub trigger: SentenceTrigger,
+    pub action: SentenceAction,
+    #[serde(default = "default_sentence_condition")]
+    pub condition: SentenceCondition,
+    #[serde(default = "default_condition_value")]
+    pub condition_value: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub item: String,
+    pub radius: f32,
+    pub cooldown_secs: f32,
+}
+
+fn default_sentence_condition() -> SentenceCondition {
+    SentenceCondition::None
+}
+fn default_condition_value() -> f32 {
+    30.0
+}
+
+impl BehaviorSentence {
+    pub fn describe_fa(&self) -> String {
+        let mut text = format!("{} ← {}", self.trigger.label_fa(), self.action.label_fa());
+        match self.condition {
+            SentenceCondition::None => {}
+            SentenceCondition::HealthBelow => {
+                text.push_str(&format!(
+                    "، {} جان کمتر از {}",
+                    self.condition.label_fa(),
+                    self.condition_value
+                ));
+            }
+            _ => text.push_str(&format!("، {}", self.condition.label_fa())),
+        }
+        if !self.item.trim().is_empty() {
+            text.push_str(&format!(" ({})", self.item));
+        }
+        if self.trigger == SentenceTrigger::PlayerNear {
+            text.push_str(&format!("، شعاع {}", self.radius));
+        }
+        if self.cooldown_secs > 0.0 {
+            text.push_str(&format!("، هر بار حداقل {} ثانیه صبر", self.cooldown_secs));
+        }
+        text
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MobPresetKind {
+    Tame,
+    Breed,
+    Ride,
+}
+
+impl MobPresetKind {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            MobPresetKind::Tame => "رام‌شدنی",
+            MobPresetKind::Breed => "تولیدمثل",
+            MobPresetKind::Ride => "قابل سواری",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MobNode {
@@ -980,6 +1190,19 @@ pub struct MobNode {
     pub model_ref: Option<String>,
     pub spawn: MobSpawn,
     pub drops: Vec<MobDrop>,
+    /// Ordered behavior sentences (index 0 = highest priority, «اول این، بعد این»).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sentences: Vec<BehaviorSentence>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tameable: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub breedable: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rideable: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tame_item: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub breed_item: String,
 }
 
 impl MobNode {

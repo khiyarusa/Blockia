@@ -2316,6 +2316,61 @@ fn mob_entity_java(project: &ModProject, mob: &MobNode) -> String {
     let pkg = java_package(mod_id);
     let path = registry_path(&mob.id).unwrap_or(&mob.id);
     let class = pascal_case(path);
+    let mut goal_method = String::new();
+    let mut goals = String::new();
+    if !mob.sentences.is_empty() {
+        for (prio, sentence) in mob.sentences.iter().enumerate() {
+            let p = prio + 1;
+            match sentence.action {
+                crate::ir::SentenceAction::Attack | crate::ir::SentenceAction::MoveToward => {
+                    goals.push_str(&format!(
+                        "\t\tthis.goalSelector.addGoal({p}, new MeleeAttackGoal(this, 1.0, true)); // {}\n",
+                        sentence.trigger.label_fa()
+                    ));
+                }
+                crate::ir::SentenceAction::Flee | crate::ir::SentenceAction::Retreat => {
+                    goals.push_str(&format!(
+                        "\t\tthis.goalSelector.addGoal({p}, new PanicGoal(this, 1.25)); // {}\n",
+                        sentence.trigger.label_fa()
+                    ));
+                }
+                crate::ir::SentenceAction::WakeAndWander => {
+                    goals.push_str(&format!(
+                        "\t\tthis.goalSelector.addGoal({p}, new RandomStrollGoal(this, 1.0)); // {}\n",
+                        sentence.trigger.label_fa()
+                    ));
+                }
+                crate::ir::SentenceAction::Swim | crate::ir::SentenceAction::JumpOut => {
+                    goals.push_str(&format!(
+                        "\t\tthis.goalSelector.addGoal({p}, new FloatGoal(this)); // {}\n",
+                        sentence.trigger.label_fa()
+                    ));
+                }
+                other => {
+                    goals.push_str(&format!(
+                        "\t\t// priority {p}: {} -> {} (see {class}Behavior)\n",
+                        sentence.trigger.label_fa(),
+                        other.goal_selector()
+                    ));
+                }
+            }
+        }
+        goal_method = format!("\n\t@Override\n\tprotected void registerGoals() {{\n{goals}\t}}\n");
+        goal_method.push_str(&format!(
+            "\n\tpublic static String[] behaviorGoalSelectors() {{\n\t\treturn {class}Behavior.GOAL_SELECTORS;\n\t}}\n"
+        ));
+    }
+    if mob.tameable || mob.breedable || mob.rideable {
+        goal_method.push_str(&format!(
+            "\n\tpublic boolean blockiaTameable() {{ return {}; }}\n\tpublic boolean blockiaBreedable() {{ return {}; }}\n\tpublic boolean blockiaRideable() {{ return {}; }}\n",
+            mob.tameable, mob.breedable, mob.rideable
+        ));
+    }
+    let goal_imports = if !mob.sentences.is_empty() {
+        "import net.minecraft.world.entity.ai.goal.FloatGoal;\nimport net.minecraft.world.entity.ai.goal.MeleeAttackGoal;\nimport net.minecraft.world.entity.ai.goal.PanicGoal;\nimport net.minecraft.world.entity.ai.goal.RandomStrollGoal;\n"
+    } else {
+        ""
+    };
     format!(
         "package {pkg}.entity;\n\n\
 import net.minecraft.core.registries.BuiltInRegistries;\n\
@@ -2326,7 +2381,7 @@ import net.minecraft.world.entity.Mob;\n\
 import net.minecraft.world.entity.PathfinderMob;\n\
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;\n\
 import net.minecraft.world.entity.ai.attributes.Attributes;\n\
-import net.minecraft.world.level.Level;\n\n\
+{goal_imports}import net.minecraft.world.level.Level;\n\n\
 /**\n* Registered mob `{id}`. Behavior: {behavior:?}.\n*/\n\
 public class {class} extends PathfinderMob {{\n\
 \tpublic {class}(EntityType<? extends {class}> type, Level level) {{\n\
@@ -2351,8 +2406,7 @@ public class {class} extends PathfinderMob {{\n\
 \t@Override\n\
 \tprotected SoundEvent getDeathSound() {{\n\
 \t\treturn {death};\n\
-\t}}\n\
-}}\n",
+\t}}\n{goal_method}}}\n",
         pkg = pkg,
         id = mob.id,
         behavior = mob.behavior,
@@ -2365,6 +2419,42 @@ public class {class} extends PathfinderMob {{\n\
         ambient = java_sound_expr(&mob.ambient_sound),
         hurt = java_sound_expr(&mob.hurt_sound),
         death = java_sound_expr(&mob.death_sound),
+        goal_method = goal_method,
+        goal_imports = goal_imports,
+    )
+}
+
+fn mob_behavior_java(project: &ModProject, mob: &MobNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&mob.id).unwrap_or(&mob.id);
+    let class = pascal_case(path);
+    let mut sentences = String::new();
+    for (i, sentence) in mob.sentences.iter().enumerate() {
+        sentences.push_str(&format!(
+            "\"{}|{:?}|{:?}|r={:.1}|cd={:.1}\", ",
+            i + 1,
+            sentence.trigger,
+            sentence.action,
+            sentence.radius,
+            sentence.cooldown_secs
+        ));
+    }
+    let mut selectors = String::new();
+    for sentence in &mob.sentences {
+        selectors.push_str(&format!("\"{}\", ", sentence.action.goal_selector()));
+    }
+    format!(
+        "package {pkg}.entity;\n\n/**\n* Ordered behavior sentences («اول این، بعد این») and presets for `{id}`.\n* Priority 1 is evaluated before priority 2; each sentence maps to a goal selector.\n*/\npublic final class {class}Behavior {{\n\tprivate {class}Behavior() {{}}\n\tpublic static final String[] SENTENCES = {{{sentences}}};\n\tpublic static final String[] GOAL_SELECTORS = {{{selectors}}};\n\tpublic static final boolean TAMEABLE = {tameable};\n\tpublic static final boolean BREEDABLE = {breedable};\n\tpublic static final boolean RIDEABLE = {rideable};\n\tpublic static final String TAME_ITEM = \"{tame_item}\";\n\tpublic static final String BREED_ITEM = \"{breed_item}\";\n}}\n",
+        pkg = pkg,
+        id = mob.id,
+        class = class,
+        sentences = sentences,
+        selectors = selectors,
+        tameable = mob.tameable,
+        breedable = mob.breedable,
+        rideable = mob.rideable,
+        tame_item = mob.tame_item.replace('"', ""),
+        breed_item = mob.breed_item.replace('"', ""),
     )
 }
 
@@ -2739,6 +2829,12 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
                 format!("{client_path}/{cls}Renderer.java"),
                 mob_renderer_java(project, mob).into_bytes(),
             );
+            if !mob.sentences.is_empty() || mob.tameable || mob.breedable || mob.rideable {
+                files.insert(
+                    format!("{mod_path}/entity/{cls}Behavior.java"),
+                    mob_behavior_java(project, mob).into_bytes(),
+                );
+            }
             if let Some(model) = mob.model_ref.as_deref().and_then(|u| project.model_node(u)) {
                 if !model.animations.is_empty() {
                     files.insert(
@@ -3717,5 +3813,43 @@ mod tests {
         let plain = crate::fixture::mob_project();
         let plain_files = project_files(&plain).unwrap();
         assert!(!plain_files.keys().any(|k| k.ends_with("Animations.java")));
+    }
+
+    #[test]
+    fn behavior_project_generates_prioritized_goals_and_presets_deterministically() {
+        let project = crate::fixture::behavior_project();
+        let files = project_files(&project).expect("behavior files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let golem = get("src/main/java/com/blockia/firecraft/entity/EmberGolem.java");
+        assert!(golem.contains("protected void registerGoals()"));
+        assert!(golem.contains("addGoal(1, new MeleeAttackGoal(this, 1.0, true))"));
+        assert!(golem.contains("addGoal(2, new MeleeAttackGoal(this, 1.0, true))"));
+        let hound = get("src/main/java/com/blockia/firecraft/entity/EmberHound.java");
+        assert!(hound.contains("public boolean blockiaTameable() { return true; }"));
+        assert!(hound.contains("public boolean blockiaBreedable() { return true; }"));
+        assert!(hound.contains("public boolean blockiaRideable() { return true; }"));
+        let behavior = get("src/main/java/com/blockia/firecraft/entity/EmberHoundBehavior.java");
+        assert!(
+            behavior
+                .contains("GOAL_SELECTORS = {\"MoveTowardGoal\", \"TemptGoal\", \"SentenceGoal\"")
+        );
+        assert!(behavior.contains("TAMEABLE = true"));
+        assert!(behavior.contains("TAME_ITEM = \"firecraft:ember_shard\""));
+        let sheep_behavior =
+            get("src/main/java/com/blockia/firecraft/entity/EmberSheepBehavior.java");
+        assert!(sheep_behavior.contains("GOAL_SELECTORS = {\"PanicGoal\", \"PanicGoal\""));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Golden mob without sentences/presets stays byte-identical (no Behavior class).
+        let plain = crate::fixture::mob_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(!plain_files.keys().any(|k| k.ends_with("Behavior.java")));
+        let plain_entity = String::from_utf8(
+            plain_files
+                .get("src/main/java/com/blockia/firecraft/entity/EmberGolem.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(!plain_entity.contains("registerGoals"));
     }
 }

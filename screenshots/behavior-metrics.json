@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "humanCopy": true,
+  "priorityVisibleBefore": true,
+  "reorderOk": true,
+  "reorderUndoOk": true,
+  "actionFiltered": true,
+  "missingItemUiOk": true,
+  "addSentenceOk": true,
+  "addUndoOk": true,
+  "nightOk": true,
+  "removeOk": true,
+  "removeUndoOk": true,
+  "rideOffOk": true,
+  "rideUndoOk": true,
+  "tameOffOk": true,
+  "tameUndoOk": true,
+  "rejectsOk": true,
+  "exportOk": true,
+  "orderBefore": "ترتیب اولویت: ۱. به سمتش برو ← ۲. دنبالش برو ← ۳. کنترل‌پذیر شو",
+  "orderAfter": "ترتیب اولویت: ۱. دنبالش برو ← ۲. به سمتش برو ← ۳. کنترل‌پذیر شو"
+}

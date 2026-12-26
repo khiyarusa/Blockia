@@ -241,6 +241,12 @@ pub fn mob_project() -> ModProject {
                 chance: 0.5,
             },
         ],
+        sentences: Vec::new(),
+        tameable: false,
+        breedable: false,
+        rideable: false,
+        tame_item: String::new(),
+        breed_item: String::new(),
     };
     project.nodes.insert(mob.uuid.clone(), Node::Mob(mob));
     project
@@ -979,6 +985,173 @@ pub fn mob_model_project() -> ModProject {
     if let Some(Node::Mob(mob)) = project.nodes.get_mut(&fixed_mob_uuid()) {
         mob.model_ref = Some(model_uuid);
     }
+    project
+}
+
+pub fn fixed_behavior_sheep_uuid() -> String {
+    "ac222222-2222-4222-8222-222222222222".to_string()
+}
+pub fn fixed_behavior_hound_uuid() -> String {
+    "ac333333-3333-4333-8333-333333333333".to_string()
+}
+
+/// Stage 23 fixture: hostile + passive + tameable/breedable/rideable golden
+/// mobs with ordered behavior sentences compiled to goal priorities.
+pub fn behavior_project() -> ModProject {
+    use crate::ir::{
+        BehaviorSentence, MobBehavior, MobDrop, MobNode, MobSpawn, SentenceAction,
+        SentenceCondition, SentenceTrigger, SpawnGroup,
+    };
+    let mut project = mob_project();
+    let tex = Some(fixed_texture_uuid());
+    let base_drop = vec![MobDrop {
+        item: "firecraft:ember_shard".to_string(),
+        min: 1,
+        max: 1,
+        chance: 1.0,
+    }];
+    if let Some(Node::Mob(golem)) = project.nodes.get_mut(&fixed_mob_uuid()) {
+        golem.sentences = vec![
+            BehaviorSentence {
+                trigger: SentenceTrigger::PlayerNear,
+                action: SentenceAction::Attack,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: String::new(),
+                radius: 16.0,
+                cooldown_secs: 1.0,
+            },
+            BehaviorSentence {
+                trigger: SentenceTrigger::Damaged,
+                action: SentenceAction::Attack,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: String::new(),
+                radius: 8.0,
+                cooldown_secs: 2.0,
+            },
+        ];
+    }
+    let sheep = MobNode {
+        uuid: fixed_behavior_sheep_uuid(),
+        id: "firecraft:ember_sheep".to_string(),
+        name_fa: "گوسفند اخگری".to_string(),
+        name_en: "Ember Sheep".to_string(),
+        behavior: MobBehavior::Passive,
+        max_health: 8.0,
+        attack_damage: 0.0,
+        movement_speed: 0.2,
+        armor: 0.0,
+        knockback_resistance: 0.0,
+        width: 0.9,
+        height: 1.3,
+        eye_height: 1.1,
+        ambient_sound: "minecraft:entity.sheep.ambient".to_string(),
+        hurt_sound: "minecraft:entity.sheep.hurt".to_string(),
+        death_sound: "minecraft:entity.sheep.death".to_string(),
+        texture_ref: tex.clone(),
+        model_ref: None,
+        spawn: MobSpawn {
+            group: SpawnGroup::Creature,
+            weight: 6,
+            min_group: 1,
+            max_group: 3,
+            biomes: vec!["minecraft:plains".to_string()],
+        },
+        drops: base_drop.clone(),
+        sentences: vec![
+            BehaviorSentence {
+                trigger: SentenceTrigger::PlayerNear,
+                action: SentenceAction::Flee,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: String::new(),
+                radius: 6.0,
+                cooldown_secs: 3.0,
+            },
+            BehaviorSentence {
+                trigger: SentenceTrigger::Damaged,
+                action: SentenceAction::Flee,
+                condition: SentenceCondition::HealthBelow,
+                condition_value: 50.0,
+                item: String::new(),
+                radius: 8.0,
+                cooldown_secs: 2.0,
+            },
+        ],
+        tameable: false,
+        breedable: false,
+        rideable: false,
+        tame_item: String::new(),
+        breed_item: String::new(),
+    };
+    project.nodes.insert(sheep.uuid.clone(), Node::Mob(sheep));
+    let hound = MobNode {
+        uuid: fixed_behavior_hound_uuid(),
+        id: "firecraft:ember_hound".to_string(),
+        name_fa: "سگ اخگری".to_string(),
+        name_en: "Ember Hound".to_string(),
+        behavior: MobBehavior::Neutral,
+        max_health: 18.0,
+        attack_damage: 3.0,
+        movement_speed: 0.32,
+        armor: 1.0,
+        knockback_resistance: 0.0,
+        width: 0.6,
+        height: 0.9,
+        eye_height: 0.75,
+        ambient_sound: "minecraft:entity.wolf.ambient".to_string(),
+        hurt_sound: "minecraft:entity.wolf.hurt".to_string(),
+        death_sound: "minecraft:entity.wolf.death".to_string(),
+        texture_ref: tex,
+        model_ref: None,
+        spawn: MobSpawn {
+            group: SpawnGroup::Creature,
+            weight: 4,
+            min_group: 1,
+            max_group: 2,
+            biomes: vec![
+                "minecraft:plains".to_string(),
+                "minecraft:forest".to_string(),
+            ],
+        },
+        drops: base_drop,
+        sentences: vec![
+            BehaviorSentence {
+                trigger: SentenceTrigger::PlayerNear,
+                action: SentenceAction::MoveToward,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: String::new(),
+                radius: 8.0,
+                cooldown_secs: 0.0,
+            },
+            BehaviorSentence {
+                trigger: SentenceTrigger::PlayerHoldsItem,
+                action: SentenceAction::FollowItem,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: "firecraft:ember_shard".to_string(),
+                radius: 12.0,
+                cooldown_secs: 1.0,
+            },
+            BehaviorSentence {
+                trigger: SentenceTrigger::Ridden,
+                action: SentenceAction::ControlledRide,
+                condition: SentenceCondition::None,
+                condition_value: 30.0,
+                item: String::new(),
+                radius: 8.0,
+                cooldown_secs: 0.0,
+            },
+        ],
+        tameable: true,
+        breedable: true,
+        rideable: true,
+        tame_item: "firecraft:ember_shard".to_string(),
+        breed_item: "firecraft:ember_shard".to_string(),
+    };
+    project.nodes.insert(hound.uuid.clone(), Node::Mob(hound));
     project
 }
 

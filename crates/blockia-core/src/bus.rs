@@ -595,6 +595,77 @@ fn mob_drop_resolves(project: &ModProject, id: &str) -> bool {
         || project.armor_item_ids().iter().any(|(aid, _)| aid == id)
 }
 
+fn validate_behavior_sentence(
+    sentence: &crate::ir::BehaviorSentence,
+    index: usize,
+) -> Result<(), BusError> {
+    let allowed = sentence.trigger.allowed_actions();
+    if !allowed.contains(&sentence.action) {
+        return Err(BusError::requires(
+            format!(
+                "«{}» با «{}» جور درنمی‌آد؛ برای این حالت یکی از این کارها رو انتخاب کن: {}.",
+                sentence.trigger.label_fa(),
+                sentence.action.label_fa(),
+                allowed
+                    .iter()
+                    .map(|a| a.label_fa())
+                    .collect::<Vec<_>>()
+                    .join("، ")
+            ),
+            Some(&format!("sentences[{index}].action")),
+            format!(
+                "action {:?} not allowed for trigger {:?}",
+                sentence.action, sentence.trigger
+            ),
+        ));
+    }
+    if sentence.trigger.needs_item() && sentence.item.trim().is_empty() {
+        return Err(BusError::requires(
+            "این جمله به یه آیتم یا بلوک نیاز داره؛ شناسه‌ش رو بنویس (مثل firecraft:ember_shard).",
+            Some(&format!("sentences[{index}].item")),
+            "sentence trigger requires item",
+        ));
+    }
+    if !sentence.item.trim().is_empty() && validate_registry_id(sentence.item.trim()).is_err() {
+        return Err(BusError::requires(
+            "شناسهٔ آیتم جمله باید شبیه firecraft:ember_shard یا minecraft:wheat باشه.",
+            Some(&format!("sentences[{index}].item")),
+            format!("invalid sentence item {:?}", sentence.item),
+        ));
+    }
+    if !sentence.radius.is_finite() || !(1.0..=32.0).contains(&sentence.radius) {
+        return Err(BusError::requires(
+            "شعاع نزدیک‌شدن باید بین ۱ تا ۳۲ بلوک باشه.",
+            Some(&format!("sentences[{index}].radius")),
+            format!("sentence radius {} outside 1..=32", sentence.radius),
+        ));
+    }
+    if !sentence.cooldown_secs.is_finite() || !(0.0..=60.0).contains(&sentence.cooldown_secs) {
+        return Err(BusError::requires(
+            "فاصلهٔ تکرار جمله باید بین ۰ تا ۶۰ ثانیه باشه.",
+            Some(&format!("sentences[{index}].cooldownSecs")),
+            format!(
+                "sentence cooldown {} outside 0..=60",
+                sentence.cooldown_secs
+            ),
+        ));
+    }
+    if sentence.condition == crate::ir::SentenceCondition::HealthBelow
+        && (!sentence.condition_value.is_finite()
+            || !(1.0..=100.0).contains(&sentence.condition_value))
+    {
+        return Err(BusError::requires(
+            "شرط سلامتی باید بین ۱ تا ۱۰۰ درصد باشه.",
+            Some(&format!("sentences[{index}].conditionValue")),
+            format!(
+                "sentence condition value {} outside 1..=100",
+                sentence.condition_value
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_mob_core(project: &ModProject, mob: &MobNode) -> Result<(), BusError> {
     if mob.name_fa.trim().is_empty() && mob.name_en.trim().is_empty() {
         return Err(BusError::requires(
@@ -1764,6 +1835,12 @@ fn apply_step_inner(
                     biomes: vec!["minecraft:plains".to_string()],
                 },
                 drops: Vec::new(),
+                sentences: Vec::new(),
+                tameable: false,
+                breedable: false,
+                rideable: false,
+                tame_item: String::new(),
+                breed_item: String::new(),
             };
             validate_mob_core(project, &node)?;
             project
@@ -1853,6 +1930,202 @@ fn apply_step_inner(
                 command: forward.clone(),
                 inverse,
                 label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AddBehaviorSentence {
+            mob_uuid,
+            trigger,
+            action,
+            condition,
+            condition_value,
+            item,
+            radius,
+            cooldown_secs,
+        } => {
+            let Some(existing) = project.mob(&mob_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این موجود پیدا نشد؛ شاید حذف شده.",
+                    Some("mobUuid"),
+                    format!("mob {mob_uuid} not found"),
+                ));
+            };
+            let sentence = crate::ir::BehaviorSentence {
+                trigger,
+                action,
+                condition: condition.unwrap_or(crate::ir::SentenceCondition::None),
+                condition_value: condition_value.unwrap_or(30.0),
+                item: item.unwrap_or_default().trim().to_string(),
+                radius: radius.unwrap_or(8.0),
+                cooldown_secs: cooldown_secs.unwrap_or(1.0),
+            };
+            validate_behavior_sentence(&sentence, existing.sentences.len())?;
+            let mut next = existing.clone();
+            next.sentences.push(sentence.clone());
+            validate_mob_core(project, &next)?;
+            let name = existing.display_name();
+            project.nodes.insert(mob_uuid, Node::Mob(next));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreMobState { mob: existing },
+                label_fa: format!(
+                    "جملهٔ «{}» به «{name}» اضافه شد",
+                    sentence.trigger.label_fa()
+                ),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::ReorderBehavior { mob_uuid, from, to } => {
+            let Some(existing) = project.mob(&mob_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این موجود پیدا نشد؛ شاید حذف شده.",
+                    Some("mobUuid"),
+                    format!("mob {mob_uuid} not found"),
+                ));
+            };
+            let len = existing.sentences.len();
+            if from >= len || to >= len || len == 0 {
+                return Err(BusError::requires(
+                    "جای جمله‌ها درست نیست؛ دوباره انتخاب کن.",
+                    Some("to"),
+                    format!("reorder indices {from}->{to} out of range 0..{len}"),
+                ));
+            }
+            let mut next = existing.clone();
+            let moved = next.sentences.remove(from);
+            next.sentences.insert(to, moved);
+            let name = existing.display_name();
+            project.nodes.insert(mob_uuid.clone(), Node::Mob(next));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::ReorderBehavior {
+                    mob_uuid: mob_uuid.clone(),
+                    from: to,
+                    to: from,
+                },
+                label_fa: format!("اولویت رفتار «{name}» عوض شد"),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RemoveBehaviorSentence { mob_uuid, index } => {
+            let Some(existing) = project.mob(&mob_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این موجود پیدا نشد؛ شاید حذف شده.",
+                    Some("mobUuid"),
+                    format!("mob {mob_uuid} not found"),
+                ));
+            };
+            if index >= existing.sentences.len() {
+                return Err(BusError::requires(
+                    "این جمله توی لیست موجود نیست.",
+                    Some("index"),
+                    format!("sentence index {index} out of range"),
+                ));
+            }
+            let mut next = existing.clone();
+            next.sentences.remove(index);
+            let name = existing.display_name();
+            project.nodes.insert(mob_uuid.clone(), Node::Mob(next));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreMobState { mob: existing },
+                label_fa: format!("جملهٔ {} «{name}» حذف شد", index + 1),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetMobPreset {
+            uuid,
+            preset,
+            enabled,
+            item,
+        } => {
+            let Some(existing) = project.mob(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این موجود پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("mob {uuid} not found"),
+                ));
+            };
+            let mut next = existing.clone();
+            let cleaned = item
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            match preset {
+                crate::ir::MobPresetKind::Tame => {
+                    if enabled {
+                        let Some(id) = cleaned.as_deref() else {
+                            return Err(BusError::requires(
+                                "برای رام‌شدن باید آیتمی که بازیکن دستش می‌گیره رو انتخاب کنی.",
+                                Some("item"),
+                                "tame preset requires item",
+                            ));
+                        };
+                        if validate_registry_id(id).is_err() {
+                            return Err(BusError::requires(
+                                "شناسهٔ آیتم رام‌شدن باید شبیه firecraft:ember_shard باشه.",
+                                Some("item"),
+                                format!("invalid tame item {id:?}"),
+                            ));
+                        }
+                        next.tame_item = id.to_string();
+                    } else if let Some(id) = cleaned {
+                        if validate_registry_id(&id).is_err() {
+                            return Err(BusError::requires(
+                                "شناسهٔ آیتم رام‌شدن باید شبیه firecraft:ember_shard باشه.",
+                                Some("item"),
+                                format!("invalid tame item {id:?}"),
+                            ));
+                        }
+                        next.tame_item = id;
+                    }
+                    next.tameable = enabled;
+                }
+                crate::ir::MobPresetKind::Breed => {
+                    if enabled {
+                        let Some(id) = cleaned.as_deref() else {
+                            return Err(BusError::requires(
+                                "برای تولیدمثل باید آیتم غذا رو انتخاب کنی.",
+                                Some("item"),
+                                "breed preset requires item",
+                            ));
+                        };
+                        if validate_registry_id(id).is_err() {
+                            return Err(BusError::requires(
+                                "شناسهٔ آیتم تولیدمثل باید شبیه firecraft:ember_shard باشه.",
+                                Some("item"),
+                                format!("invalid breed item {id:?}"),
+                            ));
+                        }
+                        next.breed_item = id.to_string();
+                    } else if let Some(id) = cleaned {
+                        if validate_registry_id(&id).is_err() {
+                            return Err(BusError::requires(
+                                "شناسهٔ آیتم تولیدمثل باید شبیه firecraft:ember_shard باشه.",
+                                Some("item"),
+                                format!("invalid breed item {id:?}"),
+                            ));
+                        }
+                        next.breed_item = id;
+                    }
+                    next.breedable = enabled;
+                }
+                crate::ir::MobPresetKind::Ride => {
+                    next.rideable = enabled;
+                }
+            }
+            validate_mob_core(project, &next)?;
+            let name = existing.display_name();
+            project.nodes.insert(uuid, Node::Mob(next));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreMobState { mob: existing },
+                label_fa: format!(
+                    "پیش‌تنظیم «{}» «{name}» {} شد",
+                    preset.label_fa(),
+                    if enabled { "روشن" } else { "خاموش" }
+                ),
                 label_en: spec.name_en.to_string(),
             })
         }

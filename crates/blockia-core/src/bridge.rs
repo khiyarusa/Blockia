@@ -74,6 +74,9 @@ impl Bridge {
     pub fn new_mob_model_demo() -> Self {
         Self::with_project(crate::fixture::mob_model_project())
     }
+    pub fn new_behavior_demo() -> Self {
+        Self::with_project(crate::fixture::behavior_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");

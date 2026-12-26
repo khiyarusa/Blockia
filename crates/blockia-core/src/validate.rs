@@ -2409,6 +2409,132 @@ fn validate_mob(project: &ModProject, mob: &crate::ir::MobNode, report: &mut Val
             ));
         }
     }
+    for (i, sentence) in mob.sentences.iter().enumerate() {
+        let field = |sub: &str| format!("sentences[{i}].{sub}");
+        let allowed = sentence.trigger.allowed_actions();
+        if !allowed.contains(&sentence.action) {
+            report.push(issue(
+                Severity::Error,
+                "behavior.trigger_action",
+                Some(uuid),
+                &field("action"),
+                &format!(
+                    "«{}» با «{}» جور درنمی‌آد؛ برای این حالت یکی از این کارها رو انتخاب کن: {}.",
+                    sentence.trigger.label_fa(),
+                    sentence.action.label_fa(),
+                    allowed
+                        .iter()
+                        .map(|a| a.label_fa())
+                        .collect::<Vec<_>>()
+                        .join("، ")
+                ),
+                &format!(
+                    "sentence action {:?} not allowed for trigger {:?}",
+                    sentence.action, sentence.trigger
+                ),
+            ));
+        }
+        if sentence.trigger.needs_item() && sentence.item.trim().is_empty() {
+            report.push(issue(
+                Severity::Error,
+                "behavior.item_required",
+                Some(uuid),
+                &field("item"),
+                "این جمله به یه آیتم یا بلوک نیاز داره؛ شناسه‌ش رو بنویس (مثل firecraft:ember_shard).",
+                "sentence trigger requires item",
+            ));
+        } else if !sentence.item.trim().is_empty()
+            && validate_registry_id(sentence.item.trim()).is_err()
+        {
+            report.push(issue(
+                Severity::Error,
+                "behavior.item_invalid",
+                Some(uuid),
+                &field("item"),
+                "شناسهٔ آیتم جمله باید شبیه firecraft:ember_shard یا minecraft:wheat باشه.",
+                &format!("invalid sentence item {:?}", sentence.item),
+            ));
+        }
+        if !sentence.radius.is_finite() || !(1.0..=32.0).contains(&sentence.radius) {
+            report.push(issue(
+                Severity::Error,
+                "behavior.radius",
+                Some(uuid),
+                &field("radius"),
+                "شعاع نزدیک‌شدن باید بین ۱ تا ۳۲ بلوک باشه.",
+                &format!("sentence radius {} outside 1..=32", sentence.radius),
+            ));
+        }
+        if !sentence.cooldown_secs.is_finite() || !(0.0..=60.0).contains(&sentence.cooldown_secs) {
+            report.push(issue(
+                Severity::Error,
+                "behavior.cooldown",
+                Some(uuid),
+                &field("cooldownSecs"),
+                "فاصلهٔ تکرار جمله باید بین ۰ تا ۶۰ ثانیه باشه.",
+                &format!(
+                    "sentence cooldown {} outside 0..=60",
+                    sentence.cooldown_secs
+                ),
+            ));
+        }
+        if sentence.condition == crate::ir::SentenceCondition::HealthBelow
+            && (!sentence.condition_value.is_finite()
+                || !(1.0..=100.0).contains(&sentence.condition_value))
+        {
+            report.push(issue(
+                Severity::Error,
+                "behavior.condition_value",
+                Some(uuid),
+                &field("conditionValue"),
+                "شرط سلامتی باید بین ۱ تا ۱۰۰ درصد باشه.",
+                &format!(
+                    "sentence condition value {} outside 1..=100",
+                    sentence.condition_value
+                ),
+            ));
+        }
+        if mob.sentences.iter().enumerate().any(|(j, other)| {
+            j < i
+                && other.trigger == sentence.trigger
+                && other.action == sentence.action
+                && other.condition == sentence.condition
+                && other.item == sentence.item
+        }) {
+            report.push(issue(
+                Severity::Warning,
+                "behavior.duplicate_sentence",
+                Some(uuid),
+                &field("trigger"),
+                "این جمله یه بار دیگه هم توی لیست هست؛ شاید بخوای یکی‌شون رو برداری.",
+                "duplicate behavior sentence",
+            ));
+        }
+    }
+    if mob.tameable {
+        if mob.tame_item.trim().is_empty() || validate_registry_id(&mob.tame_item).is_err() {
+            report.push(issue(
+                Severity::Error,
+                "behavior.preset_item",
+                Some(uuid),
+                "tameItem",
+                "برای رام‌شدن یه آیتم درست انتخاب کن (مثل firecraft:ember_shard).",
+                "tameable preset missing/invalid tame item",
+            ));
+        }
+    }
+    if mob.breedable {
+        if mob.breed_item.trim().is_empty() || validate_registry_id(&mob.breed_item).is_err() {
+            report.push(issue(
+                Severity::Error,
+                "behavior.preset_item",
+                Some(uuid),
+                "breedItem",
+                "برای تولیدمثل یه آیتم غذا درست انتخاب کن (مثل minecraft:wheat).",
+                "breedable preset missing/invalid breed item",
+            ));
+        }
+    }
 }
 
 fn validate_creative_tab(
@@ -4648,5 +4774,164 @@ mod tests {
         let start2 = std::time::Instant::now();
         let _ = validate_project(&project);
         assert!(start2.elapsed().as_millis() < 100);
+    }
+
+    #[test]
+    fn golden_behavior_project_clean_hostile_passive_tameable() {
+        let project = crate::fixture::behavior_project();
+        let report = validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "behavior errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "behavior warnings: {:?}",
+            report.warnings
+        );
+        assert_eq!(project.mobs().len(), 3);
+        let hound = project
+            .mob(&crate::fixture::fixed_behavior_hound_uuid())
+            .unwrap();
+        assert!(hound.tameable && hound.breedable && hound.rideable);
+        assert_eq!(hound.tame_item, "firecraft:ember_shard");
+        assert_eq!(hound.sentences.len(), 3);
+        assert_eq!(
+            hound.sentences[0].action,
+            crate::ir::SentenceAction::MoveToward
+        );
+    }
+
+    #[test]
+    fn behavior_sentence_reorder_undo_and_invalid_combos_persian() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        use crate::ir::{SentenceAction, SentenceCondition, SentenceTrigger};
+        let project = crate::fixture::behavior_project();
+        let mob_uuid = crate::fixture::fixed_behavior_hound_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        // Priority visibly changes after reorder; undo returns exact order.
+        bus.apply(
+            Command::ReorderBehavior {
+                mob_uuid: mob_uuid.clone(),
+                from: 0,
+                to: 2,
+            },
+            Actor::User,
+        )
+        .expect("reorder");
+        let reordered = bus.project().mob(&mob_uuid).unwrap();
+        assert_eq!(reordered.sentences[2].action, SentenceAction::MoveToward);
+        assert_eq!(reordered.sentences[0].action, SentenceAction::FollowItem);
+        bus.undo().expect("undo reorder");
+        assert_eq!(
+            bus.project().mob(&mob_uuid).unwrap().sentences[0].action,
+            SentenceAction::MoveToward
+        );
+        // Add + remove + preset changes all undo.
+        bus.apply(
+            Command::AddBehaviorSentence {
+                mob_uuid: mob_uuid.clone(),
+                trigger: SentenceTrigger::Night,
+                action: SentenceAction::WakeAndWander,
+                condition: Some(SentenceCondition::NightOnly),
+                condition_value: None,
+                item: None,
+                radius: None,
+                cooldown_secs: Some(2.0),
+            },
+            Actor::User,
+        )
+        .expect("add sentence");
+        assert_eq!(bus.project().mob(&mob_uuid).unwrap().sentences.len(), 4);
+        bus.apply(
+            Command::RemoveBehaviorSentence {
+                mob_uuid: mob_uuid.clone(),
+                index: 3,
+            },
+            Actor::User,
+        )
+        .expect("remove sentence");
+        bus.apply(
+            Command::SetMobPreset {
+                uuid: mob_uuid.clone(),
+                preset: crate::ir::MobPresetKind::Tame,
+                enabled: false,
+                item: None,
+            },
+            Actor::User,
+        )
+        .expect("toggle tame");
+        assert!(!bus.project().mob(&mob_uuid).unwrap().tameable);
+        // Invalid sentence combos explained in Persian with exact field.
+        let bad_combo = bus
+            .apply(
+                Command::AddBehaviorSentence {
+                    mob_uuid: mob_uuid.clone(),
+                    trigger: SentenceTrigger::InFire,
+                    action: SentenceAction::Attack,
+                    condition: None,
+                    condition_value: None,
+                    item: None,
+                    radius: None,
+                    cooldown_secs: None,
+                },
+                Actor::User,
+            )
+            .expect_err("invalid combo");
+        assert_eq!(bad_combo.field.as_deref(), Some("sentences[3].action"));
+        assert!(bad_combo.message_fa.contains("جور درنمی‌آد"));
+        assert!(!bad_combo.message_fa.contains("action"));
+        let missing_item = bus
+            .apply(
+                Command::AddBehaviorSentence {
+                    mob_uuid: mob_uuid.clone(),
+                    trigger: SentenceTrigger::NearBlock,
+                    action: SentenceAction::MineBlock,
+                    condition: None,
+                    condition_value: None,
+                    item: None,
+                    radius: None,
+                    cooldown_secs: None,
+                },
+                Actor::User,
+            )
+            .expect_err("missing item");
+        assert_eq!(missing_item.field.as_deref(), Some("sentences[3].item"));
+        assert!(missing_item.message_fa.contains("آیتم"));
+        let bad_radius = bus
+            .apply(
+                Command::AddBehaviorSentence {
+                    mob_uuid: mob_uuid.clone(),
+                    trigger: SentenceTrigger::PlayerNear,
+                    action: SentenceAction::Attack,
+                    condition: None,
+                    condition_value: None,
+                    item: None,
+                    radius: Some(99.0),
+                    cooldown_secs: None,
+                },
+                Actor::User,
+            )
+            .expect_err("bad radius");
+        assert_eq!(bad_radius.field.as_deref(), Some("sentences[3].radius"));
+        let tame_no_item = bus
+            .apply(
+                Command::SetMobPreset {
+                    uuid: crate::fixture::fixed_mob_uuid(),
+                    preset: crate::ir::MobPresetKind::Tame,
+                    enabled: true,
+                    item: None,
+                },
+                Actor::User,
+            )
+            .expect_err("tame requires item");
+        assert_eq!(tame_no_item.field.as_deref(), Some("item"));
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }
 }

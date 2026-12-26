@@ -721,3 +721,29 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   remove + undo, UI/API Persian errors; boot test
   `boot-logs/stage22-animation-boot.json` asserts boot clean +
   `EmberGolemAnimations.class` in the real Fabric 26.4.1 jar.
+
+## Stage 23 — behavior sentence builder
+
+- `BehaviorSentence` IR (`trigger`, `action`, `condition`, `conditionValue`,
+  `item`, `radius`, `cooldownSecs`) ordered on mobs, plus presets
+  (`tameable`/`breedable`/`rideable` with `tameItem`/`breedItem`); catalogue
+  compatibility table lives in Rust (`SentenceTrigger::allowed_actions`).
+- Commands `AddBehaviorSentence`, `ReorderBehavior`, `RemoveBehaviorSentence`,
+  `SetMobPreset` with requires/ensures/inverse (`RestoreMobState`) and Persian
+  labels; exact-field Persian errors for invalid trigger/action combos,
+  missing/invalid item, radius 1..32, cooldown 0..60, condition value 1..100,
+  preset item requirements in Command Bus and validation (`behavior.*`).
+- Codegen writes deterministic `<Mob>Behavior.java` (ordered sentences,
+  goal selectors, presets/items) and entity `<Mob>.java` `registerGoals()`
+  with priority `1..n` mapped to real goal classes (`MeleeAttackGoal`,
+  `PanicGoal`, `RandomStrollGoal`, `FloatGoal`) plus preset marker methods;
+  mobs without sentences/presets keep existing golden output byte-identical.
+- `MobPanel.svelte` behavior section: sentence builder with filtered actions,
+  condition/cooldown/radius/item fields, ordered «اول این، بعد این» list with
+  move up/down, remove, Persian errors, and tame/breed/ride preset cards.
+- Fixture `behavior_project()` = hostile Ember Golem + passive Ember Sheep +
+  tameable/breedable/rideable Ember Hound; `scripts/behavior-test.mjs` checks
+  reorder visible priority, undo, invalid combos, presets, export Java;
+  boot test `boot-logs/stage23-behavior-boot.json` proves all three golden
+  mobs register/summon/attributes and behavior classes compile on real
+  headless Fabric 26.4.1.

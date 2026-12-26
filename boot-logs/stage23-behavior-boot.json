@@ -1,0 +1,16 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 64777,
+  "hostileInJar": true,
+  "passiveInJar": true,
+  "tameableInJar": true,
+  "behaviorInJar": true,
+  "rendererClassInJar": true
+}

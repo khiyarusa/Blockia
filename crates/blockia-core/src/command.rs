@@ -313,6 +313,35 @@ pub enum Command {
     RestoreMobState {
         mob: crate::ir::MobNode,
     },
+    /// Add an ordered behavior sentence to a mob (compiles to goal priority).
+    AddBehaviorSentence {
+        mob_uuid: String,
+        trigger: crate::ir::SentenceTrigger,
+        action: crate::ir::SentenceAction,
+        condition: Option<crate::ir::SentenceCondition>,
+        condition_value: Option<f32>,
+        item: Option<String>,
+        radius: Option<f32>,
+        cooldown_secs: Option<f32>,
+    },
+    /// Move a behavior sentence to another priority position.
+    ReorderBehavior {
+        mob_uuid: String,
+        from: usize,
+        to: usize,
+    },
+    /// Remove one behavior sentence.
+    RemoveBehaviorSentence {
+        mob_uuid: String,
+        index: usize,
+    },
+    /// Toggle tame/breed/ride preset with its item requirement.
+    SetMobPreset {
+        uuid: String,
+        preset: crate::ir::MobPresetKind,
+        enabled: bool,
+        item: Option<String>,
+    },
     CreateCreativeTab {
         id: String,
         name_fa: String,
@@ -707,6 +736,41 @@ impl Command {
                 label_fa: "موجود برگشت",
                 requires: vec!["mob uuid matches"],
                 ensures: vec!["exact previous mob restored"],
+            },
+            Command::AddBehaviorSentence { .. } => CommandSpec {
+                name_en: "AddBehaviorSentence",
+                label_fa: "جملهٔ رفتاری اضافه شد",
+                requires: vec![
+                    "mob exists",
+                    "trigger/action combination in catalogue",
+                    "radius 1..=32, cooldown 0..=60, condition value valid",
+                    "required item id valid",
+                ],
+                ensures: vec![
+                    "ordered sentence appended with goal selector",
+                    "inverse restores previous mob",
+                ],
+            },
+            Command::ReorderBehavior { .. } => CommandSpec {
+                name_en: "ReorderBehavior",
+                label_fa: "اولویت رفتار عوض شد",
+                requires: vec!["mob exists", "from/to indices in range"],
+                ensures: vec![
+                    "sentence order updated (index 0 first priority)",
+                    "inverse swaps back",
+                ],
+            },
+            Command::RemoveBehaviorSentence { .. } => CommandSpec {
+                name_en: "RemoveBehaviorSentence",
+                label_fa: "جملهٔ رفتاری حذف شد",
+                requires: vec!["mob exists", "sentence index in range"],
+                ensures: vec!["sentence removed", "inverse restores previous mob"],
+            },
+            Command::SetMobPreset { .. } => CommandSpec {
+                name_en: "SetMobPreset",
+                label_fa: "پیش‌تنظیم موجود عوض شد",
+                requires: vec!["mob exists", "tame/breed item registry id valid"],
+                ensures: vec!["preset flag/item updated", "inverse restores previous mob"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1203,6 +1267,47 @@ impl Command {
                 format!("{field} موجود «{name}» عوض شد")
             }
             Command::RestoreMobState { mob } => format!("موجود «{}» برگشت", mob.display_name()),
+            Command::AddBehaviorSentence {
+                mob_uuid, trigger, ..
+            } => {
+                let name = project
+                    .mob(mob_uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                format!("جملهٔ «{}» به «{name}» اضافه شد", trigger.label_fa())
+            }
+            Command::ReorderBehavior { mob_uuid, from, to } => {
+                let name = project
+                    .mob(mob_uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                format!("اولویت رفتار «{name}» عوض شد ({from}→{to})")
+            }
+            Command::RemoveBehaviorSentence {
+                mob_uuid, index, ..
+            } => {
+                let name = project
+                    .mob(mob_uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                format!("جملهٔ {} «{name}» حذف شد", index + 1)
+            }
+            Command::SetMobPreset {
+                uuid,
+                preset,
+                enabled,
+                ..
+            } => {
+                let name = project
+                    .mob(uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                format!(
+                    "پیش‌تنظیم «{}» «{name}» {} شد",
+                    preset.label_fa(),
+                    if *enabled { "روشن" } else { "خاموش" }
+                )
+            }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {
                 let name = project
