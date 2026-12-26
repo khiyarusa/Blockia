@@ -8,16 +8,17 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, PixelPatch, ToolFieldUpdate,
+    Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
+    PixelPatch, ToolFieldUpdate,
 };
 use crate::ir::{
-    BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode,
-    ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode, ToolTier,
-    canonical_json, registry_path, validate_registry_id,
+    ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
+    LangEntryNode, ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode,
+    ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
-    effect_path, referrers_of, valid_food_sound, valid_hex_color, validate_container_return,
-    validate_project, validate_tool_repair,
+    effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
+    validate_container_return, validate_project, validate_tool_repair,
 };
 use ts_rs::TS;
 
@@ -433,6 +434,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "block" => "بلوک",
         "texture" => "بافت",
         "recipe" => "دستور ساخت",
+        "armor_set" => "زره کامل",
         _ => "شیء",
     }
 }
@@ -1336,6 +1338,7 @@ fn apply_step_inner(
                 Node::Block(_) => "block",
                 Node::Texture(_) => "texture",
                 Node::Recipe(_) => "recipe",
+                Node::ArmorSet(_) => "armor",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1354,6 +1357,7 @@ fn apply_step_inner(
                 Node::Block(n) => n.id = new_id.clone(),
                 Node::Texture(n) => n.id = new_id.clone(),
                 Node::Recipe(n) => n.id = new_id.clone(),
+                Node::ArmorSet(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
@@ -1764,6 +1768,292 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateArmorSet {
+            id,
+            name_fa,
+            name_en,
+            defense,
+            toughness,
+            knockback_resistance,
+            equip_sound,
+            texture_ref,
+        } => {
+            unique_registry_id(project, "armor_set", &id, None)?;
+            require_mod_namespace(project, &id, "زره کامل")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای زره بنویس.",
+                    Some("nameFa"),
+                    "armor nameFa and nameEn are both empty",
+                ));
+            }
+            let defense = defense.unwrap_or_else(ArmorSetNode::default_defense);
+            for (i, value) in defense.iter().enumerate() {
+                if *value > 20 {
+                    return Err(BusError::requires(
+                        "دفاع هر تکهٔ زره باید بین ۰ تا ۲۰ باشه.",
+                        Some("defense"),
+                        format!("defense[{i}] {value} > 20"),
+                    ));
+                }
+            }
+            let toughness = toughness.unwrap_or(0.0);
+            if !(0.0..=20.0).contains(&toughness) || toughness.is_nan() {
+                return Err(BusError::requires(
+                    "سختی زره باید بین ۰ تا ۲۰ باشه.",
+                    Some("toughness"),
+                    "toughness outside 0..=20",
+                ));
+            }
+            let knockback_resistance = knockback_resistance.unwrap_or(0.0);
+            if !(0.0..=1.0).contains(&knockback_resistance) || knockback_resistance.is_nan() {
+                return Err(BusError::requires(
+                    "مقاومت به پرت شدن باید بین ۰ تا ۱ باشه.",
+                    Some("knockbackResistance"),
+                    "knockbackResistance outside 0..=1",
+                ));
+            }
+            let equip_sound = equip_sound.unwrap_or_else(|| "item.armor.equip_iron".to_string());
+            if !valid_armor_equip_sound(&equip_sound) {
+                return Err(BusError::requires(
+                    "این صدای پوشیدن زره رو نمی‌شناسیم؛ یکی از صداهای آماده رو انتخاب کن.",
+                    Some("equipSound"),
+                    format!("unknown armor equip sound {equip_sound:?}"),
+                ));
+            }
+            if let Some(t) = &texture_ref {
+                if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+                    return Err(BusError::requires(
+                        "بافت انتخاب‌شده پیدا نشد.",
+                        Some("textureRef"),
+                        format!("texture ref {t} missing"),
+                    ));
+                }
+            }
+            let uuid = create_uuid();
+            let textures = [
+                texture_ref.clone(),
+                texture_ref.clone(),
+                texture_ref.clone(),
+                texture_ref,
+            ];
+            let node = ArmorSetNode {
+                uuid: uuid.clone(),
+                id: id.clone(),
+                name_fa,
+                name_en,
+                defense,
+                toughness,
+                knockback_resistance,
+                equip_sound,
+                textures,
+                layer1_ref: None,
+                layer2_ref: None,
+                trim_note: String::new(),
+                creative_tab: project.meta.mod_id.clone(),
+            };
+            for (_, piece_id) in node.piece_ids() {
+                if project
+                    .nodes
+                    .values()
+                    .any(|n| matches!(n, Node::Item(i) if i.id == piece_id))
+                {
+                    return Err(BusError::requires(
+                        "یکی از تکه‌های این زره با یه آیتم دیگه هم‌اسم شده؛ یه شناسهٔ دیگه انتخاب کن.",
+                        Some("id"),
+                        format!("derived armor item id {piece_id} already exists"),
+                    ));
+                }
+            }
+            let label_fa = format!("زرهٔ کامل «{}» ساخته شد", node.display_name());
+            project.nodes.insert(uuid.clone(), Node::ArmorSet(node));
+            if !matches!(project.nodes.get(&uuid), Some(Node::ArmorSet(_))) {
+                return Err(BusError::ensures(
+                    "زره ساخته‌شده توی پروژه نیست.",
+                    None,
+                    "insert failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetArmorField { uuid, update } => {
+            let Some(existing) = project.armor_set(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این زره پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("armor set {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                ArmorFieldUpdate::NameFa(v) => {
+                    if v.trim().is_empty() && updated.name_en.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم زره نمی‌تونه خالی باشه.",
+                            Some("nameFa"),
+                            "armor nameFa empty while nameEn empty",
+                        ));
+                    }
+                    updated.name_fa = v.clone();
+                }
+                ArmorFieldUpdate::NameEn(v) => {
+                    if v.trim().is_empty() && updated.name_fa.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم انگلیسی زره نمی‌تونه خالی باشه.",
+                            Some("nameEn"),
+                            "armor nameEn empty while nameFa empty",
+                        ));
+                    }
+                    updated.name_en = v.clone();
+                }
+                ArmorFieldUpdate::Defense(v) => {
+                    for (i, value) in v.iter().enumerate() {
+                        if *value > 20 {
+                            return Err(BusError::requires(
+                                "دفاع هر تکهٔ زره باید بین ۰ تا ۲۰ باشه.",
+                                Some("defense"),
+                                format!("defense[{i}] {value} > 20"),
+                            ));
+                        }
+                    }
+                    updated.defense = *v;
+                }
+                ArmorFieldUpdate::Toughness(v) => {
+                    if !(0.0..=20.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "سختی زره باید بین ۰ تا ۲۰ باشه (مثل الماس ۲).",
+                            Some("toughness"),
+                            "armor toughness outside 0..=20 or NaN",
+                        ));
+                    }
+                    updated.toughness = *v;
+                }
+                ArmorFieldUpdate::KnockbackResistance(v) => {
+                    if !(0.0..=1.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "مقاومت به پرت شدن باید بین ۰ تا ۱ باشه.",
+                            Some("knockbackResistance"),
+                            "armor knockbackResistance outside 0..=1 or NaN",
+                        ));
+                    }
+                    updated.knockback_resistance = *v;
+                }
+                ArmorFieldUpdate::EquipSound(v) => {
+                    if !valid_armor_equip_sound(v) {
+                        return Err(BusError::requires(
+                            "این صدای پوشیدن زره رو نمی‌شناسیم؛ یکی از صداهای آماده رو انتخاب کن.",
+                            Some("equipSound"),
+                            format!("unknown armor equip sound {v:?}"),
+                        ));
+                    }
+                    updated.equip_sound = v.clone();
+                }
+                ArmorFieldUpdate::Textures(v) => {
+                    for (i, tex) in v.iter().enumerate() {
+                        if let Some(t) = tex {
+                            if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+                                return Err(BusError::requires(
+                                    "بافت انتخاب‌شده پیدا نشد. یه بافت دیگه انتخاب کن.",
+                                    Some("textures"),
+                                    format!("textures[{i}] ref {t} missing"),
+                                ));
+                            }
+                        }
+                    }
+                    updated.textures = v.clone();
+                }
+                ArmorFieldUpdate::Layer1(v) => {
+                    if let Some(t) = v {
+                        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+                            return Err(BusError::requires(
+                                "بافت لایهٔ یک پیدا نشد.",
+                                Some("layer1"),
+                                format!("layer1 ref {t} missing"),
+                            ));
+                        }
+                    }
+                    updated.layer1_ref = v.clone();
+                }
+                ArmorFieldUpdate::Layer2(v) => {
+                    if let Some(t) = v {
+                        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+                            return Err(BusError::requires(
+                                "بافت لایهٔ دو پیدا نشد.",
+                                Some("layer2"),
+                                format!("layer2 ref {t} missing"),
+                            ));
+                        }
+                    }
+                    updated.layer2_ref = v.clone();
+                }
+                ArmorFieldUpdate::TrimNote(v) => updated.trim_note = v.clone(),
+                ArmorFieldUpdate::CreativeTab(v) => {
+                    if v.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
+                            Some("creativeTab"),
+                            "armor creativeTab empty",
+                        ));
+                    }
+                    updated.creative_tab = v.clone();
+                }
+            }
+            let label_fa = format!(
+                "{} زرهٔ «{}» عوض شد",
+                armor_field_fa(&update),
+                existing.display_name()
+            );
+            project.nodes.insert(uuid.clone(), Node::ArmorSet(updated));
+            if !matches!(project.nodes.get(&uuid), Some(Node::ArmorSet(_))) {
+                return Err(BusError::ensures(
+                    "تغییر زره اعمال نشد.",
+                    None,
+                    "armor postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreArmorState {
+                    armor: existing.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreArmorState { armor } => {
+            let uuid = armor.uuid.clone();
+            let Some(existing) = project.armor_set(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این زره پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("armor set {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let label_fa = format!("زرهٔ «{}» برگشت", existing.display_name());
+            project
+                .nodes
+                .insert(uuid.clone(), Node::ArmorSet(armor.clone()));
+            if project.armor_set(&uuid) != Some(&armor) {
+                return Err(BusError::ensures(
+                    "برگرداندن زره انجام نشد.",
+                    None,
+                    "restore armor state postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreArmorState { armor: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::DeleteNode { uuid } => {
             let Some(existing) = project.nodes.get(&uuid).cloned() else {
                 return Err(BusError::requires(
@@ -1830,6 +2120,22 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+    }
+}
+
+fn armor_field_fa(update: &ArmorFieldUpdate) -> &'static str {
+    match update {
+        ArmorFieldUpdate::NameFa(_) => "اسم فارسی",
+        ArmorFieldUpdate::NameEn(_) => "اسم انگلیسی",
+        ArmorFieldUpdate::Defense(_) => "دفاع چهار تکه",
+        ArmorFieldUpdate::Toughness(_) => "سختی",
+        ArmorFieldUpdate::KnockbackResistance(_) => "مقاومت به پرت شدن",
+        ArmorFieldUpdate::EquipSound(_) => "صدای پوشیدن",
+        ArmorFieldUpdate::Textures(_) => "بافت تکه‌ها",
+        ArmorFieldUpdate::Layer1(_) => "بافت لایهٔ یک",
+        ArmorFieldUpdate::Layer2(_) => "بافت لایهٔ دو",
+        ArmorFieldUpdate::TrimNote(_) => "یادداشت تزئین",
+        ArmorFieldUpdate::CreativeTab(_) => "تب خلاقیت",
     }
 }
 

@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use crate::ir::{
-    BlockNode, BlockShape, BlockTool, FoodAnimation, FoodEffect, FoodProfileNode, ItemNode,
-    LangEntryNode, ModProject, Node, ProjectMeta, Provenance, Rarity, RecipeNode, RecipeType,
-    TextureNode, ToolKind, ToolProfileNode, ToolTier,
+    ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodAnimation, FoodEffect, FoodProfileNode,
+    ItemNode, LangEntryNode, ModProject, Node, ProjectMeta, Provenance, Rarity, RecipeNode,
+    RecipeType, TextureNode, ToolKind, ToolProfileNode, ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -431,5 +431,148 @@ pub fn tools_project() -> ModProject {
             .nodes
             .insert(profile.uuid.clone(), Node::ToolProfile(profile));
     }
+    project
+}
+
+pub fn fixed_armor_set_uuid() -> String {
+    "c1111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_armor_helmet_tex_uuid() -> String {
+    "c2222222-2222-4222-8222-222222222222".to_string()
+}
+pub fn fixed_armor_chest_tex_uuid() -> String {
+    "c3333333-3333-4333-8333-333333333333".to_string()
+}
+pub fn fixed_armor_legs_tex_uuid() -> String {
+    "c4444444-4444-4444-8444-444444444444".to_string()
+}
+pub fn fixed_armor_boots_tex_uuid() -> String {
+    "c5555555-5555-4555-8555-555555555555".to_string()
+}
+pub fn fixed_armor_layer1_tex_uuid() -> String {
+    "c6666666-6666-4666-8666-666666666666".to_string()
+}
+pub fn fixed_armor_layer2_tex_uuid() -> String {
+    "c7777777-7777-4777-8777-777777777777".to_string()
+}
+
+/// Golden armor mod: one four-piece ember armor set with distinct per-piece
+/// icon textures and layered sheets (original procedural art, no Mojang data).
+pub fn armor_project() -> ModProject {
+    let mut meta = ProjectMeta::new("fireguard", "نگهبان آتش", "Fireguard");
+    meta.description_fa = "زرهٔ کامل اخگر برای نگهبان‌های شب‌های سرد.".to_string();
+    meta.description_en = "A full ember armor set for cold-night guardians.".to_string();
+    let mut project = ModProject::new(meta);
+
+    let make_tex = |uuid: &str, id: &str, seed: u64| {
+        let mut pixels = ember_pixels(16);
+        // Tiny deterministic per-piece tone shift so pieces are visibly distinct.
+        let shift = (seed % 5) as u8 * 6;
+        for px in pixels.as_chunks_mut::<4>().0 {
+            px[0] = px[0].saturating_sub(shift / 2);
+            px[1] = px[1].saturating_add(shift);
+            px[2] = px[2].saturating_add(shift / 2);
+        }
+        TextureNode {
+            uuid: uuid.to_string(),
+            id: id.to_string(),
+            size: 16,
+            pixels,
+            palette: ember_palette(),
+            provenance: Provenance {
+                source: "procedural".to_string(),
+                author: "سازندهٔ خودکار بلاکیا".to_string(),
+                license: "CC0-1.0".to_string(),
+                url: None,
+                date: "2026-12-26".to_string(),
+                note: "بافت اصلی برای فیکسچر زرهٔ طلایی".to_string(),
+            },
+        }
+    };
+    let textures = [
+        make_tex(
+            &fixed_armor_helmet_tex_uuid(),
+            "fireguard:item/ember_helmet",
+            1,
+        ),
+        make_tex(
+            &fixed_armor_chest_tex_uuid(),
+            "fireguard:item/ember_chestplate",
+            2,
+        ),
+        make_tex(
+            &fixed_armor_legs_tex_uuid(),
+            "fireguard:item/ember_leggings",
+            3,
+        ),
+        make_tex(
+            &fixed_armor_boots_tex_uuid(),
+            "fireguard:item/ember_boots",
+            4,
+        ),
+    ];
+    for tex in textures {
+        project.nodes.insert(tex.uuid.clone(), Node::Texture(tex));
+    }
+    let sheet1 = TextureNode {
+        uuid: fixed_armor_layer1_tex_uuid(),
+        id: "fireguard:armor/ember_layer1".to_string(),
+        size: 64,
+        pixels: ember_pixels(64),
+        palette: ember_palette(),
+        provenance: Provenance {
+            source: "procedural".to_string(),
+            author: "سازندهٔ خودکار بلاکیا".to_string(),
+            license: "CC0-1.0".to_string(),
+            url: None,
+            date: "2026-12-26".to_string(),
+            note: "کاغذ لایهٔ یک زره برای راهنمای UV".to_string(),
+        },
+    };
+    let sheet2 = TextureNode {
+        uuid: fixed_armor_layer2_tex_uuid(),
+        id: "fireguard:armor/ember_layer2".to_string(),
+        size: 64,
+        pixels: ember_pixels(64),
+        palette: ember_palette(),
+        provenance: Provenance {
+            source: "procedural".to_string(),
+            author: "سازندهٔ خودکار بلاکیا".to_string(),
+            license: "CC0-1.0".to_string(),
+            url: None,
+            date: "2026-12-26".to_string(),
+            note: "کاغذ لایهٔ دو زره برای راهنمای UV".to_string(),
+        },
+    };
+    project
+        .nodes
+        .insert(sheet1.uuid.clone(), Node::Texture(sheet1));
+    project
+        .nodes
+        .insert(sheet2.uuid.clone(), Node::Texture(sheet2));
+
+    let armor = ArmorSetNode {
+        uuid: fixed_armor_set_uuid(),
+        id: "fireguard:ember_armor".to_string(),
+        name_fa: "زرهٔ اخگر".to_string(),
+        name_en: "Ember Armor".to_string(),
+        defense: [3, 8, 6, 3],
+        toughness: 2.5,
+        knockback_resistance: 0.1,
+        equip_sound: "item.armor.equip_diamond".to_string(),
+        textures: [
+            Some(fixed_armor_helmet_tex_uuid()),
+            Some(fixed_armor_chest_tex_uuid()),
+            Some(fixed_armor_legs_tex_uuid()),
+            Some(fixed_armor_boots_tex_uuid()),
+        ],
+        layer1_ref: Some(fixed_armor_layer1_tex_uuid()),
+        layer2_ref: Some(fixed_armor_layer2_tex_uuid()),
+        trim_note: "با الگوهای آهنگری معمولی ماینکرفت سازگاره.".to_string(),
+        creative_tab: "fireguard".to_string(),
+    };
+    project
+        .nodes
+        .insert(armor.uuid.clone(), Node::ArmorSet(armor));
     project
 }

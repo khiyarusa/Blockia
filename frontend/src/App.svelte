@@ -17,6 +17,7 @@
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import HungerBar from './components/HungerBar.svelte';
+  import ArmorPanel from './components/ArmorPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -34,6 +35,7 @@
   const titles: Record<ScreenName, { title: string; icon: string }> = {
     objects: { title: 'شیءهای مود', icon: 'cube' },
     item: { title: 'ساخت آیتم', icon: 'item' },
+    armor: { title: 'زره کامل', icon: 'armor' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -90,7 +92,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -113,6 +115,8 @@
         return 'غذا';
       case 'tool_profile':
         return 'ابزار';
+      case 'armor_set':
+        return 'زره کامل';
     }
   }
 
@@ -276,7 +280,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -442,6 +446,8 @@
             <SettingsPanel />
           {:else if app.screen === 'item'}
             <ItemPanel />
+          {:else if app.screen === 'armor'}
+            <ArmorPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{
-    BlockNode, BlockShape, BlockTool, ItemNode, ModProject, Node, RecipeNode, RecipeType, ToolTier,
-    registry_path,
+    ArmorPiece, ArmorSetNode, BlockNode, BlockShape, BlockTool, ItemNode, ModProject, Node,
+    RecipeNode, RecipeType, ToolTier, registry_path,
 };
 
 /// Effective block tags: custom tags + `mineable/<tool>` + tier need tag.
@@ -684,7 +684,7 @@ fn main_mod_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
     let class = main_class(mod_id);
-    let has_items = !sorted_items(project).is_empty();
+    let has_items = !sorted_items(project).is_empty() || !sorted_armor_sets(project).is_empty();
     let has_blocks = !sorted_blocks(project).is_empty();
     let mut calls = String::new();
     if has_blocks {
@@ -843,6 +843,144 @@ fn tool_kind_method(kind: crate::ir::ToolKind) -> Option<&'static str> {
     }
 }
 
+fn sorted_armor_sets(project: &ModProject) -> Vec<&ArmorSetNode> {
+    let mut sets: Vec<&ArmorSetNode> = project.armor_sets();
+    sets.sort_by(|a, b| a.id.cmp(&b.id));
+    sets
+}
+
+fn armor_equip_sound_const(sound: &str) -> &'static str {
+    match sound.trim() {
+        "item.armor.equip_leather" => "SoundEvents.ARMOR_EQUIP_LEATHER",
+        "item.armor.equip_chain" => "SoundEvents.ARMOR_EQUIP_CHAIN",
+        "item.armor.equip_gold" => "SoundEvents.ARMOR_EQUIP_GOLD",
+        "item.armor.equip_diamond" => "SoundEvents.ARMOR_EQUIP_DIAMOND",
+        "item.armor.equip_netherite" => "SoundEvents.ARMOR_EQUIP_NETHERITE",
+        "item.armor.equip_copper" => "SoundEvents.ARMOR_EQUIP_COPPER",
+        "item.armor.equip_turtle" => "SoundEvents.ARMOR_EQUIP_TURTLE",
+        "item.armor.equip_generic" => "SoundEvents.ARMOR_EQUIP_GENERIC",
+        _ => "SoundEvents.ARMOR_EQUIP_IRON",
+    }
+}
+
+fn armor_type_const(piece: ArmorPiece) -> &'static str {
+    match piece {
+        ArmorPiece::Helmet => "ArmorType.HELMET",
+        ArmorPiece::Chestplate => "ArmorType.CHESTPLATE",
+        ArmorPiece::Leggings => "ArmorType.LEGGINGS",
+        ArmorPiece::Boots => "ArmorType.BOOTS",
+    }
+}
+
+/// UV guide regions of the pinned 26.4.1 humanoid armor sheets (64x32).
+/// Keep this aligned with `validate::armor_uv_regions`.
+pub fn armor_sheet_regions(layer: u8) -> Vec<(ArmorPiece, i32, i32, i32, i32)> {
+    if layer == 2 {
+        vec![(ArmorPiece::Leggings, 0, 16, 40, 16)]
+    } else {
+        vec![
+            (ArmorPiece::Helmet, 0, 0, 32, 16),
+            (ArmorPiece::Chestplate, 16, 16, 40, 16),
+            (ArmorPiece::Boots, 0, 16, 16, 16),
+        ]
+    }
+}
+
+fn accent_fallback(project: &ModProject) -> [u8; 4] {
+    let hex = project.meta.accent.trim_start_matches('#');
+    if hex.len() == 6 {
+        if let (Ok(r), Ok(g), Ok(b)) = (
+            u8::from_str_radix(&hex[0..2], 16),
+            u8::from_str_radix(&hex[2..4], 16),
+            u8::from_str_radix(&hex[4..6], 16),
+        ) {
+            return [r, g, b, 255];
+        }
+    }
+    [255, 180, 84, 255]
+}
+
+/// Build a deterministic 64x32 RGBA sheet for a layer. Explicit user layer
+/// textures are cropped/tiled as-is; otherwise per-piece icon textures are
+/// tiled into the pinned 26.4.1 UV regions so every piece keeps its own look.
+pub fn compose_armor_sheet(project: &ModProject, armor: &ArmorSetNode, layer: u8) -> Vec<u8> {
+    let w = 64i32;
+    let h = 32i32;
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    let explicit = if layer == 2 {
+        armor.layer2_ref.as_deref()
+    } else {
+        armor.layer1_ref.as_deref()
+    };
+    if let Some(t) = explicit.and_then(|uuid| project.texture(uuid)) {
+        let ts = t.size as i32;
+        for y in 0..h {
+            for x in 0..w {
+                let sx = x % ts;
+                let sy = y % ts;
+                let src = ((sy * ts + sx) * 4) as usize;
+                if src + 4 <= t.pixels.len() {
+                    let dst = ((y * w + x) * 4) as usize;
+                    out[dst..dst + 4].copy_from_slice(&t.pixels[src..src + 4]);
+                }
+            }
+        }
+        return out;
+    }
+    let fallback = accent_fallback(project);
+    for (piece, rx, ry, rw, rh) in armor_sheet_regions(layer) {
+        let tex = armor.textures[piece.index()]
+            .as_deref()
+            .and_then(|uuid| project.texture(uuid));
+        for y in ry..ry + rh {
+            for x in rx..rx + rw {
+                let dst = ((y * w + x) * 4) as usize;
+                if let Some(t) = tex {
+                    let ts = t.size as i32;
+                    let sx = (x - rx) % ts;
+                    let sy = (y - ry) % ts;
+                    let src = ((sy * ts + sx) * 4) as usize;
+                    if src + 4 <= t.pixels.len() {
+                        out[dst..dst + 4].copy_from_slice(&t.pixels[src..src + 4]);
+                        continue;
+                    }
+                }
+                out[dst..dst + 4].copy_from_slice(&fallback);
+            }
+        }
+    }
+    out
+}
+
+fn armor_asset_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for armor in sorted_armor_sets(project) {
+        let path = registry_path(&armor.id).unwrap_or(&armor.id);
+        let json = serde_json::json!({
+            "layers": {
+                "humanoid": [{ "texture": format!("{mod_id}:{path}") }],
+                "humanoid_leggings": [{ "texture": format!("{mod_id}:{path}") }]
+            }
+        });
+        files.insert(
+            format!("assets/{mod_id}/equipment/{path}.json"),
+            pretty_json(&json),
+        );
+        let sheet1 = compose_armor_sheet(project, armor, 1);
+        let sheet2 = compose_armor_sheet(project, armor, 2);
+        files.insert(
+            format!("assets/{mod_id}/textures/entity/equipment/humanoid/{path}.png"),
+            crate::texture::encode_png_rgba(64, 32, &sheet1)?,
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/entity/equipment/humanoid_leggings/{path}.png"),
+            crate::texture::encode_png_rgba(64, 32, &sheet2)?,
+        );
+    }
+    Ok(files)
+}
+
 fn items_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -918,6 +1056,30 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModBlocks.{field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))));\n"
         ));
     }
+    let armor_sets = sorted_armor_sets(project);
+    for armor in &armor_sets {
+        let path = registry_path(&armor.id).unwrap_or(&armor.id);
+        let base_field = upper_snake(path);
+        let material_field = format!("{base_field}_MATERIAL");
+        material_defs.push_str(&format!(
+            "\tprivate static final ArmorMaterial {material_field} = new ArmorMaterial(15, Map.of(ArmorType.HELMET, {}, ArmorType.CHESTPLATE, {}, ArmorType.LEGGINGS, {}, ArmorType.BOOTS, {}), 12, {}, {}, {}, TagKey.create(Registries.ITEM, {main}.id(\"{path}_repair\")), ResourceKey.create(EquipmentAssets.ROOT_ID, {main}.id(\"{path}\")));\n",
+            armor.defense[0],
+            armor.defense[1],
+            armor.defense[2],
+            armor.defense[3],
+            armor_equip_sound_const(&armor.equip_sound),
+            java_float(armor.toughness),
+            java_float(armor.knockback_resistance)
+        ));
+        for (piece, id) in armor.piece_ids() {
+            let piece_path = registry_path(&id).unwrap_or(&id);
+            let field = upper_snake(piece_path);
+            body.push_str(&format!(
+                "\tpublic static final Item {field} = register(\"{piece_path}\", new Item(new Item.Properties().humanoidArmor({material_field}, {}).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{piece_path}\")))));\n",
+                armor_type_const(piece)
+            ));
+        }
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -935,8 +1097,16 @@ fn items_java(project: &ModProject) -> String {
         .iter()
         .filter_map(|i| project.tool_for_item(&i.uuid))
         .collect();
-    if !tool_profiles.is_empty() {
+    if !tool_profiles.is_empty() || !armor_sets.is_empty() {
         extra_imports.push_str("import net.minecraft.tags.TagKey;\n");
+    }
+    if !armor_sets.is_empty() {
+        extra_imports.push_str("import java.util.Map;\n");
+        extra_imports.push_str("import net.minecraft.world.item.equipment.ArmorMaterial;\n");
+        extra_imports.push_str("import net.minecraft.world.item.equipment.ArmorType;\n");
+        extra_imports.push_str("import net.minecraft.world.item.equipment.EquipmentAssets;\n");
+    }
+    if !tool_profiles.is_empty() {
         if tool_profiles.iter().any(|t| t.tool_kind.is_projectile()) {
             if tool_profiles
                 .iter()
@@ -960,6 +1130,9 @@ fn items_java(project: &ModProject) -> String {
         .iter()
         .filter_map(|i| project.food_for_item(&i.uuid))
         .collect();
+    if !armor_sets.is_empty() && food_profiles.is_empty() {
+        extra_imports.push_str("import net.minecraft.sounds.SoundEvents;\n");
+    }
     if !food_profiles.is_empty() {
         extra_imports.push_str("import net.minecraft.sounds.SoundEvents;\n");
         extra_imports.push_str("import net.minecraft.world.food.FoodProperties;\n");
@@ -1108,6 +1281,22 @@ fn item_model_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
             format!("assets/{mod_id}/models/item/{path}.json"),
             pretty_json(&json),
         );
+    }
+    for armor in sorted_armor_sets(project) {
+        for (piece, id) in armor.piece_ids() {
+            let path = registry_path(&id).unwrap_or(&id);
+            let tex = texture_asset_path(project, &armor.textures[piece.index()], "item");
+            let json = serde_json::json!({
+                "parent": "minecraft:item/generated",
+                "textures": {
+                    "layer0": format!("{mod_id}:{tex}")
+                }
+            });
+            files.insert(
+                format!("assets/{mod_id}/models/item/{path}.json"),
+                pretty_json(&json),
+            );
+        }
     }
     files
 }
@@ -1363,6 +1552,7 @@ fn api_notes(project: &ModProject) -> String {
         Node::Item(item) => project.tool_for_item(&item.uuid).is_some(),
         _ => false,
     });
+    let has_armor = !project.armor_sets().is_empty();
     if has_tool {
         for api in [
             "`net.minecraft.world.item.ToolMaterial` — custom tier durability, speed, enchantability, repair tag",
@@ -1370,6 +1560,17 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.tags.BlockTags` — incorrect-blocks-for-drops material tags",
             "`net.minecraft.world.item.BowItem` — bow behavior preset",
             "`net.minecraft.world.item.CrossbowItem` — crossbow behavior preset",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if has_armor {
+        for api in [
+            "`net.minecraft.world.item.equipment.ArmorMaterial` — defense/toughness/knockback/equip-sound material",
+            "`net.minecraft.world.item.equipment.ArmorType` — helmet/chestplate/leggings/boots slots",
+            "`net.minecraft.world.item.equipment.EquipmentAssets` — equipment asset registry key for layered armor textures",
+            "`net.minecraft.world.item.Item.Properties.humanoidArmor` — armor durability/attributes/equippable wiring",
+            "`net.minecraft.sounds.SoundEvents` — armor equip sound holder",
         ] {
             apis.push(api.to_string());
         }
@@ -1471,6 +1672,20 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
     }
     for (path, bytes) in texture_files(project)? {
         files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in armor_asset_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for armor in sorted_armor_sets(project) {
+        let path = registry_path(&armor.id).unwrap_or(&armor.id);
+        let json = serde_json::json!({
+            "replace": false,
+            "values": ["minecraft:iron_ingot"]
+        });
+        files.insert(
+            resource(format!("data/{mod_id}/tags/item/{path}_repair.json")),
+            pretty_json(&json),
+        );
     }
     for (path, bytes) in recipe_files(project)? {
         files.insert(resource(path), bytes);
@@ -1670,6 +1885,98 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
             assert_eq!(&actual, bytes, "tools golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn armor_project_matches_committed_golden_sources() {
+        let project = crate::fixture::armor_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/armor-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(&actual, bytes, "armor golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn armor_set_generates_four_items_models_lang_and_layers() {
+        let project = crate::fixture::armor_project();
+        let files = project_files(&project).unwrap();
+        let java = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/fireguard/registry/ModItems.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(java.contains("new ArmorMaterial(15, Map.of("));
+        assert!(java.contains(".humanoidArmor(EMBER_ARMOR_MATERIAL, ArmorType.HELMET)"));
+        assert!(java.contains(".humanoidArmor(EMBER_ARMOR_MATERIAL, ArmorType.CHESTPLATE)"));
+        assert!(java.contains(".humanoidArmor(EMBER_ARMOR_MATERIAL, ArmorType.LEGGINGS)"));
+        assert!(java.contains(".humanoidArmor(EMBER_ARMOR_MATERIAL, ArmorType.BOOTS)"));
+        assert!(java.contains("SoundEvents.ARMOR_EQUIP_DIAMOND"));
+        assert!(java.contains("2.50f, 0.10f"));
+        for piece in ["helmet", "chestplate", "leggings", "boots"] {
+            let path = format!("ember_armor_{piece}");
+            assert!(files.contains_key(&format!(
+                "src/main/resources/assets/fireguard/models/item/{path}.json"
+            )));
+            let model: serde_json::Value = serde_json::from_slice(
+                &files
+                    .get(&format!(
+                        "src/main/resources/assets/fireguard/models/item/{path}.json"
+                    ))
+                    .unwrap(),
+            )
+            .unwrap();
+            // Distinct per-piece icon textures, never one texture forced on all.
+            let expected = match piece {
+                "helmet" => "fireguard:item/ember_helmet",
+                "chestplate" => "fireguard:item/ember_chestplate",
+                "leggings" => "fireguard:item/ember_leggings",
+                _ => "fireguard:item/ember_boots",
+            };
+            assert_eq!(model["textures"]["layer0"], expected);
+        }
+        let en = String::from_utf8(
+            files
+                .get("src/main/resources/assets/fireguard/lang/en_us.json")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        for piece in ["Helmet", "Chestplate", "Leggings", "Boots"] {
+            assert!(en.contains(&format!("Ember Armor {piece}")));
+        }
+        assert!(
+            files.contains_key("src/main/resources/assets/fireguard/equipment/ember_armor.json")
+        );
+        let sheet1 = files
+            .get("src/main/resources/assets/fireguard/textures/entity/equipment/humanoid/ember_armor.png")
+            .unwrap();
+        assert_eq!(&sheet1[16..20], &64u32.to_be_bytes());
+        assert_eq!(&sheet1[20..24], &32u32.to_be_bytes());
+        assert!(files.contains_key(
+            "src/main/resources/assets/fireguard/textures/entity/equipment/humanoid_leggings/ember_armor.png"
+        ));
+        assert!(
+            files.contains_key(
+                "src/main/resources/data/fireguard/tags/item/ember_armor_repair.json"
+            )
+        );
     }
 
     #[test]

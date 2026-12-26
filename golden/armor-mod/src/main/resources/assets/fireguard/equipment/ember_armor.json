@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "fireguard:ember_armor"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "fireguard:ember_armor"
+      }
+    ]
+  }
+}

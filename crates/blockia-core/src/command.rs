@@ -114,6 +114,22 @@ pub enum ToolFieldUpdate {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ArmorFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Defense([u8; 4]),
+    Toughness(f32),
+    KnockbackResistance(f32),
+    EquipSound(String),
+    Textures([Option<String>; 4]),
+    Layer1(Option<String>),
+    Layer2(Option<String>),
+    TrimNote(String),
+    CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "cmd", rename_all_fields = "camelCase")]
 pub enum Command {
     CreateItem {
@@ -213,6 +229,25 @@ pub enum Command {
     /// Internal inverse patch: restore a tool profile verbatim.
     RestoreToolState {
         tool: crate::ir::ToolProfileNode,
+    },
+    /// Create a complete four-piece armor set with generated items/models/lang.
+    CreateArmorSet {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        defense: Option<[u8; 4]>,
+        toughness: Option<f32>,
+        knockback_resistance: Option<f32>,
+        equip_sound: Option<String>,
+        texture_ref: Option<String>,
+    },
+    SetArmorField {
+        uuid: String,
+        update: ArmorFieldUpdate,
+    },
+    /// Internal inverse patch: restore an armor set verbatim.
+    RestoreArmorState {
+        armor: crate::ir::ArmorSetNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -454,6 +489,38 @@ impl Command {
                 requires: vec!["tool profile exists"],
                 ensures: vec!["tool profile restored verbatim"],
             },
+            Command::CreateArmorSet { .. } => CommandSpec {
+                name_en: "CreateArmorSet",
+                label_fa: "زره کامل ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique armor set id and derived piece item ids",
+                    "defense 0..=20 per piece, toughness 0..=20, knockback 0..=1",
+                    "equip sound known, texture refs resolve when set",
+                ],
+                ensures: vec![
+                    "armor set node exists with four piece ids",
+                    "inverse removes the set exactly",
+                ],
+            },
+            Command::SetArmorField { .. } => CommandSpec {
+                name_en: "SetArmorField",
+                label_fa: "تنظیم زره عوض شد",
+                requires: vec![
+                    "armor set exists",
+                    "field value valid (ranges, sound, texture refs)",
+                ],
+                ensures: vec![
+                    "armor field has new value",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::RestoreArmorState { .. } => CommandSpec {
+                name_en: "RestoreArmorState",
+                label_fa: "زره برگشت",
+                requires: vec!["armor set exists", "snapshot valid"],
+                ensures: vec!["armor set restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -655,6 +722,39 @@ impl Command {
                     .map(|i| i.display_name())
                     .unwrap_or_default();
                 format!("ابزار «{name}» برگشت")
+            }
+            Command::CreateArmorSet {
+                name_fa, name_en, ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    name_en
+                } else {
+                    name_fa
+                };
+                format!("زرهٔ کامل «{name}» ساخته شد")
+            }
+            Command::SetArmorField { uuid, update } => {
+                let name = project
+                    .armor_set(uuid)
+                    .map(|a| a.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ArmorFieldUpdate::NameFa(_) => "اسم فارسی",
+                    ArmorFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    ArmorFieldUpdate::Defense(_) => "دفاع چهار تکه",
+                    ArmorFieldUpdate::Toughness(_) => "سختی زره",
+                    ArmorFieldUpdate::KnockbackResistance(_) => "مقاومت به پرت شدن",
+                    ArmorFieldUpdate::EquipSound(_) => "صدای پوشیدن",
+                    ArmorFieldUpdate::Textures(_) => "بافت تکه‌ها",
+                    ArmorFieldUpdate::Layer1(_) => "بافت لایهٔ یک",
+                    ArmorFieldUpdate::Layer2(_) => "بافت لایهٔ دو",
+                    ArmorFieldUpdate::TrimNote(_) => "یادداشت تزئین",
+                    ArmorFieldUpdate::CreativeTab(_) => "تب خلاقیت",
+                };
+                format!("{field} زرهٔ «{name}» عوض شد")
+            }
+            Command::RestoreArmorState { armor } => {
+                format!("زرهٔ «{}» برگشت", armor.display_name())
             }
             Command::DeleteNode { uuid } => {
                 let name = project

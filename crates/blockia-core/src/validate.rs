@@ -8,11 +8,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::command::{
-    BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, ToolFieldUpdate,
+    ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
-    BlockNode, FoodEffect, FoodProfileNode, ItemNode, ModProject, Node, Provenance, RecipeType,
-    TextureNode, ToolProfileNode, registry_path, validate_registry_id,
+    ArmorPiece, ArmorSetNode, BlockNode, FoodEffect, FoodProfileNode, ItemNode, ModProject, Node,
+    Provenance, RecipeType, TextureNode, ToolProfileNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
 
@@ -771,6 +771,45 @@ pub const KNOWN_TOOL_REPAIR_ITEMS: &[&str] = &[
     "minecraft:feather",
 ];
 
+/// Equip sound keys supported by the armor form, mapped in codegen to the
+/// pinned 26.4.1 `SoundEvents.ARMOR_EQUIP_*` holders.
+pub const KNOWN_ARMOR_EQUIP_SOUNDS: &[&str] = &[
+    "item.armor.equip_leather",
+    "item.armor.equip_chain",
+    "item.armor.equip_iron",
+    "item.armor.equip_gold",
+    "item.armor.equip_diamond",
+    "item.armor.equip_netherite",
+    "item.armor.equip_copper",
+    "item.armor.equip_turtle",
+    "item.armor.equip_generic",
+];
+
+pub fn valid_armor_equip_sound(sound: &str) -> bool {
+    KNOWN_ARMOR_EQUIP_SOUNDS.contains(&sound.trim())
+}
+
+/// UV rectangles of the pinned 26.4.1 humanoid armor sheets (64x32):
+/// returns (label_fa, piece, x, y, w, h) for the selected layer (1 or 2).
+pub fn armor_uv_regions(layer: u8) -> Vec<(&'static str, ArmorPiece, u8, u8, u8, u8)> {
+    if layer == 2 {
+        vec![("شلوار زره", ArmorPiece::Leggings, 0, 16, 40, 16)]
+    } else {
+        vec![
+            ("کلاهخود", ArmorPiece::Helmet, 0, 0, 32, 16),
+            ("زرهٔ سینه", ArmorPiece::Chestplate, 16, 16, 40, 16),
+            ("چکمه", ArmorPiece::Boots, 0, 16, 16, 16),
+        ]
+    }
+}
+
+fn armor_texture_ok(project: &ModProject, value: &Option<String>) -> bool {
+    match value {
+        None => true,
+        Some(uuid) => matches!(project.nodes.get(uuid), Some(Node::Texture(_))),
+    }
+}
+
 pub fn validate_tool_repair(project: &ModProject, value: &str) -> Result<(), String> {
     let id = value.trim();
     if id.is_empty() {
@@ -1186,6 +1225,203 @@ fn validate_tool(project: &ModProject, tool: &ToolProfileNode, report: &mut Vali
     }
 }
 
+fn validate_armor(project: &ModProject, armor: &ArmorSetNode, report: &mut ValidationReport) {
+    if armor.name_fa.trim().is_empty() && armor.name_en.trim().is_empty() {
+        report.push(
+            issue(
+                Severity::Error,
+                "identity.name_missing",
+                Some(&armor.uuid),
+                "nameFa",
+                "یه اسم برای زرهت بنویس تا توی بازی معلوم باشه چیه.",
+                "armor set nameFa and nameEn are both empty",
+            )
+            .with_fix(
+                "اسم موقت از روی شناسه بذار",
+                vec![Command::SetArmorField {
+                    uuid: armor.uuid.clone(),
+                    update: ArmorFieldUpdate::NameFa(human_from_id(&armor.id)),
+                }],
+            ),
+        );
+    }
+    if let Some((ns, _)) = armor.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&armor.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!("armor namespace {ns:?} != mod id {:?}", project.meta.mod_id),
+            ));
+        }
+    }
+    let mut collision = false;
+    for (_, piece_id) in armor.piece_ids() {
+        if project
+            .nodes
+            .values()
+            .any(|n| matches!(n, Node::Item(i) if i.id == piece_id))
+        {
+            collision = true;
+        }
+    }
+    if collision {
+        report.push(issue(
+            Severity::Error,
+            "identity.armor_piece_collision",
+            Some(&armor.uuid),
+            "id",
+            "یکی از تکه‌های این زره با یه آیتم دیگه هم‌اسم شده؛ شناسهٔ زره رو عوض کن.",
+            "derived armor piece id collides with an existing item id",
+        ));
+    }
+    let mut clean_defense = armor.defense;
+    for (i, value) in armor.defense.iter().enumerate() {
+        if *value > 20 {
+            clean_defense[i] = ArmorSetNode::default_defense()[i];
+            report.push(
+                issue(
+                    Severity::Error,
+                    "numeric.armor_defense",
+                    Some(&armor.uuid),
+                    &format!("defense[{i}]"),
+                    "دفاع هر تکهٔ زره باید بین ۰ تا ۲۰ باشه.",
+                    &format!("armor defense[{i}] = {value} > 20"),
+                )
+                .with_fix(
+                    "دفاع‌ها رو در بازهٔ درست بذار",
+                    vec![Command::SetArmorField {
+                        uuid: armor.uuid.clone(),
+                        update: ArmorFieldUpdate::Defense(clean_defense),
+                    }],
+                ),
+            );
+        }
+    }
+    if armor.defense.iter().sum::<u8>() == 0 {
+        report.push(issue(
+            Severity::Warning,
+            "numeric.armor_defense_zero",
+            Some(&armor.uuid),
+            "defense",
+            "مجموع دفاع زره صفره؛ توی بازی هیچ ضربه‌ای رو کم نمی‌کنه.",
+            "armor defense total is 0",
+        ));
+    }
+    if !(0.0..=20.0).contains(&armor.toughness) || armor.toughness.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.armor_toughness",
+                Some(&armor.uuid),
+                "toughness",
+                "سختی زره باید بین ۰ تا ۲۰ باشه (مثل الماس ۲).",
+                "armor toughness outside 0..=20 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۰",
+                vec![Command::SetArmorField {
+                    uuid: armor.uuid.clone(),
+                    update: ArmorFieldUpdate::Toughness(0.0),
+                }],
+            ),
+        );
+    }
+    if !(0.0..=1.0).contains(&armor.knockback_resistance) || armor.knockback_resistance.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.armor_knockback",
+                Some(&armor.uuid),
+                "knockbackResistance",
+                "مقاومت به پرت شدن باید بین ۰ تا ۱ باشه (۱ یعنی هیچ‌وقت پرت نشه).",
+                "armor knockbackResistance outside 0..=1 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۰",
+                vec![Command::SetArmorField {
+                    uuid: armor.uuid.clone(),
+                    update: ArmorFieldUpdate::KnockbackResistance(0.0),
+                }],
+            ),
+        );
+    }
+    if !valid_armor_equip_sound(&armor.equip_sound) {
+        report.push(
+            issue(
+                Severity::Error,
+                "data.armor_equip_sound",
+                Some(&armor.uuid),
+                "equipSound",
+                "این صدای پوشیدن زره رو نمی‌شناسیم؛ یکی از صداهای آماده رو انتخاب کن.",
+                &format!("unknown armor equip sound {:?}", armor.equip_sound),
+            )
+            .with_fix(
+                "صدای زرهٔ آهنی",
+                vec![Command::SetArmorField {
+                    uuid: armor.uuid.clone(),
+                    update: ArmorFieldUpdate::EquipSound("item.armor.equip_iron".to_string()),
+                }],
+            ),
+        );
+    }
+    for (i, tex) in armor.textures.iter().enumerate() {
+        if !armor_texture_ok(project, tex) {
+            report.push(issue(
+                Severity::Error,
+                "reference.armor_piece_texture",
+                Some(&armor.uuid),
+                &format!("textures[{i}]"),
+                "بافت این تکه پیدا نشد؛ یه بافت دیگه انتخابش کن.",
+                "armor piece texture ref does not resolve to a Texture node",
+            ));
+        }
+    }
+    for (field, layer_no, tex) in [
+        ("layer1", 1u8, &armor.layer1_ref),
+        ("layer2", 2u8, &armor.layer2_ref),
+    ] {
+        if !armor_texture_ok(project, tex) {
+            report.push(issue(
+                Severity::Error,
+                "reference.armor_layer_texture",
+                Some(&armor.uuid),
+                field,
+                &format!(
+                    "بافت لایهٔ {} پیدا نشد؛ دوباره انتخابش کن.",
+                    if layer_no == 1 { "یک" } else { "دو" }
+                ),
+                "armor layer texture ref does not resolve to a Texture node",
+            ));
+        }
+    }
+    if armor.trim_note.chars().count() > 120 {
+        report.push(issue(
+            Severity::Warning,
+            "identity.armor_trim_note",
+            Some(&armor.uuid),
+            "trimNote",
+            "یادداشت تزئین زره طولانیه؛ کوتاه‌ترش کن تا توی بازی راحت بخونه.",
+            "armor trimNote longer than 120 chars",
+        ));
+    }
+    if armor.creative_tab.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.creative_tab",
+            Some(&armor.uuid),
+            "creativeTab",
+            "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
+            "armor creativeTab empty",
+        ));
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -1300,6 +1536,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Recipe(recipe) => validate_recipe(project, recipe, &mut report),
             Node::FoodProfile(food) => validate_food(project, food, &mut report),
             Node::ToolProfile(tool) => validate_tool(project, tool, &mut report),
+            Node::ArmorSet(armor) => validate_armor(project, armor, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -1458,6 +1695,23 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     format!("ابزار آیتم ({})", tool.tool_kind.label_fa()),
                     vec!["itemUuid".to_string()],
                 ));
+            }
+            Node::ArmorSet(armor) => {
+                let mut fields = Vec::new();
+                for (i, tex) in armor.textures.iter().enumerate() {
+                    if tex.as_deref() == Some(node_uuid) {
+                        fields.push(format!("textures[{i}]"));
+                    }
+                }
+                if armor.layer1_ref.as_deref() == Some(node_uuid) {
+                    fields.push("layer1".to_string());
+                }
+                if armor.layer2_ref.as_deref() == Some(node_uuid) {
+                    fields.push("layer2".to_string());
+                }
+                if !fields.is_empty() {
+                    refs.push((armor.uuid.clone(), armor.id.clone(), fields));
+                }
             }
             _ => {}
         }
@@ -1918,6 +2172,152 @@ mod tests {
         while bus.can_undo() {
             bus.undo().expect("undo");
         }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_armor_project_is_clean() {
+        let project = crate::fixture::armor_project();
+        let report = validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "armor errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "armor warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn armor_uv_guide_regions_match_pinned_64x32_layout() {
+        let layer1 = armor_uv_regions(1);
+        assert_eq!(layer1.len(), 3);
+        assert!(layer1.contains(&("کلاهخود", ArmorPiece::Helmet, 0, 0, 32, 16)));
+        assert!(layer1.contains(&("زرهٔ سینه", ArmorPiece::Chestplate, 16, 16, 40, 16)));
+        assert!(layer1.contains(&("چکمه", ArmorPiece::Boots, 0, 16, 16, 16)));
+        let layer2 = armor_uv_regions(2);
+        assert_eq!(
+            layer2,
+            vec![("شلوار زره", ArmorPiece::Leggings, 0, 16, 40, 16)]
+        );
+        for (_, _, x, y, w, h) in layer1.into_iter().chain(layer2) {
+            assert!(x + w <= 64 && y + h <= 32);
+        }
+    }
+
+    #[test]
+    fn armor_validation_points_at_exact_fields_and_fix_undoes() {
+        let mut project = crate::fixture::armor_project();
+        let uuid = crate::fixture::fixed_armor_set_uuid();
+        if let Some(Node::ArmorSet(armor)) = project.nodes.get_mut(&uuid) {
+            armor.defense = [30, 8, 6, 3];
+            armor.toughness = 99.0;
+            armor.knockback_resistance = 2.0;
+            armor.equip_sound = "item.armor.equip_nope".to_string();
+            armor.textures[1] = Some("missing-tex".to_string());
+            armor.layer2_ref = Some("missing-layer".to_string());
+        }
+        let report = validate_project(&project);
+        for (code, field) in [
+            ("numeric.armor_defense", "defense[0]"),
+            ("numeric.armor_toughness", "toughness"),
+            ("numeric.armor_knockback", "knockbackResistance"),
+            ("data.armor_equip_sound", "equipSound"),
+            ("reference.armor_piece_texture", "textures[1]"),
+            ("reference.armor_layer_texture", "layer2"),
+        ] {
+            let issue = report
+                .errors
+                .iter()
+                .find(|e| e.code == code)
+                .unwrap_or_else(|| panic!("missing {code} in {:?}", report.errors));
+            assert_eq!(issue.field, field);
+            assert_eq!(issue.node_uuid.as_deref(), Some(uuid.as_str()));
+            assert!(issue.message_fa.contains(' '));
+        }
+        // Safe fixes apply and undo cleanly through the Command Bus.
+        let mut bus = crate::bus::CommandBus::new(project);
+        let mut fixes = Vec::new();
+        for issue in &report.errors {
+            if let Some(fix) = &issue.fix {
+                fixes.extend(fix.commands.clone());
+            }
+        }
+        bus.apply_transaction(fixes, crate::command::Actor::User, Default::default())
+            .expect("armor fixes apply");
+        let after = validate_project(bus.project());
+        assert!(
+            !after
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.armor_toughness")
+        );
+        assert!(
+            !after
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.armor_defense")
+        );
+        let armor_fixed = bus.project().armor_set(&uuid).cloned().unwrap();
+        assert_eq!(armor_fixed.defense[0], 2);
+        assert_eq!(armor_fixed.equip_sound, "item.armor.equip_iron");
+        while bus.can_undo() {
+            bus.undo().expect("undo armor fixes");
+        }
+        assert_eq!(bus.project().armor_set(&uuid).unwrap().toughness, 99.0);
+    }
+
+    #[test]
+    fn create_armor_set_undo_restores_exact_project() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::CreateArmorSet {
+                id: "firecraft:test_armor".to_string(),
+                name_fa: "زرهٔ آزمایشی".to_string(),
+                name_en: "Test Armor".to_string(),
+                defense: None,
+                toughness: Some(1.0),
+                knockback_resistance: None,
+                equip_sound: None,
+                texture_ref: Some(fixed_texture_uuid()),
+            },
+            Actor::User,
+        )
+        .expect("create armor");
+        let armor = bus.project().armor_sets()[0].clone();
+        assert_eq!(armor.defense, [2, 6, 5, 2]);
+        assert_eq!(armor.piece_ids().len(), 4);
+        assert_eq!(
+            armor.piece_id(ArmorPiece::Helmet),
+            "firecraft:test_armor_helmet"
+        );
+        assert!(
+            bus.apply(
+                Command::SetArmorField {
+                    uuid: armor.uuid.clone(),
+                    update: ArmorFieldUpdate::Defense([99, 1, 1, 1]),
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        bus.apply(
+            Command::SetArmorField {
+                uuid: armor.uuid.clone(),
+                update: ArmorFieldUpdate::Toughness(2.0),
+            },
+            Actor::User,
+        )
+        .expect("set toughness");
+        bus.undo().expect("undo set");
+        bus.undo().expect("undo create");
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }
 

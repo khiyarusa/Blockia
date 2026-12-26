@@ -284,7 +284,15 @@ fn sorted_ids(project: &ModProject, kind: &str) -> Vec<String> {
             _ => None,
         })
         .collect();
+    if kind == "item" {
+        for armor in project.armor_sets() {
+            for (_, id) in armor.piece_ids() {
+                ids.push(id);
+            }
+        }
+    }
     ids.sort();
+    ids.dedup();
     ids
 }
 
@@ -656,6 +664,46 @@ pub fn run_boot_test(
                         item.id,
                         response.trim()
                     ));
+                }
+            }
+        }
+        // Armor assertions: all four derived pieces exist with the configured
+        // max damage and equippable component on the real server.
+        let armor_sets: Vec<&crate::ir::ArmorSetNode> = project.armor_sets();
+        for (set_index, armor) in armor_sets.iter().enumerate() {
+            let durability_base = 15i32;
+            for (piece, id) in armor.piece_ids() {
+                let factor = match piece {
+                    crate::ir::ArmorPiece::Helmet => 11,
+                    crate::ir::ArmorPiece::Chestplate => 16,
+                    crate::ir::ArmorPiece::Leggings => 15,
+                    crate::ir::ArmorPiece::Boots => 13,
+                };
+                let x = (coord % 7) * 2;
+                let z = ((coord / 7) % 7) * 2;
+                coord += 1;
+                let tag = format!("blockia_armor_{set_index}_{}", piece.suffix());
+                if !summon_armor_stand_holding(&mut stdin, &rx, &mut log_lines, x, z, &tag, &id) {
+                    components_ok = false;
+                    failures.push(format!("{id}: armor stand summon failed"));
+                    continue;
+                }
+                let selector =
+                    format!("@e[type=minecraft:armor_stand,tag={tag},limit=1] weapon.mainhand");
+                let checks = [
+                    format!("{}[minecraft:max_damage={}]", id, durability_base * factor),
+                    format!("{}[minecraft:equippable]", id),
+                ];
+                for predicate in &checks {
+                    let response =
+                        item_predicate_check(&mut stdin, &rx, &mut log_lines, &selector, predicate);
+                    if !response.contains("Test passed") {
+                        components_ok = false;
+                        failures.push(format!(
+                            "{id}: armor check failed for {predicate} ({})",
+                            response.trim()
+                        ));
+                    }
                 }
             }
         }

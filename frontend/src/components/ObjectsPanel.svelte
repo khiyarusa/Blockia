@@ -3,14 +3,23 @@
   import type { Node, TextureNode } from '../lib/types';
   import Icon from './Icon.svelte';
   import PixelSwatch from './PixelSwatch.svelte';
+  import { api } from '../lib/bridge';
   import logoUrl from '../assets/brand/logo.svg';
 
   let query = $state('');
-  let filter = $state<'all' | 'item' | 'block' | 'texture' | 'recipe'>('all');
+  let filter = $state<'all' | 'item' | 'armor_set' | 'block' | 'texture' | 'recipe'>('all');
+  let creatingArmor = $state(false);
+  let armorFa = $state('');
+  let armorEn = $state('');
+  let armorId = $state('');
+  let armorIdTouched = $state(false);
+  let armorError = $state<string | null>(null);
+  let armorSuggestSeq = 0;
 
   const kinds = [
     { id: 'all', label: 'همه' },
     { id: 'item', label: 'آیتم‌ها' },
+    { id: 'armor_set', label: 'زره‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
     { id: 'texture', label: 'بافت‌ها' },
     { id: 'recipe', label: 'دستور ساخت' }
@@ -63,6 +72,7 @@
     if (node.kind === 'item' || node.kind === 'block') {
       return node.nameFa || node.nameEn || node.id;
     }
+    if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -85,6 +95,8 @@
         return 'غذا';
       case 'tool_profile':
         return 'ابزار';
+      case 'armor_set':
+        return 'زره کامل';
     }
   }
 
@@ -94,6 +106,49 @@
     else if (node.kind === 'block') app.open('block');
     else if (node.kind === 'texture') app.open('painter');
     else if (node.kind === 'recipe') app.open('recipe');
+    else if (node.kind === 'armor_set') app.open('armor');
+  }
+
+  async function suggestArmorId() {
+    const seq = ++armorSuggestSeq;
+    const name = armorFa.trim() || armorEn.trim();
+    if (!name || armorIdTouched) return;
+    try {
+      const res = await api.suggestId(name, 'armor');
+      if (seq === armorSuggestSeq && !armorIdTouched) armorId = res.suggestion;
+    } catch {
+      // optional helper
+    }
+  }
+
+  async function createArmor() {
+    armorError = null;
+    const id = armorId.trim() || `${app.snapshot?.project.meta.modId ?? 'mod'}:armor_set`;
+    const outcome = await app.runCommand({
+      cmd: 'CreateArmorSet',
+      id,
+      nameFa: armorFa.trim() || 'زرهٔ تازه',
+      nameEn: armorEn.trim() || 'New Armor',
+      defense: null,
+      toughness: null,
+      knockbackResistance: null,
+      equipSound: null,
+      textureRef: null
+    });
+    if (!outcome) {
+      armorError = app.errorField?.message ?? 'ساختن زره نشد.';
+      return;
+    }
+    const uuid = outcome.createdNodes[0];
+    creatingArmor = false;
+    armorFa = '';
+    armorEn = '';
+    armorId = '';
+    armorIdTouched = false;
+    if (uuid) {
+      app.select(uuid);
+      app.open('armor');
+    }
   }
 </script>
 
@@ -118,7 +173,7 @@
       <p class="faint tiny">پروژهٔ نمونه یه آیتم، یه بلوک، بافت و دستور ساخت آماده داره.</p>
     </div>
   {:else}
-    <div class="search-row">
+    <div class="search-row armor-actions">
       <div class="search">
         <Icon name="search" size={15} />
         <input
@@ -129,7 +184,36 @@
           aria-label="جست‌وجوی شیءها"
         />
       </div>
+      <button class="btn small primary" onclick={() => (creatingArmor = !creatingArmor)} data-testid="new-armor">
+        <Icon name="armor" size={13} />
+        زره کامل
+      </button>
     </div>
+    {#if creatingArmor}
+      <div class="armor-create" data-testid="armor-create-card">
+        <div class="field">
+          <label for="armor-new-fa">اسم فارسی زره</label>
+          <input id="armor-new-fa" class="input" bind:value={armorFa} oninput={suggestArmorId} data-testid="new-armor-fa" placeholder="زرهٔ یخی" />
+        </div>
+        <div class="field">
+          <label for="armor-new-en">اسم انگلیسی زره</label>
+          <input id="armor-new-en" class="input ltr" bind:value={armorEn} oninput={suggestArmorId} data-testid="new-armor-en" placeholder="Ice Armor" />
+        </div>
+        <div class="field">
+          <label for="armor-new-id">شناسهٔ زره <span class="faint">(۴ تکه خودکار ساخته می‌شه)</span></label>
+          <input id="armor-new-id" class="input ltr mono" bind:value={armorId} oninput={() => (armorIdTouched = true)} data-testid="new-armor-id" />
+        </div>
+        {#if armorError}
+          <div class="field-error"><Icon name="warning" size={12} /> {armorError}</div>
+        {/if}
+        <div class="row wrap">
+          <button class="btn primary small" onclick={createArmor} disabled={app.busy} data-testid="create-armor-submit">
+            <Icon name="check" size={13} /> بساز
+          </button>
+          <button class="btn small" onclick={() => (creatingArmor = false)}>بی‌خیال</button>
+        </div>
+      </div>
+    {/if}
     <div class="chips" role="tablist" aria-label="نوع شیء">
       {#each kinds as k (k.id)}
         <button
@@ -167,6 +251,8 @@
                   <span class:filled={!!cell}></span>
                 {/each}
               </div>
+            {:else if node.kind === 'armor_set'}
+              <Icon name="armor" size={22} />
             {:else}
               <Icon name={node.kind === 'block' ? 'block' : node.kind === 'lang_entry' ? 'book' : 'item'} size={22} />
             {/if}
@@ -209,6 +295,33 @@
   }
   .search-row {
     flex: 0 0 auto;
+  }
+  .armor-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .armor-actions .search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .armor-actions .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .armor-create {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 180, 84, 0.32);
+    background: rgba(255, 180, 84, 0.06);
+    flex: 0 0 auto;
+  }
+  .armor-create .field label {
+    font-size: 10.5px;
+    color: var(--muted);
   }
   .search {
     display: flex;

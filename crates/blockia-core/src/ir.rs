@@ -423,6 +423,121 @@ pub fn tool_kind_attack_defaults(kind: ToolKind) -> (f32, f32) {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ArmorPiece {
+    Helmet,
+    Chestplate,
+    Leggings,
+    Boots,
+}
+
+impl ArmorPiece {
+    pub const ALL: [ArmorPiece; 4] = [
+        ArmorPiece::Helmet,
+        ArmorPiece::Chestplate,
+        ArmorPiece::Leggings,
+        ArmorPiece::Boots,
+    ];
+
+    pub fn suffix(self) -> &'static str {
+        match self {
+            ArmorPiece::Helmet => "helmet",
+            ArmorPiece::Chestplate => "chestplate",
+            ArmorPiece::Leggings => "leggings",
+            ArmorPiece::Boots => "boots",
+        }
+    }
+
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            ArmorPiece::Helmet => "کلاهخود",
+            ArmorPiece::Chestplate => "زرهٔ سینه",
+            ArmorPiece::Leggings => "شلوار زره",
+            ArmorPiece::Boots => "چکمه",
+        }
+    }
+
+    pub fn label_en(self) -> &'static str {
+        match self {
+            ArmorPiece::Helmet => "Helmet",
+            ArmorPiece::Chestplate => "Chestplate",
+            ArmorPiece::Leggings => "Leggings",
+            ArmorPiece::Boots => "Boots",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            ArmorPiece::Helmet => 0,
+            ArmorPiece::Chestplate => 1,
+            ArmorPiece::Leggings => 2,
+            ArmorPiece::Boots => 3,
+        }
+    }
+}
+
+/// A full four-piece armor set. One node generates four registered items,
+/// their models/lang, and the 26.4.1 equipment asset + layered humanoid sheets.
+/// Each piece keeps its own item texture so a set is never forced onto one
+/// repeated texture. No Mojang assets are stored here.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ArmorSetNode {
+    pub uuid: NodeId,
+    /// Base registry id, e.g. `fireforge:ember_armor`. Piece ids append
+    /// `_helmet`, `_chestplate`, `_leggings`, `_boots`.
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    /// Defense points in [helmet, chestplate, leggings, boots] order.
+    pub defense: [u8; 4],
+    pub toughness: f32,
+    pub knockback_resistance: f32,
+    /// Equip sound key, e.g. `item.armor.equip_iron`.
+    pub equip_sound: String,
+    /// Per-piece item icon texture refs (helmet, chestplate, leggings, boots).
+    pub textures: [Option<NodeId>; 4],
+    /// Optional explicit 64x32 layer sheets (taken from Texture nodes).
+    pub layer1_ref: Option<NodeId>,
+    pub layer2_ref: Option<NodeId>,
+    pub trim_note: String,
+    pub creative_tab: String,
+}
+
+impl ArmorSetNode {
+    pub fn default_defense() -> [u8; 4] {
+        [2, 6, 5, 2]
+    }
+
+    pub fn piece_id(&self, piece: ArmorPiece) -> String {
+        format!("{}_{}", self.id, piece.suffix())
+    }
+
+    pub fn piece_ids(&self) -> Vec<(ArmorPiece, String)> {
+        ArmorPiece::ALL
+            .iter()
+            .map(|p| (*p, self.piece_id(*p)))
+            .collect()
+    }
+
+    pub fn piece_name_fa(&self, piece: ArmorPiece) -> String {
+        format!("{} {}", piece.label_fa(), self.name_fa)
+    }
+
+    pub fn piece_name_en(&self, piece: ArmorPiece) -> String {
+        format!("{} {}", self.name_en, piece.label_en())
+    }
+
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -442,6 +557,7 @@ pub enum Node {
     LangEntry(LangEntryNode),
     FoodProfile(FoodProfileNode),
     ToolProfile(ToolProfileNode),
+    ArmorSet(ArmorSetNode),
 }
 
 impl Node {
@@ -454,6 +570,7 @@ impl Node {
             Node::LangEntry(n) => &n.uuid,
             Node::FoodProfile(n) => &n.uuid,
             Node::ToolProfile(n) => &n.uuid,
+            Node::ArmorSet(n) => &n.uuid,
         }
     }
 
@@ -466,6 +583,7 @@ impl Node {
             Node::LangEntry(n) => &n.key,
             Node::FoodProfile(n) => &n.item_uuid,
             Node::ToolProfile(n) => &n.item_uuid,
+            Node::ArmorSet(n) => &n.id,
         }
     }
 
@@ -478,6 +596,7 @@ impl Node {
             Node::LangEntry(_) => "lang_entry",
             Node::FoodProfile(_) => "food_profile",
             Node::ToolProfile(_) => "tool_profile",
+            Node::ArmorSet(_) => "armor_set",
         }
     }
 
@@ -490,6 +609,7 @@ impl Node {
             Node::LangEntry(_) => "متن زبان",
             Node::FoodProfile(_) => "غذا",
             Node::ToolProfile(_) => "ابزار",
+            Node::ArmorSet(_) => "زره کامل",
         }
     }
 
@@ -514,6 +634,7 @@ impl Node {
             Node::LangEntry(n) => n.key.clone(),
             Node::FoodProfile(n) => format!("غذای {}", n.item_uuid),
             Node::ToolProfile(n) => format!("{} {}", n.tool_kind.label_fa(), n.item_uuid),
+            Node::ArmorSet(n) => n.display_name(),
         }
     }
 }
@@ -617,6 +738,42 @@ impl ModProject {
         })
     }
 
+    pub fn armor_set(&self, uuid: &str) -> Option<&ArmorSetNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::ArmorSet(a)) => Some(a),
+            _ => None,
+        }
+    }
+
+    pub fn armor_sets(&self) -> Vec<&ArmorSetNode> {
+        self.nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::ArmorSet(a) => Some(a),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn armor_set_by_id(&self, id: &str) -> Option<&ArmorSetNode> {
+        self.nodes.values().find_map(|n| match n {
+            Node::ArmorSet(a) if a.id == id => Some(a),
+            _ => None,
+        })
+    }
+
+    /// All item ids produced by armor sets (used by codegen and boot tests).
+    pub fn armor_item_ids(&self) -> Vec<(String, ArmorPiece)> {
+        let mut out = Vec::new();
+        for armor in self.armor_sets() {
+            for (piece, id) in armor.piece_ids() {
+                out.push((id, piece));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
     /// Derived lang map: item/block names plus explicit LangEntry nodes.
     pub fn derived_lang(&self) -> BTreeMap<String, (String, String)> {
         let mut map = BTreeMap::new();
@@ -636,6 +793,16 @@ impl ModProject {
                             format!("block.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (b.name_fa.clone(), b.name_en.clone()),
                         );
+                    }
+                }
+                Node::ArmorSet(a) => {
+                    for (piece, id) in a.piece_ids() {
+                        if let Some(path) = registry_path(&id) {
+                            map.insert(
+                                format!("item.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                                (a.piece_name_fa(piece), a.piece_name_en(piece)),
+                            );
+                        }
                     }
                 }
                 Node::LangEntry(l) => {

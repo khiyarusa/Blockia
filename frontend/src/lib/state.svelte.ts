@@ -9,6 +9,7 @@ import type { ApplyOutcome } from './generated/ApplyOutcome';
 export type ScreenName =
   | 'objects'
   | 'item'
+  | 'armor'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -74,6 +75,7 @@ class AppStore {
         const allowed: ScreenName[] = [
           'objects',
           'item',
+          'armor',
           'block',
           'painter',
           'recipe',
@@ -111,10 +113,11 @@ class AppStore {
       : [];
     const order: Record<string, number> = {
       item: 0,
-      block: 1,
-      recipe: 2,
-      texture: 3,
-      lang_entry: 4
+      armor_set: 1,
+      block: 2,
+      recipe: 3,
+      texture: 4,
+      lang_entry: 5
     };
     return nodes.sort((a, b) => {
       const ka = order[a.kind] ?? 9;

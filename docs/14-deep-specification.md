@@ -19,7 +19,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Block | id, names, hardness, resistance, tool+tier, light, sound group, map color, shape/family, blockstate props, loot ref, tags | form + 3D preview | `CreateBlock, SetBlockField, GenerateBlockFamily` |
 | FoodProfile | hunger, saturation, eat ticks, always edible, effects[], container return, eat animation, eat sound, consume particles | form section on item | `AttachFood, SetFoodField` |
 | ToolProfile | kind (pickaxe/axe/shovel/hoe/sword/bow/crossbow), tier, mining speed, durability, enchantability, attack damage, attack speed, repair ingredient | form section | `AttachTool, SetToolField` |
-| ArmorSet | material, defense[4], toughness, knockback resist, equip sound, textures per layer, trim note | set form + preview on stand | `CreateArmorSet` |
+| ArmorSet | material, defense[4], toughness, knockback resist, equip sound, textures per piece, layered sheets, trim note | set form + preview on stand | `CreateArmorSet, SetArmorField` |
 | Recipe | type, pattern/grid or ingredients, result+count, cooking time/xp, group, unlock advancement | visual grid | `CreateRecipe, SetRecipeCell` |
 | LootTable | pools[], entries (item/tag/empty), weights, conditions, functions, context | visual cards | `CreateLootTable, AddLootEntry` |
 | Mob | id, names, attributes, hitbox, model ref, animations, sounds, drops loot ref, spawn rules, presets (tame/breed/ride/boss) | form + model editor | `CreateMob, SetMobField` |
@@ -116,8 +116,8 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Authoring: set form + preview on stand; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
-- Commands: `CreateArmorSet` — each with requires/ensures/inverse and Persian history
-  label (docs/01, docs/09).
+- Commands: `CreateArmorSet, SetArmorField` — each with requires/ensures/inverse and Persian history
+  label (docs/01, docs/09). `RestoreArmorState` is the internal inverse patch used by undo.
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the
   exact field in Persian.

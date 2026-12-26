@@ -409,10 +409,24 @@ pub fn encode_png(tex: &TextureNode) -> Result<Vec<u8>, String> {
             expected
         ));
     }
-    let raw = tex.pixels.clone();
+    encode_png_rgba(tex.size as u32, tex.size as u32, &tex.pixels)
+}
+
+/// Encode arbitrary width x height RGBA8 pixels as a valid PNG (used for the
+/// 64x32 humanoid armor sheets in stage 13).
+pub fn encode_png_rgba(width: u32, height: u32, pixels: &[u8]) -> Result<Vec<u8>, String> {
+    let expected = width as usize * height as usize * 4;
+    if pixels.len() != expected {
+        return Err(format!(
+            "rgba buffer has {} bytes, expected {} for {width}x{height}",
+            pixels.len(),
+            expected
+        ));
+    }
+    let raw = pixels.to_vec();
     let shared = SharedBuf::new();
     let sink = shared.clone();
-    let mut encoder = png::Encoder::new(sink, tex.size as u32, tex.size as u32);
+    let mut encoder = png::Encoder::new(sink, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.set_compression(png::Compression::default());

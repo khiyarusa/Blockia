@@ -32,12 +32,14 @@
         return 'غذا';
       case 'tool_profile':
         return 'ابزار';
+      case 'armor_set':
+        return 'زره کامل';
     }
   }
 
   function nodeTitle(node: Node | null): string {
     if (!node) return 'کل پروژه';
-    if (node.kind === 'item' || node.kind === 'block') {
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set') {
       return node.nameFa || node.nameEn || node.id;
     }
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
@@ -64,13 +66,15 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
       case 'food_profile':
       case 'tool_profile':
         return 'item';
+      case 'armor_set':
+        return 'armor';
       case 'block':
         return 'block';
       case 'texture':

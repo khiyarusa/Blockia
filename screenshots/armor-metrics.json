@@ -1,0 +1,52 @@
+{
+  "ok": true,
+  "initialOk": true,
+  "humanCopy": true,
+  "layer1Ok": true,
+  "layer2Ok": true,
+  "uv": {
+    "uvHelmet": {
+      "x": 0,
+      "y": 0,
+      "w": 32,
+      "h": 16
+    },
+    "uvChest": {
+      "x": 16,
+      "y": 16,
+      "w": 40,
+      "h": 16
+    },
+    "uvBoots": {
+      "x": 0,
+      "y": 16,
+      "w": 16,
+      "h": 16
+    },
+    "uvLegs": {
+      "x": 0,
+      "y": 16,
+      "w": 40,
+      "h": 16
+    }
+  },
+  "defenseOk": true,
+  "fieldsOk": true,
+  "trimOk": true,
+  "pieceTextureOk": true,
+  "undoPieceOk": true,
+  "layerClearedOk": true,
+  "layerUndoOk": true,
+  "validationRejects": true,
+  "armorVisual": {
+    "selectedKind": "armor_set",
+    "pieces": 8,
+    "textures": 4
+  },
+  "standPreviewOk": true,
+  "createdArmorOk": true,
+  "createdIdOk": true,
+  "createUndoOk": true,
+  "deletedOk": true,
+  "deleteUndoOk": true
+}

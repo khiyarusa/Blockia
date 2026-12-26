@@ -43,6 +43,10 @@ impl Bridge {
         Self::with_project(crate::fixture::tools_project())
     }
 
+    pub fn new_armor_demo() -> Self {
+        Self::with_project(crate::fixture::armor_project())
+    }
+
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
         let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =

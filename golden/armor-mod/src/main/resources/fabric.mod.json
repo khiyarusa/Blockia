@@ -1,0 +1,26 @@
+{
+  "authors": [
+    "سازندهٔ مود"
+  ],
+  "depends": {
+    "fabric-api": "*",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
+    "minecraft": "~26.4.1"
+  },
+  "description": "A full ember armor set for cold-night guardians.",
+  "entrypoints": {
+    "client": [
+      "com.blockia.fireguard.client.FireguardClient"
+    ],
+    "main": [
+      "com.blockia.fireguard.FireguardMod"
+    ]
+  },
+  "environment": "*",
+  "id": "fireguard",
+  "license": "All Rights Reserved",
+  "name": "Fireguard",
+  "schemaVersion": 1,
+  "version": "${version}"
+}

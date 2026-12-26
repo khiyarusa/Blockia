@@ -17,7 +17,8 @@
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let spin: THREE.Group | null = null;
-  let mesh: THREE.Mesh | null = null;
+  let mesh: THREE.Object3D | null = null;
+  let armorPieceCount = 0;
   let pedestalRing: THREE.Mesh | null = null;
   let accentLight: THREE.PointLight | null = null;
   let dust: THREE.Points | null = null;
@@ -27,6 +28,7 @@
   let currentDataTexture: THREE.DataTexture | null = null;
   let currentMaterial: THREE.MeshStandardMaterial | null = null;
   let currentExtraMaterials: THREE.MeshStandardMaterial[] = [];
+  let currentArmorTextures: THREE.DataTexture[] = [];
   let raf = 0;
   let resizeObserver: ResizeObserver | null = null;
   let disposed = false;
@@ -145,15 +147,86 @@
   function disposeMesh() {
     if (!mesh || !scene) return;
     scene.remove(mesh);
-    mesh.geometry.dispose();
-    if (Array.isArray(mesh.material)) {
-      for (const m of mesh.material) m.dispose();
-    } else {
-      mesh.material.dispose();
-    }
+    mesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material.dispose();
+      }
+    });
+    for (const t of currentArmorTextures) t.dispose();
+    currentArmorTextures = [];
+    armorPieceCount = 0;
     mesh = null;
     currentMaterial = null;
     currentExtraMaterials = [];
+  }
+
+  function buildArmorStand(armor: Extract<Node, { kind: 'armor_set' }>): THREE.Group {
+    const group = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a4433, roughness: 0.78, metalness: 0.05 });
+    const woodDark = new THREE.MeshStandardMaterial({ color: 0x2b211a, roughness: 0.85, metalness: 0.04 });
+    const addBox = (
+      mat: THREE.Material,
+      sx: number,
+      sy: number,
+      sz: number,
+      x: number,
+      y: number,
+      z: number,
+      armorPiece = false
+    ) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      group.add(m);
+      if (armorPiece) armorPieceCount += 1;
+      return m;
+    };
+    const pieceMat = (index: number, fallback: number) => {
+      const uuid = armor.textures[index];
+      if (uuid && app.snapshot) {
+        const node = app.snapshot.project.nodes[uuid];
+        if (node && node.kind === 'texture') {
+          const tex = makeDataTexture(node.pixels, node.size);
+          currentArmorTextures.push(tex);
+          return new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.44,
+            metalness: 0.38,
+            emissive: new THREE.Color(0x3a1d08),
+            emissiveIntensity: 0.16
+          });
+        }
+      }
+      return new THREE.MeshStandardMaterial({
+        color: fallback,
+        roughness: 0.5,
+        metalness: 0.3
+      });
+    };
+    // Wooden armor stand frame (original procedural model).
+    addBox(woodDark, 0.92, 0.08, 0.58, 0, -0.58, 0);
+    addBox(wood, 0.14, 0.12, 0.14, 0, -0.5, 0);
+    addBox(wood, 0.11, 0.86, 0.11, 0, -0.08, 0);
+    addBox(wood, 1.04, 0.1, 0.1, 0, 0.3, 0);
+    addBox(wood, 0.16, 0.07, 0.16, 0, 0.94, 0);
+    // Four armor pieces, each with its own selected texture.
+    const helmetMat = pieceMat(0, 0xffb454);
+    addBox(helmetMat, 0.52, 0.46, 0.52, 0, 0.68, 0, true);
+    addBox(woodDark, 0.42, 0.16, 0.035, 0, 0.66, 0.27);
+    const chestMat = pieceMat(1, 0xd88a3a);
+    addBox(chestMat, 0.66, 0.48, 0.38, 0, 0.26, 0, true);
+    addBox(chestMat, 0.25, 0.3, 0.3, 0.47, 0.26, 0, true);
+    addBox(chestMat, 0.25, 0.3, 0.3, -0.47, 0.26, 0, true);
+    const legsMat = pieceMat(2, 0xb87032);
+    addBox(legsMat, 0.29, 0.34, 0.31, 0.17, -0.12, 0, true);
+    addBox(legsMat, 0.29, 0.34, 0.31, -0.17, -0.12, 0, true);
+    const bootsMat = pieceMat(3, 0x9c5a28);
+    addBox(bootsMat, 0.31, 0.2, 0.36, 0.17, -0.39, 0.02, true);
+    addBox(bootsMat, 0.31, 0.2, 0.36, -0.17, -0.39, 0.02, true);
+    return group;
   }
 
   function applyItemPose(target: THREE.Object3D) {
@@ -175,7 +248,9 @@
         ? `${node.light}:${node.hardness}`
         : node?.kind === 'item'
           ? `${node.glint}:${node.fireResistant}:${node.rarity}`
-          : '';
+          : node?.kind === 'armor_set'
+            ? `${node.defense.join(',')}:${node.textures.join(',')}:${node.toughness}:${node.knockbackResistance}:${node.equipSound}`
+            : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -198,6 +273,18 @@
       return;
     }
     spin.visible = true;
+
+    if (node.kind === 'armor_set') {
+      currentMeshKey = key;
+      const stand = buildArmorStand(node);
+      mesh = stand;
+      spin.add(stand);
+      if (accentLight) {
+        accentLight.intensity = 1.35;
+        accentLight.color.set(0xffa24a);
+      }
+      return;
+    }
 
     let dataTex: THREE.DataTexture | null = null;
     if (texture) {
@@ -540,6 +627,11 @@
         triangles: renderer?.info.render.triangles ?? 0,
         geometries: renderer?.info.memory.geometries ?? 0,
         textures: renderer?.info.memory.textures ?? 0
+      }),
+      getArmorVisual: () => ({
+        selectedKind: app.selectedNode()?.kind ?? null,
+        pieces: armorPieceCount,
+        textures: currentArmorTextures.length
       })
     };
     (window as unknown as { __blockiaPreview?: unknown }).__blockiaPreview = previewApi;

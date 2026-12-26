@@ -11,6 +11,8 @@ export type * from './generated/FoodEffect';
 export type * from './generated/FoodAnimation';
 export type * from './generated/ToolKind';
 export type * from './generated/ToolProfileNode';
+export type * from './generated/ArmorSetNode';
+export type * from './generated/ArmorFieldUpdate';
 export type * from './generated/ToolFieldUpdate';
 export type * from './generated/ItemFieldUpdate';
 export type * from './generated/BlockFieldUpdate';
