@@ -328,11 +328,11 @@ fn parse_rolls(value: Option<&Value>) -> Result<(u8, u8), String> {
     Ok((min as u8, max as u8))
 }
 
+pub type LootChance = (usize, usize, f32);
+pub type LootDropSample = (String, u32);
+
 /// Weighted chance display + deterministic simulation (docs/16 deliverable).
-pub fn simulate(
-    table: &LootTableNode,
-    seed: u64,
-) -> (u32, Vec<(usize, usize, f32)>, Vec<(String, u32)>) {
+pub fn simulate(table: &LootTableNode, seed: u64) -> (u32, Vec<LootChance>, Vec<LootDropSample>) {
     let mut total_weight = 0u32;
     let mut chances = Vec::new();
     for (pi, pool) in table.pools.iter().enumerate() {
