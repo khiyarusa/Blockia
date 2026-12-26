@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{
-    ArmorPiece, ArmorSetNode, BlockNode, BlockShape, BlockTool, ItemNode, ModProject, ModelNode,
-    Node, RecipeNode, RecipeType, ToolTier, registry_path,
+    ArmorPiece, ArmorSetNode, BlockNode, BlockShape, BlockTool, ItemNode, MobNode, ModProject,
+    ModelNode, Node, RecipeNode, RecipeType, ToolTier, registry_path,
 };
 
 /// Effective block tags: custom tags + `mineable/<tool>` + tier need tag.
@@ -1097,6 +1097,10 @@ fn sorted_blocks(project: &ModProject) -> Vec<&BlockNode> {
     blocks
 }
 
+fn sorted_mobs(project: &ModProject) -> Vec<&MobNode> {
+    project.mobs()
+}
+
 fn main_mod_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -1110,6 +1114,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_items {
         calls.push_str("\t\tModItems.register();\n");
     }
+    let has_mobs = !sorted_mobs(project).is_empty();
+    if has_mobs {
+        calls.insert_str(0, "\t\tModEntities.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1120,6 +1128,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_blocks {
         imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    if has_mobs {
+        imports.push_str(&format!("import {pkg}.registry.ModEntities;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1153,15 +1164,45 @@ public class {class} implements ModInitializer {{\n\
 fn client_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
     let class = format!("{}Client", pascal_case(mod_id));
-    format!(
-        "package {pkg}.client;\n\n\
+    let mobs = sorted_mobs(project);
+    if mobs.is_empty() {
+        return format!(
+            "package {pkg}.client;\n\n\
 import net.fabricmc.api.ClientModInitializer;\n\n\
 public class {class} implements ClientModInitializer {{\n\
 \t@Override\n\
 \tpublic void onInitializeClient() {{\n\
 \t\t// Client-only hooks (screens, renderers) go here in later stages.\n\
 \t}}\n\
+}}\n"
+        );
+    }
+    let mut imports = String::from(
+        "import net.fabricmc.api.ClientModInitializer;\n\
+import net.minecraft.client.core.registries.BuiltInClientRegistries;\n\
+import net.minecraft.client.core.registries.ClientRegistries;\n\
+import net.minecraft.client.renderer.entity.EntityRendererProvider;\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.resources.ResourceKey;\n",
+    );
+    imports.push_str(&format!("import {pkg}.{main};\n"));
+    let mut body = String::new();
+    for mob in &mobs {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let cls = pascal_case(path);
+        imports.push_str(&format!("import {pkg}.client.{cls}Renderer;\n"));
+        imports.push_str(&format!("import {pkg}.entity.{cls};\n"));
+        body.push_str(&format!(
+            "\t\tRegistry.register(BuiltInClientRegistries.ENTITY_RENDERER, ResourceKey.create(ClientRegistries.ENTITY_RENDERER, {main}.id(\"{path}\")), (EntityRendererProvider<{cls}>) context -> new {cls}Renderer(context));\n"
+        ));
+    }
+    format!(
+        "package {pkg}.client;\n\n{imports}\n\
+public class {class} implements ClientModInitializer {{\n\
+\t@Override\n\
+\tpublic void onInitializeClient() {{\n{body}\t}}\n\
 }}\n"
     )
 }
@@ -1504,6 +1545,17 @@ fn items_java(project: &ModProject) -> String {
             ));
         }
     }
+    let mobs = sorted_mobs(project);
+    for mob in &mobs {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let mob_field = upper_snake(path);
+        let egg_id = mob.spawn_egg_id();
+        let egg_path = registry_path(&egg_id).unwrap_or(&egg_id).to_string();
+        let egg_field = upper_snake(&egg_path);
+        body.push_str(&format!(
+            "\tpublic static final Item {egg_field} = register(\"{egg_path}\", new SpawnEggItem(new Item.Properties().spawns(ModEntities.{mob_field}).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{egg_path}\")))));\n"
+        ));
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -1513,6 +1565,10 @@ fn items_java(project: &ModProject) -> String {
     if !blocks.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
         extra_imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    if !mobs.is_empty() {
+        extra_imports.push_str("import net.minecraft.world.item.SpawnEggItem;\n");
+        extra_imports.push_str(&format!("import {pkg}.registry.ModEntities;\n"));
     }
     if items.iter().any(|i| i.rarity != crate::ir::Rarity::Common) {
         extra_imports.push_str("import net.minecraft.world.item.Rarity;\n");
@@ -2234,6 +2290,280 @@ fn loot_table_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, S
     Ok(files)
 }
 
+fn java_double(v: f32) -> String {
+    let mut s = format!("{v:.4}");
+    while s.ends_with('0') {
+        s.pop();
+    }
+    if s.ends_with('.') {
+        s.push('0');
+    }
+    s
+}
+
+fn java_sound_expr(sound: &str) -> String {
+    let (ns, path) = sound.split_once(':').unwrap_or(("minecraft", sound));
+    format!(
+        "BuiltInRegistries.SOUND_EVENT.getValue(Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\"))"
+    )
+}
+
+fn mob_entity_java(project: &ModProject, mob: &MobNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&mob.id).unwrap_or(&mob.id);
+    let class = pascal_case(path);
+    format!(
+        "package {pkg}.entity;\n\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.resources.Identifier;\n\
+import net.minecraft.sounds.SoundEvent;\n\
+import net.minecraft.world.entity.EntityType;\n\
+import net.minecraft.world.entity.Mob;\n\
+import net.minecraft.world.entity.PathfinderMob;\n\
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;\n\
+import net.minecraft.world.entity.ai.attributes.Attributes;\n\
+import net.minecraft.world.level.Level;\n\n\
+/**\n* Registered mob `{id}`. Behavior: {behavior:?}.\n*/\n\
+public class {class} extends PathfinderMob {{\n\
+\tpublic {class}(EntityType<? extends {class}> type, Level level) {{\n\
+\t\tsuper(type, level);\n\
+\t}}\n\n\
+\tpublic static AttributeSupplier.Builder createAttributes() {{\n\
+\t\treturn Mob.createMobAttributes()\n\
+\t\t\t.add(Attributes.MAX_HEALTH, {health})\n\
+\t\t\t.add(Attributes.ATTACK_DAMAGE, {damage})\n\
+\t\t\t.add(Attributes.MOVEMENT_SPEED, {speed})\n\
+\t\t\t.add(Attributes.ARMOR, {armor})\n\
+\t\t\t.add(Attributes.KNOCKBACK_RESISTANCE, {knockback});\n\
+\t}}\n\n\
+\t@Override\n\
+\tprotected SoundEvent getAmbientSound() {{\n\
+\t\treturn {ambient};\n\
+\t}}\n\n\
+\t@Override\n\
+\tprotected SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource source) {{\n\
+\t\treturn {hurt};\n\
+\t}}\n\n\
+\t@Override\n\
+\tprotected SoundEvent getDeathSound() {{\n\
+\t\treturn {death};\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        id = mob.id,
+        behavior = mob.behavior,
+        class = class,
+        health = java_double(mob.max_health),
+        damage = java_double(mob.attack_damage),
+        speed = java_double(mob.movement_speed),
+        armor = java_double(mob.armor),
+        knockback = java_double(mob.knockback_resistance),
+        ambient = java_sound_expr(&mob.ambient_sound),
+        hurt = java_sound_expr(&mob.hurt_sound),
+        death = java_sound_expr(&mob.death_sound),
+    )
+}
+
+fn mob_renderer_java(project: &ModProject, mob: &MobNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&mob.id).unwrap_or(&mob.id);
+    let class = pascal_case(path);
+    format!(
+        "package {pkg}.client;\n\n\
+import net.minecraft.client.renderer.entity.EntityRenderer;\n\
+import net.minecraft.client.renderer.entity.EntityRendererProvider;\n\
+import net.minecraft.client.renderer.entity.state.EntityRenderState;\n\
+import net.minecraft.resources.Identifier;\n\
+import {pkg}.entity.{class};\n\n\
+/**\n* Renderer for `{id}` using the project texture `{tex}` when provided.\n*/\n\
+public class {class}Renderer extends EntityRenderer<{class}, EntityRenderState> {{\n\
+\tpublic static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(\"{mod_id}\", \"textures/entity/{path}.png\");\n\n\
+\tpublic {class}Renderer(EntityRendererProvider.Context context) {{\n\
+\t\tsuper(context);\n\
+\t\tthis.shadowRadius = 0.5f;\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic EntityRenderState createRenderState() {{\n\
+\t\treturn new EntityRenderState();\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        class = class,
+        id = mob.id,
+        mod_id = mod_id,
+        path = path,
+        tex = if mob.texture_ref.is_some() {
+            "user texture"
+        } else {
+            "generated fallback"
+        },
+    )
+}
+
+fn mod_entities_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let mobs = sorted_mobs(project);
+    let mut fields = String::new();
+    let mut regs = String::new();
+    for mob in &mobs {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let field = upper_snake(path);
+        let class = pascal_case(path);
+        fields.push_str(&format!(
+            "\tpublic static final EntityType<{class}> {field} = Registry.register(BuiltInRegistries.ENTITY_TYPE, {main}.id(\"{path}\"), EntityType.Builder.of({class}::new, {}).sized({}, {}).eyeHeight({}).clientTrackingRange(8).build(ResourceKey.create(Registries.ENTITY_TYPE, {main}.id(\"{path}\"))));\n",
+            mob.spawn.group.mc_const(),
+            java_float(mob.width),
+            java_float(mob.height),
+            java_float(mob.eye_height),
+        ));
+        regs.push_str(&format!(
+            "\t\tFabricDefaultAttributeRegistry.register({field}, {class}.createAttributes());\n"
+        ));
+    }
+    let mut entity_imports = String::new();
+    for mob in &mobs {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        entity_imports.push_str(&format!("import {pkg}.entity.{};\n", pascal_case(path)));
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.core.registries.Registries;\n\
+import net.minecraft.resources.ResourceKey;\n\
+import net.minecraft.world.entity.EntityType;\n\
+import net.minecraft.world.entity.MobCategory;\n\
+import {pkg}.{main};\n{entity_imports}\n\
+public final class ModEntities {{\n\
+\tprivate ModEntities() {{}}\n\n\
+{fields}\n\
+\tpublic static void register() {{\n{regs}\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        entity_imports = entity_imports,
+        fields = fields,
+        regs = regs
+    )
+}
+
+fn mob_loot_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for mob in sorted_mobs(project) {
+        if mob.drops.is_empty() {
+            continue;
+        }
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let mut pools = Vec::new();
+        for drop in &mob.drops {
+            let mut entry = serde_json::json!({
+                "type": "minecraft:item",
+                "name": drop.item,
+                "weight": 1,
+                "functions": [{
+                    "function": "minecraft:set_count",
+                    "count": { "type": "minecraft:uniform", "min": drop.min, "max": drop.max }
+                }]
+            });
+            let pool = if drop.chance < 1.0 {
+                serde_json::json!({
+                    "rolls": 1,
+                    "conditions": [{ "condition": "minecraft:random_chance", "chance": drop.chance }],
+                    "entries": [entry]
+                })
+            } else {
+                let _ = &mut entry;
+                serde_json::json!({
+                    "rolls": 1,
+                    "entries": [entry]
+                })
+            };
+            pools.push(pool);
+        }
+        let json = serde_json::json!({ "type": "minecraft:entity", "pools": pools });
+        files.insert(
+            format!("data/{mod_id}/loot_table/entities/{path}.json"),
+            pretty_json(&json),
+        );
+    }
+    files
+}
+
+fn spawn_egg_pixels(id: &str) -> Vec<u8> {
+    let seed = id
+        .bytes()
+        .fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    let base = [46u8, 30, 26, 255];
+    let spot = [255u8, 138, 60, 255];
+    let shine = [255u8, 224, 170, 255];
+    let dark = [24u8, 15, 13, 255];
+    let mut out = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16u32 {
+        for x in 0..16u32 {
+            let dx = x as i32 - 8;
+            let dy = y as i32 - 8;
+            let inside = dx * dx * 5 + dy * dy * 7 <= 380;
+            let c = if !inside {
+                [0u8, 0, 0, 0]
+            } else if (x * 7 + y * 11 + seed) % 9 < 2 {
+                spot
+            } else if x + y < 8 || (x < 3 && y < 8) {
+                shine
+            } else if x > 12 || y > 13 {
+                dark
+            } else {
+                base
+            };
+            out.extend_from_slice(&c);
+        }
+    }
+    out
+}
+
+fn mob_asset_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for mob in sorted_mobs(project) {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let egg_path = format!("{path}_spawn_egg");
+        let model = serde_json::json!({
+            "parent": "minecraft:item/generated",
+            "textures": { "layer0": format!("{mod_id}:item/{egg_path}") }
+        });
+        files.insert(
+            format!("assets/{mod_id}/models/item/{egg_path}.json"),
+            pretty_json(&model),
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/item/{egg_path}.png"),
+            crate::texture::encode_png_rgba(16, 16, &spawn_egg_pixels(&mob.id))?,
+        );
+        let entity_png =
+            if let Some(tex) = mob.texture_ref.as_deref().and_then(|u| project.texture(u)) {
+                crate::texture::encode_png(tex)?
+            } else {
+                let palette = crate::texture::default_palette();
+                let seed = mob
+                    .id
+                    .bytes()
+                    .fold(7u64, |a, b| a.wrapping_mul(131).wrapping_add(b as u64));
+                let (pixels, _, _) = crate::texture::generate_texture(16, "metal", seed, &palette)?;
+                crate::texture::encode_png_rgba(16, 16, &pixels)?
+            };
+        files.insert(
+            format!("assets/{mod_id}/textures/entity/{path}.png"),
+            entity_png,
+        );
+    }
+    Ok(files)
+}
+
 fn creative_tabs_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -2334,6 +2664,24 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         format!("{mod_path}/registry/ModBlocks.java"),
         blocks_java(project).into_bytes(),
     );
+    if !sorted_mobs(project).is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModEntities.java"),
+            mod_entities_java(project).into_bytes(),
+        );
+        for mob in sorted_mobs(project) {
+            let path = registry_path(&mob.id).unwrap_or(&mob.id);
+            let cls = pascal_case(path);
+            files.insert(
+                format!("{mod_path}/entity/{cls}.java"),
+                mob_entity_java(project, mob).into_bytes(),
+            );
+            files.insert(
+                format!("{client_path}/{cls}Renderer.java"),
+                mob_renderer_java(project, mob).into_bytes(),
+            );
+        }
+    }
     if !project.creative_tabs().is_empty() {
         files.insert(
             format!("{mod_path}/registry/ModCreativeTabs.java"),
@@ -2363,6 +2711,12 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         files.insert(resource(path), bytes);
     }
     for (path, bytes) in armor_asset_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in mob_asset_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in mob_loot_files(project) {
         files.insert(resource(path), bytes);
     }
     for (path, bytes) in model_asset_files(project) {
@@ -3193,6 +3547,84 @@ mod tests {
             .unwrap();
         let fa_text = String::from_utf8(fa.clone()).unwrap();
         assert!(fa_text.contains("تب اخگر"));
+        assert_eq!(project_files(&project).unwrap(), files);
+    }
+
+    #[test]
+    fn mob_project_matches_committed_golden_sources() {
+        let project = crate::fixture::mob_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/mob-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
+            assert_eq!(&actual, bytes, "mob golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn mob_generates_entity_attributes_renderer_spawn_egg_and_loot() {
+        let project = crate::fixture::mob_project();
+        let files = project_files(&project).expect("mob files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let entity = get("src/main/java/com/blockia/firecraft/entity/EmberGolem.java");
+        assert!(entity.contains("extends PathfinderMob"));
+        assert!(entity.contains("Attributes.MAX_HEALTH, 30.0"));
+        assert!(entity.contains("Attributes.ATTACK_DAMAGE, 4.5"));
+        assert!(
+            entity.contains(
+                "Identifier.fromNamespaceAndPath(\"minecraft\", \"entity.zombie.ambient\")"
+            )
+        );
+        let reg = get("src/main/java/com/blockia/firecraft/registry/ModEntities.java");
+        assert!(reg.contains("MobCategory.MONSTER"));
+        assert!(reg.contains(".sized(0.80f, 2.10f)"));
+        assert!(reg.contains(".eyeHeight(1.80f)"));
+        assert!(reg.contains(
+            "FabricDefaultAttributeRegistry.register(EMBER_GOLEM, EmberGolem.createAttributes());"
+        ));
+        let items = get("src/main/java/com/blockia/firecraft/registry/ModItems.java");
+        assert!(
+            items
+                .contains("new SpawnEggItem(new Item.Properties().spawns(ModEntities.EMBER_GOLEM)")
+        );
+        assert!(items.contains("ember_golem_spawn_egg"));
+        let renderer = get("src/client/java/com/blockia/firecraft/client/EmberGolemRenderer.java");
+        assert!(renderer.contains("extends EntityRenderer<EmberGolem, EntityRenderState>"));
+        assert!(renderer.contains("textures/entity/ember_golem.png"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("BuiltInClientRegistries.ENTITY_RENDERER"));
+        assert!(client.contains("EmberGolemRenderer"));
+        let loot = get("src/main/resources/data/firecraft/loot_table/entities/ember_golem.json");
+        assert!(loot.contains("minecraft:entity"));
+        assert!(loot.contains("firecraft:ember_shard"));
+        assert!(loot.contains("minecraft:random_chance"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        assert!(fa.contains("گولم اخگر"));
+        assert!(fa.contains("تخم اسپاون"));
+        assert!(
+            files.contains_key(
+                "src/main/resources/assets/firecraft/textures/entity/ember_golem.png"
+            )
+        );
+        assert!(files.contains_key(
+            "src/main/resources/assets/firecraft/textures/item/ember_golem_spawn_egg.png"
+        ));
+        assert!(files.contains_key(
+            "src/main/resources/assets/firecraft/models/item/ember_golem_spawn_egg.json"
+        ));
         assert_eq!(project_files(&project).unwrap(), files);
     }
 }

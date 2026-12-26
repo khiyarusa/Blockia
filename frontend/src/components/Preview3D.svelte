@@ -89,7 +89,7 @@
     }
     if (!target) return { node: null, texture: null };
     if (target.kind === 'texture') return { node: target, texture: target };
-    if ((target.kind === 'item' || target.kind === 'block') && target.textureRef) {
+    if ((target.kind === 'item' || target.kind === 'block' || target.kind === 'mob') && target.textureRef) {
       const t = app.snapshot.project.nodes[target.textureRef];
       if (t && t.kind === 'texture') return { node: target, texture: t };
     }
@@ -254,7 +254,9 @@
             ? `${node.defense.join(',')}:${node.textures.join(',')}:${node.toughness}:${node.knockbackResistance}:${node.equipSound}`
             : node?.kind === 'model'
               ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}`
-              : '';
+              : node?.kind === 'mob'
+                ? `${node.width}:${node.height}:${node.behavior}:${node.textureRef}`
+                : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -345,6 +347,49 @@
       if (accentLight) {
         accentLight.intensity = 1.0;
         accentLight.color.set(0xffb454);
+      }
+      return;
+    }
+
+    if (node.kind === 'mob') {
+      currentMeshKey = key;
+      const fallback = makeDataTexture(fallbackPixels(16), 16);
+      let mobTex: THREE.DataTexture = fallback;
+      if (texture) {
+        currentDataTexture = makeDataTexture(texture.pixels, texture.size);
+        mobTex = currentDataTexture;
+        fallback.dispose();
+      } else {
+        currentDataTexture = fallback;
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        map: mobTex,
+        roughness: 0.6,
+        metalness: 0.16,
+        emissive: new THREE.Color(node.behavior === 'hostile' ? 0x7a2a10 : 0x1a2a44),
+        emissiveIntensity: 0.18
+      });
+      const group = new THREE.Group();
+      const w = Math.min(1.6, Math.max(0.3, node.width));
+      const h = Math.min(2.4, Math.max(0.4, node.height));
+      const addBox = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
+        const piece = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+        piece.position.set(x, y, z);
+        piece.castShadow = true;
+        piece.receiveShadow = true;
+        group.add(piece);
+      };
+      addBox(w * 0.72, h * 0.48, w * 0.55, 0, -0.02, 0);
+      addBox(w * 0.52, h * 0.3, w * 0.48, 0, h * 0.36, 0);
+      addBox(w * 0.17, h * 0.22, w * 0.17, -w * 0.22, -h * 0.35, 0);
+      addBox(w * 0.17, h * 0.22, w * 0.17, w * 0.22, -h * 0.35, 0);
+      addBox(w * 0.15, h * 0.2, w * 0.15, -w * 0.26, h * 0.02, 0);
+      addBox(w * 0.15, h * 0.2, w * 0.15, w * 0.26, h * 0.02, 0);
+      mesh = group;
+      spin.add(group);
+      if (accentLight) {
+        accentLight.intensity = node.behavior === 'hostile' ? 1.3 : 0.85;
+        accentLight.color.set(node.behavior === 'hostile' ? 0xff7a3c : 0x7fb2ff);
       }
       return;
     }

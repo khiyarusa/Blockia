@@ -1918,6 +1918,287 @@ fn validate_tag_set(project: &ModProject, tag: &TagSetNode, report: &mut Validat
     }
 }
 
+fn valid_sound_id(value: &str) -> bool {
+    let Some((ns, path)) = value.split_once(':') else {
+        return false;
+    };
+    !ns.is_empty()
+        && !path.is_empty()
+        && ns
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && path
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '/'))
+}
+
+fn valid_biome_id(value: &str) -> bool {
+    let v = value.trim();
+    if v.is_empty() {
+        return false;
+    }
+    let body = v.strip_prefix('#').unwrap_or(v);
+    match body.split_once(':') {
+        Some((ns, path)) => {
+            !ns.is_empty()
+                && !path.is_empty()
+                && ns
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                && path
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '/')
+        }
+        None => false,
+    }
+}
+
+fn validate_mob(project: &ModProject, mob: &crate::ir::MobNode, report: &mut ValidationReport) {
+    let uuid = mob.uuid.as_str();
+    if mob.name_fa.trim().is_empty() && mob.name_en.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.name_missing",
+            Some(uuid),
+            "nameFa",
+            "یه اسم فارسی یا انگلیسی برای موجود بنویس.",
+            "mob name fa/en empty",
+        ));
+    }
+    if !(1.0..=2048.0).contains(&mob.max_health) || mob.max_health.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_health",
+            Some(uuid),
+            "maxHealth",
+            "جان موجود باید بین ۱ تا ۲۰۴۸ باشه.",
+            &format!("mob max_health {} outside 1..=2048", mob.max_health),
+        ));
+    }
+    if !(0.0..=2048.0).contains(&mob.attack_damage) || mob.attack_damage.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_attack",
+            Some(uuid),
+            "attackDamage",
+            "قدرت حمله باید بین ۰ تا ۲۰۴۸ باشه.",
+            &format!("mob attack_damage {} outside 0..=2048", mob.attack_damage),
+        ));
+    }
+    if !(0.0..=5.0).contains(&mob.movement_speed) || mob.movement_speed.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_speed",
+            Some(uuid),
+            "movementSpeed",
+            "سرعت راه رفتن باید بین ۰ تا ۵ باشه (مثل ۰٫۲۵).",
+            &format!("mob movement_speed {} outside 0..=5", mob.movement_speed),
+        ));
+    }
+    if !(0.0..=100.0).contains(&mob.armor) || mob.armor.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_armor",
+            Some(uuid),
+            "armor",
+            "زره موجود باید بین ۰ تا ۱۰۰ باشه.",
+            &format!("mob armor {} outside 0..=100", mob.armor),
+        ));
+    }
+    if !(0.0..=1.0).contains(&mob.knockback_resistance) || mob.knockback_resistance.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_knockback",
+            Some(uuid),
+            "knockbackResistance",
+            "مقاومت به پرتاب باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+            &format!(
+                "mob knockback_resistance {} outside 0..=1",
+                mob.knockback_resistance
+            ),
+        ));
+    }
+    if !(0.1..=8.0).contains(&mob.width) || mob.width.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_hitbox",
+            Some(uuid),
+            "width",
+            "عرض هیت‌باکس باید بین ۰٫۱ تا ۸ باشه.",
+            &format!("mob width {} outside 0.1..=8", mob.width),
+        ));
+    }
+    if !(0.1..=8.0).contains(&mob.height) || mob.height.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_hitbox",
+            Some(uuid),
+            "height",
+            "ارتفاع هیت‌باکس باید بین ۰٫۱ تا ۸ باشه.",
+            &format!("mob height {} outside 0.1..=8", mob.height),
+        ));
+    }
+    if mob.eye_height <= 0.0 || mob.eye_height > mob.height || mob.eye_height.is_nan() {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_eye_height",
+            Some(uuid),
+            "eyeHeight",
+            "ارتفاع چشم باید بیشتر از ۰ و کمتر یا مساوی ارتفاع بدن باشه.",
+            &format!(
+                "mob eye_height {} invalid for height {}",
+                mob.eye_height, mob.height
+            ),
+        ));
+    }
+    for (field, sound, message) in [
+        (
+            "ambientSound",
+            &mob.ambient_sound,
+            "صدای محیطی موجود رو بنویس؛ شبیه minecraft:entity.zombie.ambient.",
+        ),
+        (
+            "hurtSound",
+            &mob.hurt_sound,
+            "صدای آسیب موجود رو بنویس؛ شبیه minecraft:entity.generic.hurt.",
+        ),
+        (
+            "deathSound",
+            &mob.death_sound,
+            "صدای مرگ موجود رو بنویس؛ شبیه minecraft:entity.generic.death.",
+        ),
+    ] {
+        if !valid_sound_id(sound) {
+            report.push(issue(
+                Severity::Error,
+                "mob.sound_invalid",
+                Some(uuid),
+                field,
+                message,
+                &format!("invalid mob sound id {sound:?}"),
+            ));
+        }
+    }
+    if mob.spawn.weight < 1 || mob.spawn.weight > 1000 {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_spawn_weight",
+            Some(uuid),
+            "spawn.weight",
+            "وزن اسپاون باید بین ۱ تا ۱۰۰۰ باشه.",
+            &format!("mob spawn weight {} outside 1..=1000", mob.spawn.weight),
+        ));
+    }
+    if mob.spawn.min_group < 1 || mob.spawn.min_group > 64 {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_spawn_group",
+            Some(uuid),
+            "spawn.minGroup",
+            "حداقل تعداد گروه اسپاون باید بین ۱ تا ۶۴ باشه.",
+            &format!("mob spawn min_group {} outside 1..=64", mob.spawn.min_group),
+        ));
+    }
+    if mob.spawn.max_group < mob.spawn.min_group || mob.spawn.max_group > 64 {
+        report.push(issue(
+            Severity::Error,
+            "numeric.mob_spawn_group",
+            Some(uuid),
+            "spawn.maxGroup",
+            "حداکثر تعداد گروه اسپاون باید از حداقل بیشتر یا مساوی و حداکثر ۶۴ باشه.",
+            &format!("mob spawn max_group {} invalid", mob.spawn.max_group),
+        ));
+    }
+    for (i, biome) in mob.spawn.biomes.iter().enumerate() {
+        if !valid_biome_id(biome) {
+            report.push(issue(
+                Severity::Error,
+                "reference.mob_biome",
+                Some(uuid),
+                &format!("spawn.biomes[{i}]"),
+                &format!(
+                    "بایوم «{biome}» درست نیست؛ شبیه minecraft:plains یا #minecraft:is_forest بنویس."
+                ),
+                &format!("invalid biome id {biome:?}"),
+            ));
+        }
+    }
+    for (i, drop) in mob.drops.iter().enumerate() {
+        if drop.min < 1 || drop.max < drop.min || drop.max > 9999 {
+            report.push(issue(
+                Severity::Error,
+                "numeric.mob_drop_count",
+                Some(uuid),
+                &format!("drops[{i}].min"),
+                "تعداد دراپ باید بین ۱ تا ۹۹۹۹ باشه و حداکثر از حداقل کمتر نباشه.",
+                &format!("drop count {}..{} invalid", drop.min, drop.max),
+            ));
+        }
+        if !(0.0..=1.0).contains(&drop.chance) || drop.chance.is_nan() {
+            report.push(issue(
+                Severity::Error,
+                "numeric.mob_drop_chance",
+                Some(uuid),
+                &format!("drops[{i}].chance"),
+                "شانس دراپ باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+                &format!("drop chance {} outside 0..=1", drop.chance),
+            ));
+        }
+    }
+    if mob.spawn.biomes.is_empty() {
+        report.push(issue(
+            Severity::Warning,
+            "mob.spawn_no_biome",
+            Some(&mob.uuid),
+            "spawn.biomes",
+            "هنوز بایومی برای اسپاون انتخاب نکردی؛ موجود فقط با تخم اسپاون یا دستور summon میاد.",
+            "mob spawn biomes empty",
+        ));
+    }
+    for (i, drop) in mob.drops.iter().enumerate() {
+        let resolves = project.item_by_id(&drop.item).is_some()
+            || project.block_by_id(&drop.item).is_some()
+            || project
+                .armor_item_ids()
+                .iter()
+                .any(|(aid, _)| aid == &drop.item);
+        if !resolves {
+            report.push(issue(
+                Severity::Error,
+                "reference.mob_drop_missing",
+                Some(&mob.uuid),
+                &format!("drops[{i}].item"),
+                &format!("آیتم دراپ «{}» توی پروژه پیدا نشد.", drop.item),
+                &format!("mob drop item {} missing", drop.item),
+            ));
+        }
+    }
+    if let Some(tex) = &mob.texture_ref {
+        if !matches!(project.nodes.get(tex), Some(Node::Texture(_))) {
+            report.push(issue(
+                Severity::Error,
+                "reference.texture_missing",
+                Some(&mob.uuid),
+                "textureRef",
+                "بافت موجود پیدا نشد؛ یه بافت از پروژه انتخاب کن.",
+                "mob texture missing",
+            ));
+        }
+    }
+    if let Some(model) = &mob.model_ref {
+        if !matches!(project.nodes.get(model), Some(Node::Model(_))) {
+            report.push(issue(
+                Severity::Error,
+                "reference.model_missing",
+                Some(&mob.uuid),
+                "modelRef",
+                "مدل موجود پیدا نشد؛ از مدل‌های پروژه انتخاب کن.",
+                "mob model missing",
+            ));
+        }
+    }
+}
+
 fn validate_creative_tab(
     project: &ModProject,
     tab: &crate::ir::CreativeTabNode,
@@ -2136,6 +2417,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::LootTable(table) => validate_loot_table(project, table, &mut report),
             Node::TagSet(tag) => validate_tag_set(project, tag, &mut report),
             Node::CreativeTab(tab) => validate_creative_tab(project, tab, &mut report),
+            Node::Mob(mob) => validate_mob(project, mob, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -3560,6 +3842,183 @@ mod tests {
             bus.undo().expect("undo");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_mob_project_is_clean() {
+        let project = crate::fixture::mob_project();
+        let report = validate_project(&project);
+        assert!(report.errors.is_empty(), "mob errors: {:?}", report.errors);
+        assert!(
+            report.warnings.is_empty(),
+            "mob warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn mob_validation_ranges_point_at_exact_fields() {
+        let mut project = crate::fixture::mob_project();
+        let uuid = crate::fixture::fixed_mob_uuid();
+        if let Some(Node::Mob(mob)) = project.nodes.get_mut(&uuid) {
+            mob.max_health = 0.0;
+            mob.attack_damage = -1.0;
+            mob.movement_speed = 9.0;
+            mob.armor = 120.0;
+            mob.knockback_resistance = 2.0;
+            mob.width = 0.0;
+            mob.height = 9.0;
+            mob.eye_height = 12.0;
+            mob.ambient_sound = "bad sound".to_string();
+            mob.spawn.weight = 0;
+            mob.spawn.min_group = 0;
+            mob.spawn.max_group = 99;
+            mob.spawn.biomes = vec!["BAD BIOME".to_string()];
+            mob.drops[0].min = 0;
+            mob.drops[0].max = 0;
+            mob.drops[0].chance = 3.0;
+        }
+        let report = validate_project(&project);
+        let has = |code: &str, field: &str| {
+            report.errors.iter().any(|e| {
+                e.code == code && e.field == field && e.node_uuid.as_deref() == Some(uuid.as_str())
+            })
+        };
+        assert!(has("numeric.mob_health", "maxHealth"));
+        assert!(has("numeric.mob_attack", "attackDamage"));
+        assert!(has("numeric.mob_speed", "movementSpeed"));
+        assert!(has("numeric.mob_armor", "armor"));
+        assert!(has("numeric.mob_knockback", "knockbackResistance"));
+        assert!(has("numeric.mob_hitbox", "width"));
+        assert!(has("numeric.mob_hitbox", "height"));
+        assert!(has("numeric.mob_eye_height", "eyeHeight"));
+        assert!(has("mob.sound_invalid", "ambientSound"));
+        assert!(has("numeric.mob_spawn_weight", "spawn.weight"));
+        assert!(has("numeric.mob_spawn_group", "spawn.minGroup"));
+        assert!(has("numeric.mob_spawn_group", "spawn.maxGroup"));
+        assert!(has("reference.mob_biome", "spawn.biomes[0]"));
+        assert!(has("numeric.mob_drop_count", "drops[0].min"));
+        assert!(has("numeric.mob_drop_chance", "drops[0].chance"));
+    }
+
+    #[test]
+    fn mob_commands_undo_exactly_and_reject_bad_ranges() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, MobFieldUpdate};
+        use crate::ir::{MobBehavior, MobDrop, MobSpawn, SpawnGroup};
+        let project = crate::fixture::mob_project();
+        let uuid = crate::fixture::fixed_mob_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::MaxHealth(42.5),
+            },
+            Actor::User,
+        )
+        .expect("set health");
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::Behavior(MobBehavior::Neutral),
+            },
+            Actor::User,
+        )
+        .expect("set behavior");
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::Spawn(MobSpawn {
+                    group: SpawnGroup::Creature,
+                    weight: 12,
+                    min_group: 2,
+                    max_group: 4,
+                    biomes: vec!["minecraft:plains".to_string()],
+                }),
+            },
+            Actor::User,
+        )
+        .expect("set spawn");
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::Drops(vec![MobDrop {
+                    item: "firecraft:ember_shard".to_string(),
+                    min: 2,
+                    max: 3,
+                    chance: 0.5,
+                }]),
+            },
+            Actor::User,
+        )
+        .expect("set drops");
+        let after = bus.project().mob(&uuid).unwrap();
+        assert_eq!(after.max_health, 42.5);
+        assert_eq!(after.behavior, MobBehavior::Neutral);
+        assert_eq!(after.spawn.weight, 12);
+        assert_eq!(after.drops.len(), 1);
+        for bad in [
+            MobFieldUpdate::MaxHealth(0.0),
+            MobFieldUpdate::Width(0.0),
+            MobFieldUpdate::Height(9.0),
+            MobFieldUpdate::EyeHeight(9.0),
+            MobFieldUpdate::MovementSpeed(9.0),
+            MobFieldUpdate::KnockbackResistance(2.0),
+            MobFieldUpdate::AmbientSound("bad".to_string()),
+            MobFieldUpdate::TextureRef(Some("missing".to_string())),
+            MobFieldUpdate::Drops(vec![MobDrop {
+                item: "missing:ghost".to_string(),
+                min: 1,
+                max: 1,
+                chance: 1.0,
+            }]),
+            MobFieldUpdate::Spawn(MobSpawn {
+                group: SpawnGroup::Monster,
+                weight: 0,
+                min_group: 1,
+                max_group: 2,
+                biomes: vec!["minecraft:plains".to_string()],
+            }),
+        ] {
+            assert!(
+                bus.apply(
+                    Command::SetMobField {
+                        uuid: uuid.clone(),
+                        update: bad,
+                    },
+                    Actor::User,
+                )
+                .is_err()
+            );
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+        let mut bus = CommandBus::new(crate::fixture::slice_project());
+        let created = bus
+            .apply(
+                Command::CreateMob {
+                    id: "firecraft:ember_golem".to_string(),
+                    name_fa: "گولم اخگر".to_string(),
+                    name_en: "Ember Golem".to_string(),
+                    behavior: Some(MobBehavior::Hostile),
+                    max_health: None,
+                    width: None,
+                    height: None,
+                    texture_ref: Some(crate::fixture::fixed_texture_uuid()),
+                },
+                Actor::User,
+            )
+            .expect("create mob");
+        let mob_uuid = created.created_nodes[0].clone();
+        assert_eq!(
+            bus.project().mob(&mob_uuid).unwrap().spawn_egg_id(),
+            "firecraft:ember_golem_spawn_egg"
+        );
+        bus.undo().expect("undo create");
+        assert!(bus.project().mobs().is_empty());
     }
 
     #[test]

@@ -1,0 +1,888 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { app } from '../lib/state.svelte';
+  import type {
+    MobBehavior,
+    MobDrop,
+    MobFieldUpdate,
+    MobNode,
+    Node,
+    SpawnGroup,
+    ValidationIssue
+  } from '../lib/types';
+  import Icon from './Icon.svelte';
+
+  const BEHAVIORS: { id: MobBehavior; label: string; hint: string }[] = [
+    { id: 'passive', label: 'آروم (بی‌آزار)', hint: 'خودش کاری به کسی نداره؛ مثل گوسفند.' },
+    { id: 'neutral', label: 'خنثی (تا تحریک نشده کاری نداره)', hint: 'تا وقتی اذیتش نکنی آرومه؛ مثل گرگ.' },
+    { id: 'hostile', label: 'خطرناک (حمله می‌کنه)', hint: 'به بازیکن نزدیک می‌شه و حمله می‌کنه؛ مثل زامبی.' }
+  ];
+
+  const SPAWN_GROUPS: { id: SpawnGroup; label: string }[] = [
+    { id: 'monster', label: 'هیولا (شب و تاریکی)' },
+    { id: 'creature', label: 'جانور (روز و چمن)' },
+    { id: 'ambient', label: 'محیطی (خفاش و ماهی)' }
+  ];
+
+  let advancedOpen = $state(false);
+  let nameFaDraft = $state('');
+  let nameEnDraft = $state('');
+  let behaviorDraft = $state<MobBehavior>('neutral');
+  let healthDraft = $state(20);
+  let attackDraft = $state(2);
+  let speedDraft = $state(0.25);
+  let armorDraft = $state(0);
+  let knockbackDraft = $state(0);
+  let widthDraft = $state(0.6);
+  let heightDraft = $state(1.8);
+  let eyeDraft = $state(1.53);
+  let ambientDraft = $state('');
+  let hurtDraft = $state('');
+  let deathDraft = $state('');
+  let textureDraft = $state<string | null>(null);
+  let modelDraft = $state<string | null>(null);
+  let spawnGroupDraft = $state<SpawnGroup>('creature');
+  let spawnWeightDraft = $state(10);
+  let spawnMinDraft = $state(1);
+  let spawnMaxDraft = $state(3);
+  let biomesDraft = $state('');
+  let dropsDraft = $state<MobDrop[]>([]);
+  let addDropId = $state('');
+
+  const mobs = $derived(
+    app.sortedNodes().filter((n): n is Extract<Node, { kind: 'mob' }> => n.kind === 'mob')
+  );
+  const mob = $derived.by<MobNode | null>(() => {
+    const sel = app.selectedNode();
+    if (sel && sel.kind === 'mob') return sel;
+    return mobs[0] ?? null;
+  });
+  const textures = $derived(
+    app.sortedNodes().filter((n): n is Extract<Node, { kind: 'texture' }> => n.kind === 'texture')
+  );
+  const models = $derived(
+    app.sortedNodes().filter((n): n is Extract<Node, { kind: 'model' }> => n.kind === 'model')
+  );
+  const dropCandidates = $derived.by(() => {
+    const out: { id: string; label: string }[] = [];
+    for (const n of app.sortedNodes()) {
+      if (n.kind === 'item' || n.kind === 'block') {
+        out.push({ id: n.id, label: `${n.nameFa || n.nameEn || n.id} — ${n.id}` });
+      } else if (n.kind === 'armor_set') {
+        for (const piece of ['helmet', 'chestplate', 'leggings', 'boots']) {
+          const id = `${n.id}_${piece}`;
+          out.push({ id, label: `${n.nameFa || n.nameEn || n.id} (${piece})` });
+        }
+      }
+    }
+    return out.sort((a, b) => a.id.localeCompare(b.id));
+  });
+  const issues = $derived.by<ValidationIssue[]>(() => {
+    if (!mob || !app.snapshot) return [];
+    const v = app.snapshot.validation;
+    return [...v.errors, ...v.warnings].filter((i) => i.nodeUuid === mob.uuid);
+  });
+
+  function syncFromMob(m: MobNode | null) {
+    if (!m) return;
+    untrack(() => {
+      nameFaDraft = m.nameFa;
+      nameEnDraft = m.nameEn;
+      behaviorDraft = m.behavior;
+      healthDraft = m.maxHealth;
+      attackDraft = m.attackDamage;
+      speedDraft = m.movementSpeed;
+      armorDraft = m.armor;
+      knockbackDraft = m.knockbackResistance;
+      widthDraft = m.width;
+      heightDraft = m.height;
+      eyeDraft = m.eyeHeight;
+      ambientDraft = m.ambientSound;
+      hurtDraft = m.hurtSound;
+      deathDraft = m.deathSound;
+      textureDraft = m.textureRef;
+      modelDraft = m.modelRef;
+      spawnGroupDraft = m.spawn.group;
+      spawnWeightDraft = m.spawn.weight;
+      spawnMinDraft = m.spawn.minGroup;
+      spawnMaxDraft = m.spawn.maxGroup;
+      biomesDraft = m.spawn.biomes.join(', ');
+      dropsDraft = m.drops.map((d) => ({ ...d }));
+      if (!dropCandidates.some((c) => c.id === addDropId)) {
+        addDropId = dropCandidates[0]?.id ?? '';
+      }
+    });
+  }
+
+  $effect(() => {
+    const uuid = mob?.uuid;
+    const rev = app.snapshot?.revision;
+    void uuid;
+    void rev;
+    syncFromMob(mob);
+  });
+
+  function fa(n: number): string {
+    return Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+  }
+
+  function errorsFor(field: string): ValidationIssue[] {
+    const out = issues.filter((i) => i.field === field && i.severity === 'error');
+    const local = app.errorField;
+    if (local && local.field === field && !out.some((i) => i.messageFa === local.message)) {
+      out.push({
+        code: 'command.mob',
+        severity: 'error',
+        nodeUuid: mob?.uuid ?? null,
+        path: '',
+        field,
+        messageFa: local.message,
+        technical: '',
+        fix: null
+      } as ValidationIssue);
+    }
+    return out;
+  }
+
+  async function setField(update: MobFieldUpdate) {
+    if (!mob) return;
+    await app.runCommand({ cmd: 'SetMobField', uuid: mob.uuid, update });
+  }
+
+  async function commitText(field: 'nameFa' | 'nameEn', draft: string) {
+    if (!mob) return;
+    const v = draft.trim();
+    const cur = field === 'nameFa' ? mob.nameFa : mob.nameEn;
+    if (v !== cur) await setField({ field, value: v } as MobFieldUpdate);
+  }
+
+  async function commitNumber(
+    field:
+      | 'maxHealth'
+      | 'attackDamage'
+      | 'movementSpeed'
+      | 'armor'
+      | 'knockbackResistance'
+      | 'width'
+      | 'height'
+      | 'eyeHeight',
+    raw: string,
+    draft: number
+  ) {
+    if (!mob) return;
+    const v = Number(raw);
+    if (!Number.isFinite(v)) return;
+    const cur = {
+      maxHealth: mob.maxHealth,
+      attackDamage: mob.attackDamage,
+      movementSpeed: mob.movementSpeed,
+      armor: mob.armor,
+      knockbackResistance: mob.knockbackResistance,
+      width: mob.width,
+      height: mob.height,
+      eyeHeight: mob.eyeHeight
+    }[field];
+    if (v === cur) return;
+    void draft;
+    await setField({ field, value: v } as MobFieldUpdate);
+  }
+
+  async function commitBehavior(e: Event) {
+    if (!mob) return;
+    const v = (e.currentTarget as HTMLSelectElement).value as MobBehavior;
+    behaviorDraft = v;
+    if (v !== mob.behavior) await setField({ field: 'behavior', value: v });
+  }
+
+  async function commitSound(field: 'ambientSound' | 'hurtSound' | 'deathSound', value: string) {
+    if (!mob) return;
+    const v = value.trim();
+    if (v !== mob[field]) await setField({ field, value: v } as MobFieldUpdate);
+  }
+
+  async function commitRef(field: 'textureRef' | 'modelRef', raw: string) {
+    if (!mob) return;
+    const v = raw ? raw : null;
+    if (field === 'textureRef') textureDraft = v;
+    else modelDraft = v;
+    if (v !== mob[field]) await setField({ field, value: v });
+  }
+
+  async function commitSpawn(overrides: Partial<MobNode['spawn']> = {}) {
+    if (!mob) return;
+    const biomes = biomesDraft
+      .split(/[,\n،]/)
+      .map((b) => b.trim())
+      .filter(Boolean);
+    const next = {
+      group: overrides.group ?? spawnGroupDraft,
+      weight: overrides.weight ?? spawnWeightDraft,
+      minGroup: overrides.minGroup ?? spawnMinDraft,
+      maxGroup: overrides.maxGroup ?? spawnMaxDraft,
+      biomes: overrides.biomes ?? biomes
+    };
+    await setField({ field: 'spawn', value: next });
+  }
+
+  async function commitSpawnNumber(which: 'weight' | 'minGroup' | 'maxGroup', raw: string) {
+    if (!mob) return;
+    const v = Number(raw);
+    if (!Number.isFinite(v)) return;
+    const val = Math.round(v);
+    if (which === 'weight') spawnWeightDraft = val;
+    else if (which === 'minGroup') spawnMinDraft = val;
+    else spawnMaxDraft = val;
+    if (val === mob.spawn[which]) return;
+    await commitSpawn({ [which]: val });
+  }
+
+  async function commitDrops(next: MobDrop[]) {
+    if (!mob) return;
+    dropsDraft = next.map((d) => ({ ...d }));
+    await setField({ field: 'drops', value: next });
+  }
+
+  function updateDrop(index: number, patch: Partial<MobDrop>) {
+    if (!mob) return;
+    const next = dropsDraft.map((d, i) => (i === index ? { ...d, ...patch } : d));
+    void commitDrops(next);
+  }
+
+  function addDrop() {
+    if (!mob || !addDropId) return;
+    const next = [...dropsDraft, { item: addDropId, min: 1, max: 1, chance: 1 }];
+    void commitDrops(next);
+  }
+
+  function removeDrop(index: number) {
+    if (!mob) return;
+    void commitDrops(dropsDraft.filter((_, i) => i !== index));
+  }
+
+  async function removeMob() {
+    if (!mob) return;
+    const outcome = await app.runCommand({ cmd: 'DeleteNode', uuid: mob.uuid });
+    if (outcome) {
+      app.notify('info', 'موجود حذف شد؛ با Ctrl+Z برمی‌گرده.');
+      app.open('objects');
+    }
+  }
+</script>
+
+{#if !mob}
+  <div class="panel-body">
+    <div class="empty">
+      <div class="empty-art"><Icon name="mob" size={38} /></div>
+      <h3>هنوز موجودی نساختی</h3>
+      <p>از توی «شیءها» دکمهٔ «موجود» رو بزن تا با یه کلیک موجود تازه با تخم اسپاون ساخته بشه.</p>
+      <button class="btn primary" onclick={() => app.open('objects')}>
+        <Icon name="cube" size={14} /> رفتن به شیءها
+      </button>
+    </div>
+  </div>
+{:else}
+  <div class="mob-panel" data-testid="mob-section">
+    <header class="mob-head">
+      <div class="row">
+        <span class="m-ico"><Icon name="mob" size={15} /></span>
+        <div class="grow">
+          <h3>سازندهٔ موجود {mob.nameFa || mob.nameEn}</h3>
+          <div class="ltr mono faint tiny">{mob.id} · {mob.id.split(':')[1] ?? mob.id}_spawn_egg</div>
+        </div>
+        <button class="icon-btn danger" onclick={removeMob} aria-label="حذف موجود" title="حذف موجود" data-testid="mob-delete">
+          <Icon name="trash" size={14} />
+        </button>
+      </div>
+      <div class="mob-pills">
+        <span class="pill accent">جان {fa(healthDraft)}</span>
+        <span class="pill">حمله {fa(attackDraft)}</span>
+        <span class="pill">عرض {fa(widthDraft)} · ارتفاع {fa(heightDraft)}</span>
+        <span class="pill">تخم اسپاون {mob.id.split(':')[1] ?? mob.id}_spawn_egg</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="section-title">مشخصات اصلی</div>
+      <span class="hint">اسم فارسی و انگلیسی توی بازی نشون داده می‌شن؛ رفتار مشخص می‌کنه به بازیکن حمله کنه یا نه.</span>
+      <div class="two-col">
+        <div class="field">
+          <label for="mob-name-fa">اسم فارسی موجود</label>
+          <input
+            id="mob-name-fa"
+            class="input"
+            bind:value={nameFaDraft}
+            onchange={() => commitText('nameFa', nameFaDraft)}
+            data-testid="mob-name-fa"
+          />
+          {#each errorsFor('nameFa') as e (e.code + e.messageFa)}
+            <div class="field-error" data-testid="mob-error-nameFa"><Icon name="warning" size={12} /> {e.messageFa}</div>
+          {/each}
+        </div>
+        <div class="field">
+          <label for="mob-name-en">اسم انگلیسی موجود</label>
+          <input
+            id="mob-name-en"
+            class="input ltr"
+            bind:value={nameEnDraft}
+            onchange={() => commitText('nameEn', nameEnDraft)}
+            data-testid="mob-name-en"
+          />
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="field">
+          <label for="mob-behavior">رفتار موجود</label>
+          <select id="mob-behavior" class="select" value={behaviorDraft} onchange={commitBehavior} data-testid="mob-behavior">
+            {#each BEHAVIORS as b (b.id)}
+              <option value={b.id}>{b.label}</option>
+            {/each}
+          </select>
+          <span class="hint">{BEHAVIORS.find((b) => b.id === behaviorDraft)?.hint}</span>
+        </div>
+        <div class="field">
+          <label for="mob-health">جان (سلامتی)</label>
+          <input
+            id="mob-health"
+            class="input"
+            type="number"
+            step="0.5"
+            bind:value={healthDraft}
+            onchange={(e) => commitNumber('maxHealth', (e.currentTarget as HTMLInputElement).value, healthDraft)}
+            data-testid="mob-health"
+            data-field="maxHealth"
+          />
+          <span class="hint">بین ۱ تا ۲۰۴۸؛ زامبی ۲۰ و باس معمولاً بیشتره.</span>
+          {#each errorsFor('maxHealth') as e (e.code + e.messageFa)}
+            <div class="field-error" data-testid="mob-error-maxHealth"><Icon name="warning" size={12} /> {e.messageFa}</div>
+          {/each}
+        </div>
+      </div>
+
+      <button
+        class="more-toggle"
+        onclick={() => (advancedOpen = !advancedOpen)}
+        aria-expanded={advancedOpen}
+        data-testid="mob-advanced"
+      >
+        <Icon name="chevron" size={13} /> تنظیمات بیشتر (حمله، زره، هیت‌باکس و صداها)
+      </button>
+      {#if advancedOpen}
+        <div class="advanced-box" data-testid="mob-advanced-box">
+          <div class="three-col">
+            <div class="field">
+              <label for="mob-attack">قدرت حمله</label>
+              <input
+                id="mob-attack"
+                class="input"
+                type="number"
+                step="0.5"
+                bind:value={attackDraft}
+                onchange={(e) => commitNumber('attackDamage', (e.currentTarget as HTMLInputElement).value, attackDraft)}
+                data-testid="mob-attack"
+                data-field="attackDamage"
+              />
+              <span class="hint">بین ۰ تا ۲۰۴۸.</span>
+              {#each errorsFor('attackDamage') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-speed">سرعت راه رفتن</label>
+              <input
+                id="mob-speed"
+                class="input"
+                type="number"
+                step="0.01"
+                bind:value={speedDraft}
+                onchange={(e) => commitNumber('movementSpeed', (e.currentTarget as HTMLInputElement).value, speedDraft)}
+                data-testid="mob-speed"
+                data-field="movementSpeed"
+              />
+              <span class="hint">بین ۰ تا ۵؛ معمولی حدود ۰٫۲۵.</span>
+              {#each errorsFor('movementSpeed') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-armor">زره</label>
+              <input
+                id="mob-armor"
+                class="input"
+                type="number"
+                step="0.5"
+                bind:value={armorDraft}
+                onchange={(e) => commitNumber('armor', (e.currentTarget as HTMLInputElement).value, armorDraft)}
+                data-testid="mob-armor"
+                data-field="armor"
+              />
+              <span class="hint">بین ۰ تا ۱۰۰.</span>
+              {#each errorsFor('armor') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+          </div>
+          <div class="three-col">
+            <div class="field">
+              <label for="mob-knockback">مقاومت به پرتاب</label>
+              <input
+                id="mob-knockback"
+                class="input"
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                bind:value={knockbackDraft}
+                onchange={(e) => commitNumber('knockbackResistance', (e.currentTarget as HTMLInputElement).value, knockbackDraft)}
+                data-testid="mob-knockback"
+                data-field="knockbackResistance"
+              />
+              <span class="hint">بین ۰ تا ۱ (۰٪ تا ۱۰۰٪).</span>
+              {#each errorsFor('knockbackResistance') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-width">عرض هیت‌باکس</label>
+              <input
+                id="mob-width"
+                class="input"
+                type="number"
+                step="0.1"
+                bind:value={widthDraft}
+                onchange={(e) => commitNumber('width', (e.currentTarget as HTMLInputElement).value, widthDraft)}
+                data-testid="mob-width"
+                data-field="width"
+              />
+              <span class="hint">بین ۰٫۱ تا ۸ بلوک.</span>
+              {#each errorsFor('width') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-height">ارتفاع هیت‌باکس</label>
+              <input
+                id="mob-height"
+                class="input"
+                type="number"
+                step="0.1"
+                bind:value={heightDraft}
+                onchange={(e) => commitNumber('height', (e.currentTarget as HTMLInputElement).value, heightDraft)}
+                data-testid="mob-height"
+                data-field="height"
+              />
+              <span class="hint">بین ۰٫۱ تا ۸ بلوک.</span>
+              {#each errorsFor('height') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="mob-eye-height">ارتفاع چشم</label>
+              <input
+                id="mob-eye-height"
+                class="input"
+                type="number"
+                step="0.05"
+                bind:value={eyeDraft}
+                onchange={(e) => commitNumber('eyeHeight', (e.currentTarget as HTMLInputElement).value, eyeDraft)}
+                data-testid="mob-eye-height"
+                data-field="eyeHeight"
+              />
+              <span class="hint">باید بیشتر از ۰ و کمتر یا مساوی ارتفاع بدن باشه؛ دوربین موجود این‌جاست.</span>
+              {#each errorsFor('eyeHeight') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-texture">بافت موجود</label>
+              <select
+                id="mob-texture"
+                class="select"
+                value={textureDraft ?? ''}
+                onchange={(e) => commitRef('textureRef', (e.currentTarget as HTMLSelectElement).value)}
+                data-testid="mob-texture"
+              >
+                <option value="">بافت خودکار (ساده)</option>
+                {#each textures as t (t.uuid)}
+                  <option value={t.uuid}>{t.id}</option>
+                {/each}
+              </select>
+              <span class="hint">بافت انتخابی مستقیم توی رندرر موجود استفاده می‌شه.</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="mob-model">مدل موجود</label>
+            <select
+              id="mob-model"
+              class="select"
+              value={modelDraft ?? ''}
+              onchange={(e) => commitRef('modelRef', (e.currentTarget as HTMLSelectElement).value)}
+              data-testid="mob-model"
+            >
+              <option value="">مدل پیش‌فرض</option>
+              {#each models as m (m.uuid)}
+                <option value={m.uuid}>{m.nameFa || m.nameEn || m.id}</option>
+              {/each}
+            </select>
+            <span class="hint">مدل جعبه‌ای هم می‌تونی به موجود وصل کنی؛ ویرایش کامل مدل موجود توی مرحلهٔ بعد میاد.</span>
+          </div>
+          <div class="three-col">
+            <div class="field">
+              <label for="mob-ambientSound">صدای محیطی</label>
+              <input
+                id="mob-ambientSound"
+                class="input ltr"
+                bind:value={ambientDraft}
+                onchange={(e) => commitSound('ambientSound', (e.currentTarget as HTMLInputElement).value)}
+                data-testid="mob-ambientSound"
+                data-field="ambientSound"
+              />
+              {#each errorsFor('ambientSound') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-hurtSound">صدای آسیب</label>
+              <input
+                id="mob-hurtSound"
+                class="input ltr"
+                bind:value={hurtDraft}
+                onchange={(e) => commitSound('hurtSound', (e.currentTarget as HTMLInputElement).value)}
+                data-testid="mob-hurtSound"
+                data-field="hurtSound"
+              />
+              {#each errorsFor('hurtSound') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+            <div class="field">
+              <label for="mob-deathSound">صدای مرگ</label>
+              <input
+                id="mob-deathSound"
+                class="input ltr"
+                bind:value={deathDraft}
+                onchange={(e) => commitSound('deathSound', (e.currentTarget as HTMLInputElement).value)}
+                data-testid="mob-deathSound"
+                data-field="deathSound"
+              />
+              {#each errorsFor('deathSound') as e (e.code + e.messageFa)}
+                <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+              {/each}
+            </div>
+          </div>
+        </div>
+      {/if}
+    </section>
+
+    <section class="card" data-testid="mob-spawn-section">
+      <div class="section-title">اسپاون توی دنیا</div>
+      <span class="hint">اینا می‌گن موجود کجا و چقدر پیداش می‌شه؛ اسپاون با تخم همیشه کار می‌کنه.</span>
+      <div class="three-col">
+        <div class="field">
+          <label for="mob-spawn-group">گروه اسپاون</label>
+          <select
+            id="mob-spawn-group"
+            class="select"
+            value={spawnGroupDraft}
+            onchange={(e) => {
+              spawnGroupDraft = (e.currentTarget as HTMLSelectElement).value as SpawnGroup;
+              void commitSpawn({ group: spawnGroupDraft });
+            }}
+            data-testid="mob-spawn-group"
+          >
+            {#each SPAWN_GROUPS as g (g.id)}
+              <option value={g.id}>{g.label}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="field">
+          <label for="mob-spawn-weight">وزن اسپاون</label>
+          <input
+            id="mob-spawn-weight"
+            class="input"
+            type="number"
+            bind:value={spawnWeightDraft}
+            onchange={(e) => commitSpawnNumber('weight', (e.currentTarget as HTMLInputElement).value)}
+            data-testid="mob-spawn-weight"
+            data-field="spawn.weight"
+          />
+          <span class="hint">۱ تا ۱۰۰۰؛ عدد بیشتر یعنی شانس بیشتر.</span>
+          {#each errorsFor('spawn.weight') as e (e.code + e.messageFa)}
+            <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+          {/each}
+        </div>
+        <div class="field">
+          <label for="mob-spawn-min">حداقل گروه / حداکثر گروه</label>
+          <div class="pair">
+            <input
+              id="mob-spawn-min"
+              class="input"
+              type="number"
+              bind:value={spawnMinDraft}
+              onchange={(e) => commitSpawnNumber('minGroup', (e.currentTarget as HTMLInputElement).value)}
+              data-testid="mob-spawn-min"
+              data-field="spawn.minGroup"
+            />
+            <input
+              class="input"
+              type="number"
+              aria-label="حداکثر گروه"
+              bind:value={spawnMaxDraft}
+              onchange={(e) => commitSpawnNumber('maxGroup', (e.currentTarget as HTMLInputElement).value)}
+              data-testid="mob-spawn-max"
+              data-field="spawn.maxGroup"
+            />
+          </div>
+          <span class="hint">۱ تا ۶۴ و حداکثر نباید از حداقل کمتر باشه.</span>
+          {#each errorsFor('spawn.minGroup') as e (e.code + e.messageFa)}
+            <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+          {/each}
+          {#each errorsFor('spawn.maxGroup') as e (e.code + e.messageFa)}
+            <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+          {/each}
+        </div>
+      </div>
+      <div class="field">
+        <label for="mob-spawn-biomes">بایوم‌های اسپاون <span class="faint">(با ویرگول جدا کن)</span></label>
+        <input
+          id="mob-spawn-biomes"
+          class="input ltr"
+          bind:value={biomesDraft}
+          onchange={() => commitSpawn()}
+          data-testid="mob-spawn-biomes"
+          data-field="spawn.biomes"
+        />
+        <span class="hint">مثل minecraft:plains, minecraft:the_nether یا #minecraft:is_forest</span>
+        {#each errorsFor('spawn.biomes').concat(issues.filter((i) => i.field.startsWith('spawn.biomes[') && i.severity === 'error')) as e (e.code + e.field + e.messageFa)}
+          <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+        {/each}
+      </div>
+    </section>
+
+    <section class="card" data-testid="mob-drops-section">
+      <div class="section-row">
+        <div>
+          <div class="section-title">دراپ‌ها (لوت)</div>
+          <span class="hint">وقتی موجود شکست می‌خوره این آیتم‌ها با همین تعداد و شانس می‌ریزن.</span>
+        </div>
+      </div>
+      {#if dropsDraft.length === 0}
+        <div class="empty-members"><Icon name="info" size={13} /> هنوز چیزی دراپ نمی‌کنه؛ از پایین آیتم اضافه کن.</div>
+      {:else}
+        <div class="drop-list">
+          {#each dropsDraft as drop, index (index)}
+            <div class="drop-row" data-testid={`mob-drop-${index}`}>
+              <select
+                class="select"
+                value={drop.item}
+                onchange={(e) => updateDrop(index, { item: (e.currentTarget as HTMLSelectElement).value })}
+                data-testid={`mob-drop-item-${index}`}
+                aria-label="آیتم دراپ"
+              >
+                {#if !dropCandidates.some((c) => c.id === drop.item)}
+                  <option value={drop.item}>{drop.item}</option>
+                {/if}
+                {#each dropCandidates as c (c.id)}
+                  <option value={c.id}>{c.label}</option>
+                {/each}
+              </select>
+              <div class="drop-nums">
+                <label>
+                  <span class="faint tiny">کم</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min="1"
+                    value={drop.min}
+                    onchange={(e) => updateDrop(index, { min: Math.round(Number((e.currentTarget as HTMLInputElement).value)) })}
+                    data-testid={`mob-drop-min-${index}`}
+                  />
+                </label>
+                <label>
+                  <span class="faint tiny">زیاد</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min="1"
+                    value={drop.max}
+                    onchange={(e) => updateDrop(index, { max: Math.round(Number((e.currentTarget as HTMLInputElement).value)) })}
+                    data-testid={`mob-drop-max-${index}`}
+                  />
+                </label>
+                <label>
+                  <span class="faint tiny">شانس ٪</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={Math.round(drop.chance * 100)}
+                    onchange={(e) => updateDrop(index, { chance: Number((e.currentTarget as HTMLInputElement).value) / 100 })}
+                    data-testid={`mob-drop-chance-${index}`}
+                  />
+                </label>
+              </div>
+              <button class="icon-btn danger small" onclick={() => removeDrop(index)} aria-label="برداشتن دراپ" data-testid={`mob-drop-remove-${index}`}>
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      <div class="row wrap add-drop-row">
+        <select class="select grow" bind:value={addDropId} data-testid="mob-drop-add-item" aria-label="آیتم تازه برای دراپ">
+          {#each dropCandidates as c (c.id)}
+            <option value={c.id}>{c.label}</option>
+          {/each}
+        </select>
+        <button class="btn small primary" onclick={addDrop} disabled={app.busy} data-testid="mob-drop-add">
+          <Icon name="plus" size={13} /> افزودن دراپ
+        </button>
+      </div>
+    </section>
+  </div>
+{/if}
+
+<style>
+  .mob-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 10px;
+  }
+  .mob-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 180, 84, 0.25);
+    background: linear-gradient(180deg, rgba(255, 180, 84, 0.09), rgba(255, 180, 84, 0.02));
+  }
+  .m-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid rgba(255, 180, 84, 0.3);
+    flex: 0 0 auto;
+  }
+  .mob-head h3 {
+    margin: 0;
+    font-size: 13px;
+  }
+  .mob-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(5, 9, 15, 0.35);
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .three-col {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .more-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px dashed var(--border-strong);
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--text);
+    font-size: 11.5px;
+  }
+  .more-toggle:hover {
+    border-color: rgba(255, 180, 84, 0.5);
+    background: var(--accent-soft);
+  }
+  .advanced-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 180, 84, 0.22);
+    background: rgba(255, 180, 84, 0.04);
+  }
+  .empty-members {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 9px;
+    border: 1px dashed var(--border);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .drop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .drop-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+    align-items: center;
+    padding: 7px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(5, 9, 15, 0.4);
+  }
+  .drop-nums {
+    display: flex;
+    gap: 4px;
+  }
+  .drop-nums label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 48px;
+  }
+  .drop-nums .input {
+    padding: 4px 6px;
+    text-align: center;
+  }
+  .add-drop-row {
+    align-items: stretch;
+  }
+  .danger {
+    color: #ff8f8f;
+  }
+  @media (max-width: 1100px) {
+    .three-col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .drop-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .drop-nums {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

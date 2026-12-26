@@ -303,6 +303,7 @@ fn sorted_ids(project: &ModProject, kind: &str) -> Vec<String> {
             ("block", Node::Block(b)) => Some(b.id.clone()),
             ("item", Node::Item(i)) => Some(i.id.clone()),
             ("recipe", Node::Recipe(r)) => Some(r.id.clone()),
+            ("mob", Node::Mob(m)) => Some(m.id.clone()),
             _ => None,
         })
         .collect();
@@ -311,6 +312,9 @@ fn sorted_ids(project: &ModProject, kind: &str) -> Vec<String> {
             for (_, id) in armor.piece_ids() {
                 ids.push(id);
             }
+        }
+        for egg in project.spawn_egg_item_ids() {
+            ids.push(egg);
         }
     }
     ids.sort();
@@ -523,6 +527,7 @@ pub fn run_boot_test(
         let mut registries_ok = true;
         let mut recipe_commands_ok = true;
         let mut components_ok = true;
+        let mut mobs_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -560,6 +565,78 @@ pub fn run_boot_test(
                 registries_ok = false;
                 failures.push(format!("{id}: {}", response.trim()));
             }
+        }
+        // Mob assertions: summon each mob, verify it exists and attributes
+        // registered with the expected max health (and friendly cleanup).
+        let mut mob_index = 0usize;
+        for mob in project.mobs() {
+            let tag = format!("blockia_mob_{mob_index}");
+            mob_index += 1;
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} minecraft:stone"),
+                Duration::from_secs(30),
+            );
+            let summon = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "summon {} {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"]}}",
+                    mob.id
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !summon.contains("Summoned") {
+                mobs_ok = false;
+                failures.push(format!("{}: mob summon failed ({})", mob.id, summon.trim()));
+                continue;
+            }
+            let exists = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if entity @e[tag={tag},limit=1]"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !exists.contains("Test passed") {
+                mobs_ok = false;
+                failures.push(format!("{}: mob entity missing", mob.id));
+            }
+            let attr = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("attribute @e[tag={tag},limit=1] minecraft:max_health get"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let expected = format!("{:.1}", mob.max_health);
+            let attr_ok = !attr.contains("Unknown")
+                && !attr.contains("Can't")
+                && (attr.contains(&expected) || attr.contains(&mob.max_health.to_string()));
+            if !attr_ok {
+                mobs_ok = false;
+                failures.push(format!(
+                    "{}: max_health check failed ({})",
+                    mob.id,
+                    attr.trim()
+                ));
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("kill @e[tag={tag}]"),
+                Duration::from_secs(30),
+            );
         }
         // Food component assertions: every FoodProfile item is placed on an
         // armor stand and matched with the real item-predicate component
@@ -791,6 +868,7 @@ pub fn run_boot_test(
             && registries_ok
             && recipe_ok
             && components_ok
+            && mobs_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -813,6 +891,9 @@ pub fn run_boot_test(
             if !components_ok {
                 problems.push("اطلاعات غذا/کامپوننت آیتم‌ها درست نبود".to_string());
             }
+            if !mobs_ok {
+                problems.push("موجودها یا خاصیت‌هاشون درست ثبت نشدن".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -833,6 +914,7 @@ pub fn run_boot_test(
             registries_ok,
             recipe_ok,
             components_ok,
+            mobs_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

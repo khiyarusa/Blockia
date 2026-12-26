@@ -9,14 +9,15 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate, FoodFieldUpdate,
-    ItemFieldUpdate, LootFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate,
-    TagFieldUpdate, ToolFieldUpdate,
+    ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, PixelPatch,
+    ProjectMetaUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, CreativeTabNode, FoodEffect, FoodProfileNode,
-    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, ModProject,
-    ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType, TagRegistry, TagSetNode,
-    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode,
+    MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
+    SpawnGroup, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
+    registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -441,6 +442,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "loot_table" => "جدول لوت",
         "tag_set" => "تگ",
         "creative_tab" => "تب کریتیو",
+        "mob" => "موجود",
         _ => "شیء",
     }
 }
@@ -549,6 +551,243 @@ fn validate_tab_refs(
             ));
         }
     }
+    Ok(())
+}
+
+fn valid_sound_id(value: &str) -> bool {
+    let Some((ns, path)) = value.split_once(':') else {
+        return false;
+    };
+    !ns.is_empty()
+        && !path.is_empty()
+        && ns
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && path
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '/'))
+}
+
+fn valid_biome_id(value: &str) -> bool {
+    let v = value.trim();
+    if v.is_empty() {
+        return false;
+    }
+    let body = v.strip_prefix('#').unwrap_or(v);
+    match body.split_once(':') {
+        Some((ns, path)) => {
+            !ns.is_empty()
+                && !path.is_empty()
+                && ns
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                && path
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '/')
+        }
+        None => false,
+    }
+}
+
+fn mob_drop_resolves(project: &ModProject, id: &str) -> bool {
+    project.item_by_id(id).is_some()
+        || project.block_by_id(id).is_some()
+        || project.armor_item_ids().iter().any(|(aid, _)| aid == id)
+}
+
+fn validate_mob_core(project: &ModProject, mob: &MobNode) -> Result<(), BusError> {
+    if mob.name_fa.trim().is_empty() && mob.name_en.trim().is_empty() {
+        return Err(BusError::requires(
+            "یه اسم فارسی یا انگلیسی برای موجود بنویس.",
+            Some("nameFa"),
+            "mob name fa/en both empty",
+        ));
+    }
+    if !(1.0..=2048.0).contains(&mob.max_health) || mob.max_health.is_nan() {
+        return Err(BusError::requires(
+            "جان موجود باید بین ۱ تا ۲۰۴۸ باشه.",
+            Some("maxHealth"),
+            format!("mob max_health {} outside 1..=2048", mob.max_health),
+        ));
+    }
+    if !(0.0..=2048.0).contains(&mob.attack_damage) || mob.attack_damage.is_nan() {
+        return Err(BusError::requires(
+            "قدرت حمله باید بین ۰ تا ۲۰۴۸ باشه.",
+            Some("attackDamage"),
+            format!("mob attack_damage {} outside 0..=2048", mob.attack_damage),
+        ));
+    }
+    if !(0.0..=5.0).contains(&mob.movement_speed) || mob.movement_speed.is_nan() {
+        return Err(BusError::requires(
+            "سرعت راه رفتن باید بین ۰ تا ۵ باشه (مثل ۰٫۲۵).",
+            Some("movementSpeed"),
+            format!("mob movement_speed {} outside 0..=5", mob.movement_speed),
+        ));
+    }
+    if !(0.0..=100.0).contains(&mob.armor) || mob.armor.is_nan() {
+        return Err(BusError::requires(
+            "زره موجود باید بین ۰ تا ۱۰۰ باشه.",
+            Some("armor"),
+            format!("mob armor {} outside 0..=100", mob.armor),
+        ));
+    }
+    if !(0.0..=1.0).contains(&mob.knockback_resistance) || mob.knockback_resistance.is_nan() {
+        return Err(BusError::requires(
+            "مقاومت به پرتاب باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+            Some("knockbackResistance"),
+            format!(
+                "mob knockback_resistance {} outside 0..=1",
+                mob.knockback_resistance
+            ),
+        ));
+    }
+    if !(0.1..=8.0).contains(&mob.width) || mob.width.is_nan() {
+        return Err(BusError::requires(
+            "عرض هیت‌باکس باید بین ۰٫۱ تا ۸ باشه.",
+            Some("width"),
+            format!("mob width {} outside 0.1..=8", mob.width),
+        ));
+    }
+    if !(0.1..=8.0).contains(&mob.height) || mob.height.is_nan() {
+        return Err(BusError::requires(
+            "ارتفاع هیت‌باکس باید بین ۰٫۱ تا ۸ باشه.",
+            Some("height"),
+            format!("mob height {} outside 0.1..=8", mob.height),
+        ));
+    }
+    if mob.eye_height <= 0.0 || mob.eye_height > mob.height || mob.eye_height.is_nan() {
+        return Err(BusError::requires(
+            "ارتفاع چشم باید بیشتر از ۰ و کمتر یا مساوی ارتفاع بدن باشه.",
+            Some("eyeHeight"),
+            format!(
+                "mob eye_height {} invalid for height {}",
+                mob.eye_height, mob.height
+            ),
+        ));
+    }
+    for (field, sound) in [
+        ("ambientSound", &mob.ambient_sound),
+        ("hurtSound", &mob.hurt_sound),
+        ("deathSound", &mob.death_sound),
+    ] {
+        if !valid_sound_id(sound) {
+            return Err(BusError::requires(
+                "صدای موجود باید شبیه «minecraft:entity.generic.hurt» باشه (namespace:path).",
+                Some(field),
+                format!("invalid sound id {sound:?}"),
+            ));
+        }
+    }
+    if let Some(tex) = &mob.texture_ref {
+        if !matches!(project.nodes.get(tex), Some(Node::Texture(_))) {
+            return Err(BusError::requires(
+                "بافت موجود پیدا نشد؛ یه بافت از پروژه انتخاب کن.",
+                Some("textureRef"),
+                format!("mob texture {tex} missing"),
+            ));
+        }
+    }
+    if let Some(model) = &mob.model_ref {
+        if !matches!(project.nodes.get(model), Some(Node::Model(_))) {
+            return Err(BusError::requires(
+                "مدل موجود پیدا نشد؛ از مدل‌های پروژه انتخاب کن.",
+                Some("modelRef"),
+                format!("mob model {model} missing"),
+            ));
+        }
+    }
+    if mob.spawn.weight < 1 || mob.spawn.weight > 1000 {
+        return Err(BusError::requires(
+            "وزن اسپاون باید بین ۱ تا ۱۰۰۰ باشه.",
+            Some("spawn.weight"),
+            format!("spawn weight {} outside 1..=1000", mob.spawn.weight),
+        ));
+    }
+    if mob.spawn.min_group < 1 || mob.spawn.min_group > 64 {
+        return Err(BusError::requires(
+            "حداقل تعداد گروه اسپاون باید بین ۱ تا ۶۴ باشه.",
+            Some("spawn.minGroup"),
+            format!("spawn min_group {} outside 1..=64", mob.spawn.min_group),
+        ));
+    }
+    if mob.spawn.max_group < mob.spawn.min_group || mob.spawn.max_group > 64 {
+        return Err(BusError::requires(
+            "حداکثر تعداد گروه اسپاون باید از حداقل بیشتر یا مساوی و حداکثر ۶۴ باشه.",
+            Some("spawn.maxGroup"),
+            format!("spawn max_group {} invalid", mob.spawn.max_group),
+        ));
+    }
+    for (i, biome) in mob.spawn.biomes.iter().enumerate() {
+        if !valid_biome_id(biome) {
+            return Err(BusError::requires(
+                format!(
+                    "بایوم «{biome}» درست نیست؛ شبیه minecraft:plains یا #minecraft:is_forest بنویس."
+                ),
+                Some(&format!("spawn.biomes[{i}]")),
+                format!("invalid biome id {biome:?}"),
+            ));
+        }
+    }
+    for (i, drop) in mob.drops.iter().enumerate() {
+        if !mob_drop_resolves(project, &drop.item) {
+            return Err(BusError::requires(
+                format!("آیتم دراپ «{}» توی پروژه پیدا نشد.", drop.item),
+                Some(&format!("drops[{i}].item")),
+                format!("mob drop item {} missing", drop.item),
+            ));
+        }
+        if drop.min < 1 || drop.max < drop.min || drop.max > 9999 {
+            return Err(BusError::requires(
+                "تعداد دراپ باید بین ۱ تا ۹۹۹۹ باشه و حداکثر از حداقل کمتر نباشه.",
+                Some(&format!("drops[{i}].min")),
+                format!("drop count {}..{} invalid", drop.min, drop.max),
+            ));
+        }
+        if !(0.0..=1.0).contains(&drop.chance) || drop.chance.is_nan() {
+            return Err(BusError::requires(
+                "شانس دراپ باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+                Some(&format!("drops[{i}].chance")),
+                format!("drop chance {} outside 0..=1", drop.chance),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn apply_mob_update(
+    _project: &ModProject,
+    mob: &mut MobNode,
+    update: &MobFieldUpdate,
+) -> Result<(), BusError> {
+    match update {
+        MobFieldUpdate::NameFa(v) => mob.name_fa = v.trim().to_string(),
+        MobFieldUpdate::NameEn(v) => mob.name_en = v.trim().to_string(),
+        MobFieldUpdate::Behavior(v) => mob.behavior = *v,
+        MobFieldUpdate::MaxHealth(v) => mob.max_health = *v,
+        MobFieldUpdate::AttackDamage(v) => mob.attack_damage = *v,
+        MobFieldUpdate::MovementSpeed(v) => mob.movement_speed = *v,
+        MobFieldUpdate::Armor(v) => mob.armor = *v,
+        MobFieldUpdate::KnockbackResistance(v) => mob.knockback_resistance = *v,
+        MobFieldUpdate::Width(v) => mob.width = *v,
+        MobFieldUpdate::Height(v) => {
+            mob.height = *v;
+            if mob.eye_height > mob.height {
+                mob.eye_height = (mob.height * 0.85 * 100.0).round() / 100.0;
+            }
+            if mob.eye_height <= 0.0 {
+                mob.eye_height = 0.1;
+            }
+        }
+        MobFieldUpdate::EyeHeight(v) => mob.eye_height = *v,
+        MobFieldUpdate::AmbientSound(v) => mob.ambient_sound = v.trim().to_string(),
+        MobFieldUpdate::HurtSound(v) => mob.hurt_sound = v.trim().to_string(),
+        MobFieldUpdate::DeathSound(v) => mob.death_sound = v.trim().to_string(),
+        MobFieldUpdate::TextureRef(v) => mob.texture_ref = v.clone(),
+        MobFieldUpdate::ModelRef(v) => mob.model_ref = v.clone(),
+        MobFieldUpdate::Spawn(v) => mob.spawn = v.clone(),
+        MobFieldUpdate::Drops(v) => mob.drops = v.clone(),
+    }
+    let _ = _project;
     Ok(())
 }
 
@@ -1475,6 +1714,148 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateMob {
+            id,
+            name_fa,
+            name_en,
+            behavior,
+            max_health,
+            width,
+            height,
+            texture_ref,
+        } => {
+            unique_registry_id(project, "mob", &id, None)?;
+            require_mod_namespace(project, &id, "mob")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای موجود بنویس.",
+                    Some("nameFa"),
+                    "mob name fa/en both empty",
+                ));
+            }
+            let behavior = behavior.unwrap_or(MobBehavior::Neutral);
+            let node = MobNode {
+                uuid: create_uuid(),
+                id: id.clone(),
+                name_fa: name_fa.trim().to_string(),
+                name_en: name_en.trim().to_string(),
+                behavior,
+                max_health: max_health.unwrap_or(20.0),
+                attack_damage: 2.0,
+                movement_speed: 0.25,
+                armor: 0.0,
+                knockback_resistance: 0.0,
+                width: width.unwrap_or(0.6),
+                height: height.unwrap_or(1.8),
+                eye_height: 1.53,
+                ambient_sound: "minecraft:entity.zombie.ambient".to_string(),
+                hurt_sound: "minecraft:entity.generic.hurt".to_string(),
+                death_sound: "minecraft:entity.generic.death".to_string(),
+                texture_ref,
+                model_ref: None,
+                spawn: MobSpawn {
+                    group: match behavior {
+                        MobBehavior::Hostile => SpawnGroup::Monster,
+                        MobBehavior::Neutral | MobBehavior::Passive => SpawnGroup::Creature,
+                    },
+                    weight: 10,
+                    min_group: 1,
+                    max_group: 3,
+                    biomes: vec!["minecraft:plains".to_string()],
+                },
+                drops: Vec::new(),
+            };
+            validate_mob_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Mob(node.clone()));
+            let label_fa = format!("موجود «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetMobField { uuid, update } => {
+            let Some(existing) = project.mob(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این موجود پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("mob {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                MobFieldUpdate::NameFa(_) => MobFieldUpdate::NameFa(existing.name_fa.clone()),
+                MobFieldUpdate::NameEn(_) => MobFieldUpdate::NameEn(existing.name_en.clone()),
+                MobFieldUpdate::Behavior(_) => MobFieldUpdate::Behavior(existing.behavior),
+                MobFieldUpdate::MaxHealth(_) => MobFieldUpdate::MaxHealth(existing.max_health),
+                MobFieldUpdate::AttackDamage(_) => {
+                    MobFieldUpdate::AttackDamage(existing.attack_damage)
+                }
+                MobFieldUpdate::MovementSpeed(_) => {
+                    MobFieldUpdate::MovementSpeed(existing.movement_speed)
+                }
+                MobFieldUpdate::Armor(_) => MobFieldUpdate::Armor(existing.armor),
+                MobFieldUpdate::KnockbackResistance(_) => {
+                    MobFieldUpdate::KnockbackResistance(existing.knockback_resistance)
+                }
+                MobFieldUpdate::Width(_) => MobFieldUpdate::Width(existing.width),
+                MobFieldUpdate::Height(_) => MobFieldUpdate::Height(existing.height),
+                MobFieldUpdate::EyeHeight(_) => MobFieldUpdate::EyeHeight(existing.eye_height),
+                MobFieldUpdate::AmbientSound(_) => {
+                    MobFieldUpdate::AmbientSound(existing.ambient_sound.clone())
+                }
+                MobFieldUpdate::HurtSound(_) => {
+                    MobFieldUpdate::HurtSound(existing.hurt_sound.clone())
+                }
+                MobFieldUpdate::DeathSound(_) => {
+                    MobFieldUpdate::DeathSound(existing.death_sound.clone())
+                }
+                MobFieldUpdate::TextureRef(_) => {
+                    MobFieldUpdate::TextureRef(existing.texture_ref.clone())
+                }
+                MobFieldUpdate::ModelRef(_) => MobFieldUpdate::ModelRef(existing.model_ref.clone()),
+                MobFieldUpdate::Spawn(_) => MobFieldUpdate::Spawn(existing.spawn.clone()),
+                MobFieldUpdate::Drops(_) => MobFieldUpdate::Drops(existing.drops.clone()),
+            };
+            let mut next = existing.clone();
+            apply_mob_update(project, &mut next, &update)?;
+            validate_mob_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Mob(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetMobField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreMobState { mob } => {
+            let existing = project.mob(&mob.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreMobState { mob: old },
+                None => Command::DeleteNode {
+                    uuid: mob.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(mob.uuid.clone(), Node::Mob(mob.clone()));
+            let label_fa = format!("موجود «{}» برگشت", mob.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -1761,6 +2142,7 @@ fn apply_step_inner(
                 Node::LootTable(_) => "loot",
                 Node::TagSet(_) => "tag",
                 Node::CreativeTab(_) => "itemGroup",
+                Node::Mob(_) => "entity",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1784,6 +2166,7 @@ fn apply_step_inner(
                 Node::LootTable(n) => n.id = new_id.clone(),
                 Node::TagSet(n) => n.id = new_id.clone(),
                 Node::CreativeTab(n) => n.id = new_id.clone(),
+                Node::Mob(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

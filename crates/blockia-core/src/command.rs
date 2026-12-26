@@ -177,6 +177,29 @@ pub enum CreativeTabFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum MobFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Behavior(crate::ir::MobBehavior),
+    MaxHealth(f32),
+    AttackDamage(f32),
+    MovementSpeed(f32),
+    Armor(f32),
+    KnockbackResistance(f32),
+    Width(f32),
+    Height(f32),
+    EyeHeight(f32),
+    AmbientSound(String),
+    HurtSound(String),
+    DeathSound(String),
+    TextureRef(Option<String>),
+    ModelRef(Option<String>),
+    Spawn(crate::ir::MobSpawn),
+    Drops(Vec<crate::ir::MobDrop>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -267,6 +290,24 @@ pub enum Command {
         x: u8,
         y: u8,
         value: Option<String>,
+    },
+    CreateMob {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        behavior: Option<crate::ir::MobBehavior>,
+        max_health: Option<f32>,
+        width: Option<f32>,
+        height: Option<f32>,
+        texture_ref: Option<String>,
+    },
+    SetMobField {
+        uuid: String,
+        update: MobFieldUpdate,
+    },
+    /// Internal inverse patch: restore a mob verbatim.
+    RestoreMobState {
+        mob: crate::ir::MobNode,
     },
     CreateCreativeTab {
         id: String,
@@ -592,6 +633,33 @@ impl Command {
                     "cell item resolves when set",
                 ],
                 ensures: vec!["grid length stays 9", "inverse restores previous cell"],
+            },
+            Command::CreateMob { .. } => CommandSpec {
+                name_en: "CreateMob",
+                label_fa: "موجود ساخته شد",
+                requires: vec![
+                    "valid registry id",
+                    "unique mob id",
+                    "fa or en name",
+                    "health/width/height in range",
+                ],
+                ensures: vec![
+                    "mob node exists with defaults",
+                    "spawn egg id derived",
+                    "inverse deletes mob",
+                ],
+            },
+            Command::SetMobField { .. } => CommandSpec {
+                name_en: "SetMobField",
+                label_fa: "تنظیم موجود عوض شد",
+                requires: vec!["mob exists", "field valid in engine ranges", "refs resolve"],
+                ensures: vec!["mob field updated", "inverse restores previous value"],
+            },
+            Command::RestoreMobState { .. } => CommandSpec {
+                name_en: "RestoreMobState",
+                label_fa: "موجود برگشت",
+                requires: vec!["mob uuid matches"],
+                ensures: vec!["exact previous mob restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1007,6 +1075,35 @@ impl Command {
                     .unwrap_or_default();
                 format!("جدول دستور ساخت «{name}» عوض شد")
             }
+            Command::CreateMob { id, .. } => format!("موجود «{id}» ساخته شد"),
+            Command::SetMobField { uuid, update } => {
+                let name = project
+                    .mob(uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    MobFieldUpdate::NameFa(_) => "اسم فارسی",
+                    MobFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    MobFieldUpdate::Behavior(_) => "رفتار",
+                    MobFieldUpdate::MaxHealth(_) => "جان",
+                    MobFieldUpdate::AttackDamage(_) => "قدرت حمله",
+                    MobFieldUpdate::MovementSpeed(_) => "سرعت راه رفتن",
+                    MobFieldUpdate::Armor(_) => "زره",
+                    MobFieldUpdate::KnockbackResistance(_) => "مقاومت به پرتاب",
+                    MobFieldUpdate::Width(_) => "عرض هیت‌باکس",
+                    MobFieldUpdate::Height(_) => "ارتفاع هیت‌باکس",
+                    MobFieldUpdate::EyeHeight(_) => "ارتفاع چشم",
+                    MobFieldUpdate::AmbientSound(_) => "صدای محیطی",
+                    MobFieldUpdate::HurtSound(_) => "صدای آسیب",
+                    MobFieldUpdate::DeathSound(_) => "صدای مرگ",
+                    MobFieldUpdate::TextureRef(_) => "بافت",
+                    MobFieldUpdate::ModelRef(_) => "مدل",
+                    MobFieldUpdate::Spawn(_) => "تنظیم اسپاون",
+                    MobFieldUpdate::Drops(_) => "لوت و دراپ",
+                };
+                format!("{field} موجود «{name}» عوض شد")
+            }
+            Command::RestoreMobState { mob } => format!("موجود «{}» برگشت", mob.display_name()),
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {
                 let name = project

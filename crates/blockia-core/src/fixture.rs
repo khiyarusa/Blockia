@@ -189,6 +189,63 @@ pub fn tab_project() -> ModProject {
     project
 }
 
+pub fn fixed_mob_uuid() -> String {
+    "ac111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 20 fixture: slice project plus an ember golem mob with spawn egg,
+/// attributes, hitbox, sounds, spawn metadata and drops.
+pub fn mob_project() -> ModProject {
+    use crate::ir::{MobBehavior, MobDrop, MobNode, MobSpawn, SpawnGroup};
+    let mut project = slice_project();
+    let mob = MobNode {
+        uuid: fixed_mob_uuid(),
+        id: "firecraft:ember_golem".to_string(),
+        name_fa: "گولم اخگر".to_string(),
+        name_en: "Ember Golem".to_string(),
+        behavior: MobBehavior::Hostile,
+        max_health: 30.0,
+        attack_damage: 4.5,
+        movement_speed: 0.24,
+        armor: 2.0,
+        knockback_resistance: 0.15,
+        width: 0.8,
+        height: 2.1,
+        eye_height: 1.8,
+        ambient_sound: "minecraft:entity.zombie.ambient".to_string(),
+        hurt_sound: "minecraft:entity.generic.hurt".to_string(),
+        death_sound: "minecraft:entity.generic.death".to_string(),
+        texture_ref: Some(fixed_texture_uuid()),
+        model_ref: None,
+        spawn: MobSpawn {
+            group: SpawnGroup::Monster,
+            weight: 8,
+            min_group: 1,
+            max_group: 2,
+            biomes: vec![
+                "minecraft:plains".to_string(),
+                "minecraft:the_nether".to_string(),
+            ],
+        },
+        drops: vec![
+            MobDrop {
+                item: "firecraft:ember_shard".to_string(),
+                min: 1,
+                max: 2,
+                chance: 1.0,
+            },
+            MobDrop {
+                item: "firecraft:ember_block".to_string(),
+                min: 1,
+                max: 1,
+                chance: 0.5,
+            },
+        ],
+    };
+    project.nodes.insert(mob.uuid.clone(), Node::Mob(mob));
+    project
+}
+
 /// Minimal empty bus for property tests.
 pub fn test_bus() -> crate::bus::CommandBus {
     crate::bus::CommandBus::new(ModProject::empty_slice())

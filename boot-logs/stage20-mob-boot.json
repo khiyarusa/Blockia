@@ -1,0 +1,20 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 64390,
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۲ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "entityClassInJar": true,
+  "entitiesClassInJar": true,
+  "rendererClassInJar": true,
+  "eggTextureInJar": true,
+  "entityTextureInJar": true,
+  "lootInJar": true,
+  "langOk": true,
+  "rendererOk": true
+}

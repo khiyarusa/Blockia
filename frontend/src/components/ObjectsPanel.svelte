@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -20,10 +20,18 @@
   let armorIdTouched = $state(false);
   let armorError = $state<string | null>(null);
   let armorSuggestSeq = 0;
+  let creatingMob = $state(false);
+  let mobFa = $state('');
+  let mobEn = $state('');
+  let mobId = $state('');
+  let mobIdTouched = $state(false);
+  let mobError = $state<string | null>(null);
+  let mobSuggestSeq = 0;
 
   const kinds = [
     { id: 'all', label: 'همه' },
     { id: 'item', label: 'آیتم‌ها' },
+    { id: 'mob', label: 'موجودها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -40,7 +48,7 @@
   function textureOf(node: Node): TextureNode | null {
     if (!app.snapshot) return null;
     if (node.kind === 'texture') return node;
-    if ((node.kind === 'item' || node.kind === 'block') && node.textureRef) {
+    if ((node.kind === 'item' || node.kind === 'block' || node.kind === 'mob') && node.textureRef) {
       const t = app.snapshot.project.nodes[node.textureRef];
       if (t && t.kind === 'texture') return t;
     }
@@ -158,6 +166,7 @@
     if (node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'mob') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -190,6 +199,8 @@
         return 'تگ';
       case 'creative_tab':
         return 'تب کریتیو';
+      case 'mob':
+        return 'موجود';
     }
   }
 
@@ -204,6 +215,7 @@
     else if (node.kind === 'loot_table') app.open('loot');
     else if (node.kind === 'tag_set') app.open('tags');
     else if (node.kind === 'creative_tab') app.open('tabs');
+    else if (node.kind === 'mob') app.open('mobs');
   }
 
   async function createQuickModel() {
@@ -265,6 +277,48 @@
       app.open('armor');
     }
   }
+
+  async function suggestMobId() {
+    const seq = ++mobSuggestSeq;
+    const name = mobFa.trim() || mobEn.trim();
+    if (!name || mobIdTouched) return;
+    try {
+      const res = await api.suggestId(name, 'mob');
+      if (seq === mobSuggestSeq && !mobIdTouched) mobId = res.suggestion;
+    } catch {
+      // optional helper
+    }
+  }
+
+  async function createMob() {
+    mobError = null;
+    const id = mobId.trim() || `${app.snapshot?.project.meta.modId ?? 'mod'}:mob`;
+    const outcome = await app.runCommand({
+      cmd: 'CreateMob',
+      id,
+      nameFa: mobFa.trim() || 'موجود تازه',
+      nameEn: mobEn.trim() || 'New Mob',
+      behavior: 'neutral',
+      maxHealth: null,
+      width: null,
+      height: null,
+      textureRef: null
+    });
+    if (!outcome) {
+      mobError = app.errorField?.message ?? 'ساختن موجود نشد.';
+      return;
+    }
+    const uuid = outcome.createdNodes[0];
+    creatingMob = false;
+    mobFa = '';
+    mobEn = '';
+    mobId = '';
+    mobIdTouched = false;
+    if (uuid) {
+      app.select(uuid);
+      app.open('mobs');
+    }
+  }
 </script>
 
 <div class="panel-body">
@@ -302,7 +356,11 @@
           aria-label="جست‌وجوی شیءها"
         />
       </div>
-      <button class="btn small primary" onclick={() => (creatingArmor = !creatingArmor)} data-testid="new-armor">
+      <button class="btn small primary" onclick={() => (creatingMob = !creatingMob)} data-testid="new-mob">
+        <Icon name="mob" size={13} />
+        موجود
+      </button>
+      <button class="btn small" onclick={() => (creatingArmor = !creatingArmor)} data-testid="new-armor">
         <Icon name="armor" size={13} />
         زره کامل
       </button>
@@ -311,6 +369,31 @@
         مدل
       </button>
     </div>
+    {#if creatingMob}
+      <div class="armor-create" data-testid="mob-create-card">
+        <div class="field">
+          <label for="mob-new-fa">اسم فارسی موجود</label>
+          <input id="mob-new-fa" class="input" bind:value={mobFa} oninput={suggestMobId} data-testid="new-mob-fa" placeholder="گولم آتش" />
+        </div>
+        <div class="field">
+          <label for="mob-new-en">اسم انگلیسی موجود</label>
+          <input id="mob-new-en" class="input ltr" bind:value={mobEn} oninput={suggestMobId} data-testid="new-mob-en" placeholder="Fire Golem" />
+        </div>
+        <div class="field">
+          <label for="mob-new-id">شناسهٔ موجود <span class="faint">(تخم اسپاون خودکار ساخته می‌شه)</span></label>
+          <input id="mob-new-id" class="input ltr mono" bind:value={mobId} oninput={() => (mobIdTouched = true)} data-testid="new-mob-id" />
+        </div>
+        {#if mobError}
+          <div class="field-error"><Icon name="warning" size={12} /> {mobError}</div>
+        {/if}
+        <div class="row wrap">
+          <button class="btn primary small" onclick={createMob} disabled={app.busy} data-testid="create-mob-submit">
+            <Icon name="check" size={13} /> بساز
+          </button>
+          <button class="btn small" onclick={() => (creatingMob = false)}>بی‌خیال</button>
+        </div>
+      </div>
+    {/if}
     {#if creatingArmor}
       <div class="armor-create" data-testid="armor-create-card">
         <div class="field">
@@ -377,6 +460,8 @@
                   <span class:filled={!!cell}></span>
                 {/each}
               </div>
+            {:else if node.kind === 'mob'}
+              <Icon name="mob" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

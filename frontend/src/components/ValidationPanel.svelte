@@ -42,6 +42,8 @@
         return 'تگ';
       case 'creative_tab':
         return 'تب کریتیو';
+      case 'mob':
+        return 'موجود';
     }
   }
 
@@ -53,7 +55,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -78,7 +80,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -95,6 +97,8 @@
         return 'tags';
       case 'creative_tab':
         return 'tabs';
+      case 'mob':
+        return 'mobs';
       case 'block':
         return 'block';
       case 'texture':
@@ -111,6 +115,17 @@
     nameEn: 'اسم انگلیسی',
     id: 'شناسه',
     maxStack: 'تعداد در دسته',
+    maxHealth: 'جان موجود',
+    attackDamage: 'قدرت حمله',
+    movementSpeed: 'سرعت راه رفتن',
+    armor: 'زره',
+    knockbackResistance: 'مقاومت به پرتاب',
+    width: 'عرض هیت‌باکس',
+    height: 'ارتفاع هیت‌باکس',
+    eyeHeight: 'ارتفاع چشم',
+    ambientSound: 'صدای محیطی',
+    hurtSound: 'صدای آسیب',
+    deathSound: 'صدای مرگ',
     tooltipColor: 'رنگ اسم',
     textureRef: 'بافت',
     creativeTab: 'تب خلاقیت',
@@ -152,7 +167,6 @@
     miningSpeed: 'سرعت کنده‌کاری',
     durability: 'دوام',
     enchantability: 'شانس جادویی',
-    attackDamage: 'آسیب',
     attackSpeed: 'سرعت حمله',
     repairIngredient: 'آیتم تعمیر',
     itemUuid: 'آیتم'

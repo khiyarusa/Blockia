@@ -1,0 +1,26 @@
+{
+  "authors": [
+    "سازندهٔ مود"
+  ],
+  "depends": {
+    "fabric-api": "*",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
+    "minecraft": "~26.4.1"
+  },
+  "description": "Ember items and blocks for warming cold nights.",
+  "entrypoints": {
+    "client": [
+      "com.blockia.firecraft.client.FirecraftClient"
+    ],
+    "main": [
+      "com.blockia.firecraft.FirecraftMod"
+    ]
+  },
+  "environment": "*",
+  "id": "firecraft",
+  "license": "All Rights Reserved",
+  "name": "Firecraft",
+  "schemaVersion": 1,
+  "version": "${version}"
+}

@@ -143,6 +143,7 @@ jobs:
           node scripts/tags-boot-test.mjs
           node scripts/language-boot-test.mjs
           node scripts/tabs-boot-test.mjs
+          node scripts/mob-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -169,6 +170,8 @@ jobs:
             boot-logs/stage18-language-boot.json
             boot-logs/stage19-tabs-boot.log
             boot-logs/stage19-tabs-boot.json
+            boot-logs/stage20-mob-boot.log
+            boot-logs/stage20-mob-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -212,6 +215,7 @@ jobs:
           node scripts/tags-test.mjs
           node scripts/language-test.mjs
           node scripts/tabs-test.mjs
+          node scripts/mob-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

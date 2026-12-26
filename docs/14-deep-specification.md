@@ -593,11 +593,17 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `identity.lang_duplicate`, `identity.lang_text`.
 - References: `reference.texture_missing`, `reference.loot_missing`,
   `reference.recipe_ingredient`, `reference.recipe_result`,
-  `reference.recipe_no_result`.
+  `reference.recipe_no_result`, `reference.mob_drop_missing`,
+  `reference.mob_biome`.
 - Numeric: `numeric.max_stack`, `numeric.hardness_range`,
   `numeric.hardness_soft`, `numeric.resistance_range`,
   `numeric.resistance_soft`, `numeric.light_range`, `numeric.hex_color`,
-  `numeric.map_color`, `numeric.recipe_count`.
+  `numeric.map_color`, `numeric.recipe_count`, `numeric.mob_health`,
+  `numeric.mob_attack`, `numeric.mob_speed`, `numeric.mob_armor`,
+  `numeric.mob_knockback`, `numeric.mob_hitbox`, `numeric.mob_eye_height`,
+  `numeric.mob_spawn_weight`, `numeric.mob_spawn_group`,
+  `numeric.mob_drop_count`, `numeric.mob_drop_chance`.
+- Mob-specific: `mob.sound_invalid`, `mob.spawn_no_biome`.
 - Assets: `assets.texture_size`, `assets.texture_pixels`,
   `assets.palette_color`.
 - Data schemas: `data.recipe_grid`, `data.recipe_empty`,
@@ -641,3 +647,27 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `thumbs.ts` caches 64-entry LRU data-URL thumbnails (bounded RAM, no live
   WebGL per object); object browser uses Rust search, Ctrl+F, ↑/↓/Enter
   keyboard navigation and cached thumbnails.
+
+## Stage 20 — mob builder basics
+
+- `MobNode` IR (id, fa/en names, behavior passive/neutral/hostile, attributes
+  maxHealth/attackDamage/movementSpeed/armor/knockbackResistance, hitbox
+  width/height/eyeHeight, ambient/hurt/death sounds, textureRef/modelRef,
+  spawn group/weight/min/max/biomes and drops[]) with typed `CreateMob`,
+  `SetMobField` (`MobFieldUpdate`) and internal `RestoreMobState` commands
+  carrying requires/ensures/inverse and Persian history labels.
+- Validation (`validate_mob` + Command Bus) enforces engine ranges, sound id
+  format, biome ids, drop refs/counts/chances and texture/model refs at exact
+  Persian fields (`numeric.mob_*`, `mob.sound_invalid`, `reference.mob_*`).
+- Codegen emits `entity/<Mob>.java` (attributes + sounds), `registry/ModEntities.java`
+  (EntityType + FabricDefaultAttributeRegistry), client `<Mob>Renderer.java`
+  wired in the client initializer, a registered spawn-egg item/model/texture,
+  entity loot tables under `data/<mod>/loot_table/entities/` and entity/egg
+  lang keys; user `textureRef` is exported as `textures/entity/<path>.png`.
+- `MobPanel.svelte` exposes primary name/behavior/health, «تنظیمات بیشتر» for
+  attack/speed/armor/knockback/hitbox/eye/sounds/texture/model, spawn rules and
+  drop rows; object browser creates mobs with suggested id + Persian duplicate
+  feedback; Preview3D draws a lit hitbox-scaled mob preview.
+- Boot test `boot-logs/stage20-mob-boot.json` asserts entity registration,
+  `summon` by id, `max_health` attribute value, spawn-egg item registration and
+  jar contents on real headless Fabric 26.4.1.

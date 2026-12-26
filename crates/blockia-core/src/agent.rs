@@ -653,6 +653,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::LootTable(_) => "loot",
         Node::TagSet(_) => "tags",
         Node::CreativeTab(_) => "tabs",
+        Node::Mob(_) => "mobs",
     }
 }
 
@@ -670,6 +671,7 @@ fn describe_node(node: &Node) -> String {
         Node::LootTable(t) => format!("loot:{}", t.id),
         Node::TagSet(t) => format!("tag:{}", t.id),
         Node::CreativeTab(t) => format!("tab:{}", t.id),
+        Node::Mob(m) => format!("mob:{}", m.id),
     }
 }
 
@@ -1591,6 +1593,11 @@ fn project_context(bridge: &Bridge) -> String {
             Node::CreativeTab(t) => json!({
                 "kind": "creative_tab", "uuid": t.uuid, "id": t.id,
                 "nameFa": t.name_fa, "items": t.items
+            }),
+            Node::Mob(m) => json!({
+                "kind": "mob", "uuid": m.uuid, "id": m.id, "nameFa": m.name_fa,
+                "behavior": m.behavior, "maxHealth": m.max_health,
+                "width": m.width, "height": m.height
             }),
         };
         nodes.push(value);

@@ -813,6 +813,121 @@ impl CreativeTabNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MobBehavior {
+    Passive,
+    Neutral,
+    Hostile,
+}
+
+impl MobBehavior {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            MobBehavior::Passive => "آروم (بی‌آزار)",
+            MobBehavior::Neutral => "خنثی (تا تحریک نشده کاری نداره)",
+            MobBehavior::Hostile => "خطرناک (حمله می‌کنه)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpawnGroup {
+    Monster,
+    Creature,
+    Ambient,
+}
+
+impl SpawnGroup {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SpawnGroup::Monster => "هیولا (شب و تاریکی)",
+            SpawnGroup::Creature => "جانور (روز و چمن)",
+            SpawnGroup::Ambient => "محیطی (خفاش و ماهی)",
+        }
+    }
+    pub fn mc_const(self) -> &'static str {
+        match self {
+            SpawnGroup::Monster => "MobCategory.MONSTER",
+            SpawnGroup::Creature => "MobCategory.CREATURE",
+            SpawnGroup::Ambient => "MobCategory.AMBIENT",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MobSpawn {
+    pub group: SpawnGroup,
+    pub weight: u32,
+    pub min_group: u32,
+    pub max_group: u32,
+    pub biomes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MobDrop {
+    pub item: String,
+    pub min: u32,
+    pub max: u32,
+    pub chance: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MobNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub behavior: MobBehavior,
+    pub max_health: f32,
+    pub attack_damage: f32,
+    pub movement_speed: f32,
+    pub armor: f32,
+    pub knockback_resistance: f32,
+    pub width: f32,
+    pub height: f32,
+    pub eye_height: f32,
+    pub ambient_sound: String,
+    pub hurt_sound: String,
+    pub death_sound: String,
+    pub texture_ref: Option<String>,
+    pub model_ref: Option<String>,
+    pub spawn: MobSpawn,
+    pub drops: Vec<MobDrop>,
+}
+
+impl MobNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn spawn_egg_id(&self) -> String {
+        match registry_path(&self.id) {
+            Some(path) => format!("{}:{}_spawn_egg", self.meta_ns(), path),
+            None => format!("{}_spawn_egg", self.id),
+        }
+    }
+    fn meta_ns(&self) -> String {
+        self.id
+            .split_once(':')
+            .map(|(ns, _)| ns.to_string())
+            .unwrap_or_else(|| self.id.clone())
+    }
+    pub fn spawn_egg_name_fa(&self) -> String {
+        format!("تخم اسپاون {}", self.display_name())
+    }
+    pub fn spawn_egg_name_en(&self) -> String {
+        format!("{} Spawn Egg", self.name_en.trim())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -837,6 +952,7 @@ pub enum Node {
     LootTable(LootTableNode),
     TagSet(TagSetNode),
     CreativeTab(CreativeTabNode),
+    Mob(MobNode),
 }
 
 impl Node {
@@ -854,6 +970,7 @@ impl Node {
             Node::LootTable(n) => &n.uuid,
             Node::TagSet(n) => &n.uuid,
             Node::CreativeTab(n) => &n.uuid,
+            Node::Mob(n) => &n.uuid,
         }
     }
 
@@ -871,6 +988,7 @@ impl Node {
             Node::LootTable(n) => &n.id,
             Node::TagSet(n) => &n.id,
             Node::CreativeTab(n) => &n.id,
+            Node::Mob(n) => &n.id,
         }
     }
 
@@ -888,6 +1006,7 @@ impl Node {
             Node::LootTable(_) => "loot_table",
             Node::TagSet(_) => "tag_set",
             Node::CreativeTab(_) => "creative_tab",
+            Node::Mob(_) => "mob",
         }
     }
 
@@ -905,6 +1024,7 @@ impl Node {
             Node::LootTable(_) => "جدول لوت",
             Node::TagSet(_) => "تگ",
             Node::CreativeTab(_) => "تب کریتیو",
+            Node::Mob(_) => "موجود",
         }
     }
 
@@ -934,6 +1054,7 @@ impl Node {
             Node::LootTable(n) => n.name_fa.clone(),
             Node::TagSet(n) => n.id.clone(),
             Node::CreativeTab(n) => n.display_name(),
+            Node::Mob(n) => n.display_name(),
         }
     }
 }
@@ -1052,6 +1173,34 @@ impl ModProject {
                 _ => None,
             })
             .collect()
+    }
+
+    pub fn mob(&self, uuid: &str) -> Option<&MobNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Mob(m)) => Some(m),
+            _ => None,
+        }
+    }
+
+    pub fn mobs(&self) -> Vec<&MobNode> {
+        let mut mobs: Vec<&MobNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Mob(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        mobs.sort_by(|a, b| a.id.cmp(&b.id));
+        mobs
+    }
+
+    pub fn mob_by_id(&self, id: &str) -> Option<&MobNode> {
+        self.mobs().into_iter().find(|m| m.id == id)
+    }
+
+    pub fn spawn_egg_item_ids(&self) -> Vec<String> {
+        self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
 
     pub fn creative_tab(&self, uuid: &str) -> Option<&CreativeTabNode> {
@@ -1174,6 +1323,22 @@ impl ModProject {
                         map.insert(
                             format!("itemGroup.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (t.name_fa.clone(), t.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Mob(m) => {
+                    if let Some(path) = registry_path(&m.id) {
+                        map.insert(
+                            format!("entity.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (m.name_fa.clone(), m.name_en.clone()),
+                        );
+                        map.insert(
+                            format!(
+                                "item.{}.{}_spawn_egg",
+                                self.meta.mod_id,
+                                path.replace('/', ".")
+                            ),
+                            (m.spawn_egg_name_fa(), m.spawn_egg_name_en()),
                         );
                     }
                 }

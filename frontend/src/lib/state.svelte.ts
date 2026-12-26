@@ -15,6 +15,7 @@ export type ScreenName =
   | 'tags'
   | 'language'
   | 'tabs'
+  | 'mobs'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -86,6 +87,7 @@ class AppStore {
           'tags',
           'language',
           'tabs',
+          'mobs',
           'block',
           'painter',
           'recipe',
@@ -130,6 +132,7 @@ class AppStore {
       loot_table: 5,
       tag_set: 6,
       creative_tab: 7,
+      mob: 2.5,
       texture: 8,
       lang_entry: 9
     };
