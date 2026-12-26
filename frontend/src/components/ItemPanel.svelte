@@ -12,9 +12,10 @@
   let newNameEn = $state('');
   let newId = $state('');
   let newTextureRef = $state<string>('');
-  let idTouched = false;
+  let idTouched = $state(false);
   let suggestReason = $state('');
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+  let suggestSeq = 0;
 
   let nameFa = $state('');
   let nameEn = $state('');
@@ -68,10 +69,11 @@
       suggestReason = '';
       return;
     }
+    const seq = ++suggestSeq;
     suggestTimer = setTimeout(async () => {
       try {
         const res = await api.suggestId(name, 'item');
-        if (!idTouched) {
+        if (!idTouched && creating && seq === suggestSeq) {
           newId = res.suggestion;
           suggestReason = res.reasonFa;
         }
@@ -188,6 +190,8 @@
 
   function startCreating() {
     creating = true;
+    suggestSeq += 1;
+    if (suggestTimer) clearTimeout(suggestTimer);
     app.clearErrorField();
     newNameFa = '';
     newNameEn = '';
@@ -200,13 +204,22 @@
   async function createItem() {
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
-    if (!newId.trim()) {
+    const id = newId.trim();
+    if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
+      return;
+    }
+    const duplicate = items.find((it) => it.id === id);
+    if (duplicate) {
+      app.errorField = {
+        field: 'id',
+        message: 'این شناسه قبلاً برای یه آیتم دیگه استفاده شده. یه اسم دیگه انتخاب کن.'
+      };
       return;
     }
     const made = await app.runCommand({
       cmd: 'CreateItem',
-      id: newId.trim(),
+      id,
       nameFa: fa,
       nameEn: en,
       maxStack: 64
