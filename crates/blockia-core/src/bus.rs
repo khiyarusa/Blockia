@@ -8,15 +8,15 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, TagFieldUpdate,
-    ToolFieldUpdate,
+    Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate, FoodFieldUpdate,
+    ItemFieldUpdate, LootFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate,
+    TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
-    ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
-    LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, ModProject, ModelElement,
-    ModelNode, Node, Rarity, RecipeNode, RecipeType, TagRegistry, TagSetNode, TextureNode,
-    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    ArmorSetNode, BlockNode, BlockShape, BlockTool, CreativeTabNode, FoodEffect, FoodProfileNode,
+    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, ModProject,
+    ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType, TagRegistry, TagSetNode,
+    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -440,6 +440,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "model" => "مدل",
         "loot_table" => "جدول لوت",
         "tag_set" => "تگ",
+        "creative_tab" => "تب کریتیو",
         _ => "شیء",
     }
 }
@@ -507,6 +508,46 @@ fn require_food_effect(effect: &FoodEffect, index: usize) -> Result<(), BusError
             Some("effects"),
             format!("effects[{index}]: chance {} outside 0..=1", effect.chance),
         ));
+    }
+    Ok(())
+}
+
+fn tab_item_resolves(project: &ModProject, id: &str) -> bool {
+    project.item_by_id(id).is_some()
+        || project.block_by_id(id).is_some()
+        || project.armor_item_ids().iter().any(|(aid, _)| aid == id)
+}
+
+fn validate_tab_refs(
+    project: &ModProject,
+    icon: Option<&str>,
+    items: &[String],
+) -> Result<(), BusError> {
+    if let Some(icon) = icon.filter(|s| !s.trim().is_empty()) {
+        if !tab_item_resolves(project, icon) {
+            return Err(BusError::requires(
+                "آیکون تب باید یکی از آیتم‌ها یا بلوک‌های پروژه باشه.",
+                Some("icon"),
+                format!("tab icon {icon} does not resolve"),
+            ));
+        }
+    }
+    let mut seen = HashSet::new();
+    for (i, item) in items.iter().enumerate() {
+        if !tab_item_resolves(project, item) {
+            return Err(BusError::requires(
+                format!("آیتم «{item}» توی تب پیدا نشد؛ از آیتم‌ها یا بلوک‌های پروژه انتخاب کن."),
+                Some(&format!("items[{i}]")),
+                format!("tab item {item} does not resolve"),
+            ));
+        }
+        if !seen.insert(item.as_str()) {
+            return Err(BusError::requires(
+                format!("آیتم «{item}» دو بار توی تب اومده؛ یه بار کافیه."),
+                Some(&format!("items[{i}]")),
+                format!("duplicate tab item {item}"),
+            ));
+        }
     }
     Ok(())
 }
@@ -1434,6 +1475,129 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateCreativeTab {
+            id,
+            name_fa,
+            name_en,
+            icon,
+            items,
+        } => {
+            unique_registry_id(project, "creative_tab", &id, None)?;
+            require_mod_namespace(project, &id, "creative_tab")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای تب کریتیو بنویس.",
+                    Some("nameFa"),
+                    "tab name fa/en both empty",
+                ));
+            }
+            let items = items.unwrap_or_default();
+            validate_tab_refs(project, icon.as_deref(), &items)?;
+            let uuid = create_uuid();
+            let node = CreativeTabNode {
+                uuid: uuid.clone(),
+                id: id.clone(),
+                name_fa: name_fa.trim().to_string(),
+                name_en: name_en.trim().to_string(),
+                icon: icon.filter(|i| !i.trim().is_empty()),
+                items,
+            };
+            project
+                .nodes
+                .insert(uuid.clone(), Node::CreativeTab(node.clone()));
+            let label_fa = format!("تب کریتیو «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetCreativeTabField { uuid, update } => {
+            let Some(existing) = project.creative_tab(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این تب کریتیو پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("creative tab {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                CreativeTabFieldUpdate::NameFa(_) => {
+                    CreativeTabFieldUpdate::NameFa(existing.name_fa.clone())
+                }
+                CreativeTabFieldUpdate::NameEn(_) => {
+                    CreativeTabFieldUpdate::NameEn(existing.name_en.clone())
+                }
+                CreativeTabFieldUpdate::Icon(_) => {
+                    CreativeTabFieldUpdate::Icon(existing.icon.clone())
+                }
+                CreativeTabFieldUpdate::Items(_) => {
+                    CreativeTabFieldUpdate::Items(existing.items.clone())
+                }
+            };
+            let mut next = existing.clone();
+            match &update {
+                CreativeTabFieldUpdate::NameFa(v) => {
+                    if v.trim().is_empty() && next.name_en.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم فارسی تب نمی‌تونه خالی باشه.",
+                            Some("nameFa"),
+                            "nameFa empty while nameEn empty",
+                        ));
+                    }
+                    next.name_fa = v.trim().to_string();
+                }
+                CreativeTabFieldUpdate::NameEn(v) => {
+                    if v.trim().is_empty() && next.name_fa.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم انگلیسی تب نمی‌تونه خالی باشه.",
+                            Some("nameEn"),
+                            "nameEn empty while nameFa empty",
+                        ));
+                    }
+                    next.name_en = v.trim().to_string();
+                }
+                CreativeTabFieldUpdate::Icon(v) => {
+                    validate_tab_refs(project, v.as_deref(), &next.items)?;
+                    next.icon = v.clone().filter(|i| !i.trim().is_empty());
+                }
+                CreativeTabFieldUpdate::Items(v) => {
+                    validate_tab_refs(project, next.icon.as_deref(), v)?;
+                    next.items = v.clone();
+                }
+            }
+            project.nodes.insert(uuid.clone(), Node::CreativeTab(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetCreativeTabField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreCreativeTabState { tab } => {
+            let existing = project.creative_tab(&tab.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreCreativeTabState { tab: old },
+                None => Command::DeleteNode {
+                    uuid: tab.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(tab.uuid.clone(), Node::CreativeTab(tab.clone()));
+            let label_fa = format!("تب «{}» برگشت", tab.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::SetProjectMeta { update } => {
             let meta = project.meta.clone();
             let inverse_update = match &update {
@@ -1596,6 +1760,7 @@ fn apply_step_inner(
                 Node::Model(_) => "model",
                 Node::LootTable(_) => "loot",
                 Node::TagSet(_) => "tag",
+                Node::CreativeTab(_) => "itemGroup",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1618,6 +1783,7 @@ fn apply_step_inner(
                 Node::Model(n) => n.id = new_id.clone(),
                 Node::LootTable(n) => n.id = new_id.clone(),
                 Node::TagSet(n) => n.id = new_id.clone(),
+                Node::CreativeTab(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

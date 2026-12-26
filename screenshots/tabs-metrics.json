@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "humanCopy": true,
+  "reorderOk": true,
+  "reorderUndoOk": true,
+  "removeOk": true,
+  "removeUndoOk": true,
+  "renameOk": true,
+  "iconOk": true,
+  "renameUndoOk": true,
+  "createOk": true,
+  "addOk": true,
+  "createUndoOk": true,
+  "rejectsOk": true,
+  "searchApiOk": true,
+  "searchUiOk": true,
+  "searchUiText": "جست‌وجوی Rust: ۰ میلی‌ثانیه"
+}

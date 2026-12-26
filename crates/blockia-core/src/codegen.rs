@@ -1110,12 +1110,19 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_items {
         calls.push_str("\t\tModItems.register();\n");
     }
+    let has_tabs = !project.creative_tabs().is_empty();
+    if has_tabs {
+        calls.push_str("\t\tModCreativeTabs.register();\n");
+    }
     let mut imports = String::new();
     if has_items {
         imports.push_str(&format!("import {pkg}.registry.ModItems;\n"));
     }
     if has_blocks {
         imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    if has_tabs {
+        imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
     }
     format!(
         "package {pkg};\n\n\
@@ -2227,7 +2234,58 @@ fn loot_table_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, S
     Ok(files)
 }
 
-/// Complete deterministic Fabric mod project (all files, relative paths)./// Complete deterministic Fabric mod project (all files, relative paths).
+fn creative_tabs_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let tabs = project.creative_tabs();
+    let mut fields = String::new();
+    for tab in &tabs {
+        let path = registry_path(&tab.id).unwrap_or(&tab.id);
+        let field = upper_snake(path);
+        let title_key = format!("itemGroup.{mod_id}.{}", path.replace('/', "."));
+        let icon = tab
+            .icon_id()
+            .and_then(registry_path)
+            .map(upper_snake)
+            .unwrap_or_default();
+        let mut display = String::new();
+        for item in &tab.items {
+            if let Some(ip) = registry_path(item) {
+                display.push_str(&format!(
+                    "\t\t\t\toutput.accept(ModItems.{});\n",
+                    upper_snake(ip)
+                ));
+            }
+        }
+        fields.push_str(&format!(
+            "\tpublic static final CreativeModeTab {field} = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, {main}.id(\"{path}\"), FabricCreativeModeTab.builder()\n\t\t.title(Component.translatable(\"{title_key}\"))\n\t\t.icon(() -> new ItemStack(ModItems.{icon}))\n\t\t.displayItems((params, output) -> {{\n{display}\t\t}})\n\t\t.build());\n\n"
+        ));
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.network.chat.Component;\n\
+import net.minecraft.world.item.CreativeModeTab;\n\
+import net.minecraft.world.item.ItemStack;\n\
+import {pkg}.registry.ModItems;\n\
+import {pkg}.{main};\n\n\
+public final class ModCreativeTabs {{\n\
+\tprivate ModCreativeTabs() {{}}\n\n\
+{fields}\
+\tpublic static void register() {{\n\
+\t\t// Registration happens at class-load time; this forces initialization.\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        fields = fields
+    )
+}
+
+/// Complete deterministic Fabric mod project (all files, relative paths).
 /// Same IR + same pins always yields byte-identical output.
 pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mod_id = &project.meta.mod_id;
@@ -2276,6 +2334,12 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         format!("{mod_path}/registry/ModBlocks.java"),
         blocks_java(project).into_bytes(),
     );
+    if !project.creative_tabs().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModCreativeTabs.java"),
+            creative_tabs_java(project).into_bytes(),
+        );
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -3096,5 +3160,39 @@ mod tests {
             serde_json::json!(["firecraft:ember_block", "firecraft:ember_brick"])
         );
         assert!(!files.contains_key("data/firecraft/tags/block/custom_tag.json"));
+    }
+
+    #[test]
+    fn creative_tab_generates_java_and_lang_and_keeps_other_goldens_clean() {
+        let project = crate::fixture::tab_project();
+        let files = project_files(&project).expect("tab project files");
+        let java = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/firecraft/registry/ModCreativeTabs.java")
+                .expect("ModCreativeTabs.java")
+                .clone(),
+        )
+        .unwrap();
+        assert!(java.contains("FabricCreativeModeTab.builder()"));
+        assert!(java.contains("BuiltInRegistries.CREATIVE_MODE_TAB"));
+        assert!(java.contains("FirecraftMod.id(\"ember_tab\")"));
+        assert!(java.contains("Component.translatable(\"itemGroup.firecraft.ember_tab\")"));
+        assert!(java.contains("output.accept(ModItems.EMBER_SHARD);"));
+        assert!(java.contains("output.accept(ModItems.EMBER_BLOCK);"));
+        assert!(java.find("EMBER_SHARD").unwrap() < java.find("EMBER_BLOCK").unwrap());
+        let main = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/firecraft/FirecraftMod.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(main.contains("ModCreativeTabs.register();"));
+        let fa = files
+            .get("src/main/resources/assets/firecraft/lang/fa_ir.json")
+            .unwrap();
+        let fa_text = String::from_utf8(fa.clone()).unwrap();
+        assert!(fa_text.contains("تب اخگر"));
+        assert_eq!(project_files(&project).unwrap(), files);
     }
 }

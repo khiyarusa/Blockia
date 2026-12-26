@@ -2,11 +2,16 @@
   import { app } from '../lib/state.svelte';
   import type { Node, TextureNode } from '../lib/types';
   import Icon from './Icon.svelte';
-  import PixelSwatch from './PixelSwatch.svelte';
   import { api } from '../lib/bridge';
+  import { getThumb, thumbCacheSize } from '../lib/thumbs';
+  import { onMount } from 'svelte';
   import logoUrl from '../assets/brand/logo.svg';
 
   let query = $state('');
+  let searchInput: HTMLInputElement | undefined = $state();
+  let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
+  let searchMs = $state(0);
+  let searchSeq = 0;
   let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
@@ -47,10 +52,84 @@
     return app.snapshot.validation.errors.filter((e) => e.nodeUuid === uuid).length;
   }
 
+  $effect(() => {
+    const q = query.trim();
+    const kind = filter;
+    const rev = app.snapshot?.revision ?? 0;
+    if (!q) {
+      hits = null;
+      searchMs = 0;
+      return;
+    }
+    const seq = ++searchSeq;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.search(q, kind);
+        if (seq !== searchSeq) return;
+        searchMs = res.tookMs;
+        hits = res.results.map((h, i) => ({ uuid: h.uuid, id: h.id, scoreOrder: i }));
+      } catch {
+        if (seq === searchSeq) hits = null;
+      }
+    }, 55);
+    void rev;
+    return () => clearTimeout(timer);
+  });
+
+  onMount(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchInput?.focus();
+        searchInput?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  function moveSelection(delta: number) {
+    const list = filtered;
+    if (list.length === 0) return;
+    const idx = list.findIndex((n) => n.uuid === app.selectedUuid);
+    const next = idx < 0 ? (delta > 0 ? 0 : list.length - 1) : (idx + delta + list.length) % list.length;
+    const node = list[next];
+    app.select(node.uuid);
+    setTimeout(() => {
+      document.querySelector<HTMLElement>(`[data-testid="obj-${nodeId(node)}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, 0);
+  }
+
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveSelection(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveSelection(-1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const list = filtered;
+      const cur = list.find((n) => n.uuid === app.selectedUuid) ?? list[0];
+      if (cur) openNode(cur);
+    } else if (e.key === 'Escape') {
+      query = '';
+      searchInput?.blur();
+    }
+  }
+
   let filtered = $derived.by(() => {
     let nodes = app.sortedNodes();
     if (filter !== 'all') nodes = nodes.filter((n) => n.kind === filter);
     const q = query.trim().toLowerCase();
+    if (q && hits) {
+      const ordered: typeof nodes = [];
+      for (const h of hits) {
+        const n = app.node(h.uuid);
+        if (n) ordered.push(n);
+      }
+      return ordered;
+    }
     if (q) {
       nodes = nodes.filter((n) => {
         const name = nodeName(n).toLowerCase();
@@ -78,6 +157,7 @@
     if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
+    if (node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -108,6 +188,8 @@
         return 'جدول لوت';
       case 'tag_set':
         return 'تگ';
+      case 'creative_tab':
+        return 'تب کریتیو';
     }
   }
 
@@ -121,6 +203,7 @@
     else if (node.kind === 'model') app.open('model');
     else if (node.kind === 'loot_table') app.open('loot');
     else if (node.kind === 'tag_set') app.open('tags');
+    else if (node.kind === 'creative_tab') app.open('tabs');
   }
 
   async function createQuickModel() {
@@ -211,8 +294,11 @@
         <input
           class="input"
           type="search"
-          placeholder="دنبال چی می‌گردی؟"
+          placeholder="دنبال چی می‌گردی؟ (Ctrl+F)"
           bind:value={query}
+          bind:this={searchInput}
+          onkeydown={onSearchKey}
+          data-testid="global-search"
           aria-label="جست‌وجوی شیءها"
         />
       </div>
@@ -264,8 +350,12 @@
       {/each}
     </div>
     <div class="list-head">
-      <span>{faCount(filtered.length)} شیء</span>
-      <span class="faint">برای باز کردن بزن</span>
+      <span data-testid="search-count">{faCount(filtered.length)} شیء</span>
+      {#if query.trim()}
+        <span class="faint" data-testid="search-time">جست‌وجوی Rust: {searchMs.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} میلی‌ثانیه</span>
+      {:else}
+        <span class="faint">↑↓ جابه‌جایی · Enter باز کردن · Ctrl+F جست‌وجو</span>
+      {/if}
     </div>
     <div class="list">
       {#each filtered as node (node.uuid)}
@@ -280,7 +370,7 @@
         >
           <div class="thumb">
             {#if tex}
-              <PixelSwatch pixels={tex.pixels} size={tex.size} display={40} label="" />
+              <img class="thumb-img" src={getThumb(tex)} alt="" width="40" height="40" data-thumb-cache={thumbCacheSize()} />
             {:else if node.kind === 'recipe'}
               <div class="recipe-mini" aria-hidden="true">
                 {#each node.grid as cell}
@@ -540,5 +630,16 @@
   }
   .tiny {
     font-size: 10.5px;
+  }
+
+  .thumb-img {
+    width: 40px;
+    height: 40px;
+    display: block;
+    image-rendering: pixelated;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #0a0e14;
+    flex: 0 0 auto;
   }
 </style>

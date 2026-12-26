@@ -164,6 +164,31 @@ pub fn slice_project() -> ModProject {
     project
 }
 
+pub fn fixed_tab_uuid() -> String {
+    "ab111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 19 fixture: slice project plus a custom creative tab with ordered items.
+pub fn tab_project() -> ModProject {
+    use crate::ir::CreativeTabNode;
+    let mut project = slice_project();
+    let tab = CreativeTabNode {
+        uuid: fixed_tab_uuid(),
+        id: "firecraft:ember_tab".to_string(),
+        name_fa: "تب اخگر".to_string(),
+        name_en: "Ember Tab".to_string(),
+        icon: Some("firecraft:ember_shard".to_string()),
+        items: vec![
+            "firecraft:ember_shard".to_string(),
+            "firecraft:ember_block".to_string(),
+        ],
+    };
+    project
+        .nodes
+        .insert(tab.uuid.clone(), Node::CreativeTab(tab));
+    project
+}
+
 /// Minimal empty bus for property tests.
 pub fn test_bus() -> crate::bus::CommandBus {
     crate::bus::CommandBus::new(ModProject::empty_slice())

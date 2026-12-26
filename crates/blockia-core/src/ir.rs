@@ -786,6 +786,35 @@ impl TagSetNode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct CreativeTabNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    /// Registry id of the icon item/block (None falls back to first item).
+    pub icon: Option<String>,
+    /// Ordered registry ids shown in this mod tab.
+    pub items: Vec<String>,
+}
+
+impl CreativeTabNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn icon_id(&self) -> Option<&str> {
+        self.icon
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| self.items.first().map(|s| s.as_str()))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
     pub uuid: NodeId,
     pub key: String,
@@ -807,6 +836,7 @@ pub enum Node {
     Model(ModelNode),
     LootTable(LootTableNode),
     TagSet(TagSetNode),
+    CreativeTab(CreativeTabNode),
 }
 
 impl Node {
@@ -823,6 +853,7 @@ impl Node {
             Node::Model(n) => &n.uuid,
             Node::LootTable(n) => &n.uuid,
             Node::TagSet(n) => &n.uuid,
+            Node::CreativeTab(n) => &n.uuid,
         }
     }
 
@@ -839,6 +870,7 @@ impl Node {
             Node::Model(n) => &n.id,
             Node::LootTable(n) => &n.id,
             Node::TagSet(n) => &n.id,
+            Node::CreativeTab(n) => &n.id,
         }
     }
 
@@ -855,6 +887,7 @@ impl Node {
             Node::Model(_) => "model",
             Node::LootTable(_) => "loot_table",
             Node::TagSet(_) => "tag_set",
+            Node::CreativeTab(_) => "creative_tab",
         }
     }
 
@@ -871,6 +904,7 @@ impl Node {
             Node::Model(_) => "مدل",
             Node::LootTable(_) => "جدول لوت",
             Node::TagSet(_) => "تگ",
+            Node::CreativeTab(_) => "تب کریتیو",
         }
     }
 
@@ -899,6 +933,7 @@ impl Node {
             Node::Model(n) => n.name_fa.clone(),
             Node::LootTable(n) => n.name_fa.clone(),
             Node::TagSet(n) => n.id.clone(),
+            Node::CreativeTab(n) => n.display_name(),
         }
     }
 }
@@ -1019,6 +1054,30 @@ impl ModProject {
             .collect()
     }
 
+    pub fn creative_tab(&self, uuid: &str) -> Option<&CreativeTabNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::CreativeTab(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn creative_tabs(&self) -> Vec<&CreativeTabNode> {
+        let mut tabs: Vec<&CreativeTabNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::CreativeTab(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        tabs.sort_by(|a, b| a.id.cmp(&b.id));
+        tabs
+    }
+
+    pub fn creative_tab_by_id(&self, id: &str) -> Option<&CreativeTabNode> {
+        self.creative_tabs().into_iter().find(|t| t.id == id)
+    }
+
     pub fn loot_table(&self, uuid: &str) -> Option<&LootTableNode> {
         match self.nodes.get(uuid) {
             Some(Node::LootTable(t)) => Some(t),
@@ -1108,6 +1167,14 @@ impl ModProject {
                                 (a.piece_name_fa(piece), a.piece_name_en(piece)),
                             );
                         }
+                    }
+                }
+                Node::CreativeTab(t) => {
+                    if let Some(path) = registry_path(&t.id) {
+                        map.insert(
+                            format!("itemGroup.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (t.name_fa.clone(), t.name_en.clone()),
+                        );
                     }
                 }
                 _ => {}

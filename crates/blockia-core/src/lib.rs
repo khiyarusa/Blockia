@@ -23,6 +23,7 @@ pub mod ir;
 pub mod language;
 pub mod loot;
 pub mod project_io;
+pub mod search;
 pub mod suggest;
 pub mod texture;
 pub mod validate;
@@ -143,6 +144,8 @@ mod tests {
         api::LangReport::export_all(&cfg).expect("export LangReport");
         api::LangPreviewRequest::export_all(&cfg).expect("export LangPreviewRequest");
         api::LangPreviewResponse::export_all(&cfg).expect("export LangPreviewResponse");
+        api::SearchRequest::export_all(&cfg).expect("export SearchRequest");
+        api::SearchResponse::export_all(&cfg).expect("export SearchResponse");
     }
 
     #[test]

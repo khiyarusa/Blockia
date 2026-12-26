@@ -40,6 +40,8 @@
         return 'جدول لوت';
       case 'tag_set':
         return 'تگ';
+      case 'creative_tab':
+        return 'تب کریتیو';
     }
   }
 
@@ -51,6 +53,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
+    if (node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -75,7 +78,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -90,6 +93,8 @@
         return 'loot';
       case 'tag_set':
         return 'tags';
+      case 'creative_tab':
+        return 'tabs';
       case 'block':
         return 'block';
       case 'texture':

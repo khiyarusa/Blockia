@@ -831,5 +831,39 @@
       "screen": "زبان و اسم‌ها"
     },
     "pass": true
+  },
+  {
+    "name": "stage19-tabs-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تب کریتیو"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage19-tabs-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تب کریتیو"
+    },
+    "pass": true
   }
 ]

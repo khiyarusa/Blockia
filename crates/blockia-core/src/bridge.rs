@@ -63,6 +63,10 @@ impl Bridge {
         Self::with_project(crate::fixture::tag_project())
     }
 
+    pub fn new_tabs_demo() -> Self {
+        Self::with_project(crate::fixture::tab_project())
+    }
+
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
         let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =
@@ -440,6 +444,18 @@ impl Bridge {
                         .unwrap(),
                     )
                 }
+                Err(e) => (400, json!({"error": e.to_string()})),
+            },
+            ("POST", "/api/search") => match serde_json::from_str::<SearchRequest>(body) {
+                Ok(req) => (
+                    200,
+                    serde_json::to_value(crate::search::search_project(
+                        self.bus.project(),
+                        &req.query,
+                        req.kind.as_deref(),
+                    ))
+                    .unwrap(),
+                ),
                 Err(e) => (400, json!({"error": e.to_string()})),
             },
             ("POST", "/api/lang/preview") => match serde_json::from_str::<LangPreviewRequest>(body)

@@ -1918,6 +1918,62 @@ fn validate_tag_set(project: &ModProject, tag: &TagSetNode, report: &mut Validat
     }
 }
 
+fn validate_creative_tab(
+    project: &ModProject,
+    tab: &crate::ir::CreativeTabNode,
+    report: &mut ValidationReport,
+) {
+    if tab.name_fa.trim().is_empty() && tab.name_en.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.name_missing",
+            Some(&tab.uuid),
+            "nameFa",
+            "یه اسم فارسی یا انگلیسی برای تب کریتیو بنویس.",
+            "creative tab name fa/en empty",
+        ));
+    }
+    let resolves = |id: &str| {
+        project.item_by_id(id).is_some()
+            || project.block_by_id(id).is_some()
+            || project.armor_item_ids().iter().any(|(aid, _)| aid == id)
+    };
+    if let Some(icon) = tab.icon.as_deref().filter(|s| !s.trim().is_empty()) {
+        if !resolves(icon) {
+            report.push(issue(
+                Severity::Error,
+                "reference.tab_icon_missing",
+                Some(&tab.uuid),
+                "icon",
+                "آیکون تب توی پروژه نیست؛ یکی از آیتم‌ها یا بلوک‌های خودت رو انتخاب کن.",
+                &format!("creative tab icon {icon} missing"),
+            ));
+        }
+    }
+    let mut seen = BTreeMap::new();
+    for (i, item) in tab.items.iter().enumerate() {
+        if !resolves(item) {
+            report.push(issue(
+                Severity::Error,
+                "reference.tab_item_missing",
+                Some(&tab.uuid),
+                &format!("items[{i}]"),
+                &format!("آیتم «{item}» توی تب نیست؛ از آیتم‌ها یا بلوک‌های پروژه انتخاب کن."),
+                &format!("creative tab item {item} missing"),
+            ));
+        } else if seen.insert(item.as_str(), i).is_some() {
+            report.push(issue(
+                Severity::Error,
+                "identity.tab_duplicate_item",
+                Some(&tab.uuid),
+                &format!("items[{i}]"),
+                &format!("آیتم «{item}» دو بار توی تب اومده؛ یه بار کافیه."),
+                &format!("duplicate creative tab item {item}"),
+            ));
+        }
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -2079,6 +2135,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Model(model) => validate_model(project, model, &mut report),
             Node::LootTable(table) => validate_loot_table(project, table, &mut report),
             Node::TagSet(tag) => validate_tag_set(project, tag, &mut report),
+            Node::CreativeTab(tab) => validate_creative_tab(project, tab, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(

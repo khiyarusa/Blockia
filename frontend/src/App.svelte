@@ -22,6 +22,7 @@
   import LootPanel from './components/LootPanel.svelte';
   import TagPanel from './components/TagPanel.svelte';
   import LanguagePanel from './components/LanguagePanel.svelte';
+  import CreativeTabsPanel from './components/CreativeTabsPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -32,6 +33,7 @@
     { id: 'loot', icon: 'loot', label: 'جدول لوت' },
     { id: 'tags', icon: 'tag', label: 'تگ‌ها' },
     { id: 'language', icon: 'book', label: 'زبان و اسم‌ها' },
+    { id: 'tabs', icon: 'tabs', label: 'تب کریتیو' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -47,6 +49,7 @@
     loot: { title: 'جدول لوت', icon: 'loot' },
     tags: { title: 'تگ‌ها و دیتاپک', icon: 'tag' },
     language: { title: 'زبان و اسم‌ها', icon: 'book' },
+    tabs: { title: 'تب کریتیو', icon: 'tabs' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -67,6 +70,7 @@
     { label: 'باز کردن قلم‌موی بافت', hint: 'رنگ کردن پیکسل‌ها', icon: 'texture', run: () => app.open('painter') },
     { label: 'رفتن به دستور ساخت', hint: 'جدول ۳ در ۳', icon: 'recipe', run: () => app.open('recipe') },
     { label: 'دیدن تاریخچه', hint: 'برگرداندن و دوباره‌کاری', icon: 'history', run: () => app.open('history') },
+    { label: 'تب‌های کریتیو', hint: 'چیدمان آیتم‌ها در تب بازی', icon: 'tabs', run: () => app.open('tabs') },
     { label: 'خروجی گرفتن', hint: 'ساختن فایل jar', icon: 'export', run: () => app.open('export') },
     { label: 'باز کردن دستیار', hint: 'تغییر زنده با مرور', icon: 'agent', run: () => app.open('agent') },
     { label: 'ذخیرهٔ پروژه', hint: 'Ctrl + S', icon: 'save', run: () => app.save() },
@@ -103,7 +107,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
@@ -135,6 +139,8 @@
         return 'جدول لوت';
       case 'tag_set':
         return 'تگ';
+      case 'creative_tab':
+        return 'تب کریتیو';
     }
   }
 
@@ -298,7 +304,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -474,6 +480,8 @@
             <TagPanel />
           {:else if app.screen === 'language'}
             <LanguagePanel />
+          {:else if app.screen === 'tabs'}
+            <CreativeTabsPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

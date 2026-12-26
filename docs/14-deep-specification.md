@@ -620,3 +620,24 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - `/api/lang/preview` exposes plural helpers to the language panel without
   moving logic into TypeScript. Explicit `LangEntry` overrides are applied
   last in `derived_lang()` so editing any key wins.
+
+## Stage 19 — creative tabs, search, object browser
+
+- `CreativeTabNode` IR (id, fa/en name, icon registry id, ordered items) with
+  `CreateCreativeTab`, `SetCreativeTabField` (`CreativeTabFieldUpdate`),
+  `RestoreCreativeTabState` commands; Persian field errors for duplicate,
+  missing or invalid item/icon refs; validation codes
+  `reference.tab_icon_missing`, `reference.tab_item_missing`,
+  `identity.tab_duplicate_item`.
+- Codegen generates `registry/ModCreativeTabs.java` using pinned Fabric
+  creative-tab API (`FabricCreativeModeTab.builder()` +
+  `BuiltInRegistries.CREATIVE_MODE_TAB`), translatable title keys
+  `itemGroup.<mod>.<path>` in `fa_ir`/`en_us`, deterministic item order, and
+  wires `ModCreativeTabs.register()` into the mod initializer.
+- `search.rs` provides Rust global search (`POST /api/search`) over fa/en/id
+  with ranking and timing; unit test proves a 500-object project searches
+  under 50 ms.
+- `CreativeTabsPanel.svelte` edits names/icon/items with drag reorder + undo;
+  `thumbs.ts` caches 64-entry LRU data-URL thumbnails (bounded RAM, no live
+  WebGL per object); object browser uses Rust search, Ctrl+F, ↑/↓/Enter
+  keyboard navigation and cached thumbnails.

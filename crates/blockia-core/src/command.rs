@@ -168,6 +168,15 @@ pub enum ModelFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum CreativeTabFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Icon(Option<String>),
+    Items(Vec<String>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -258,6 +267,21 @@ pub enum Command {
         x: u8,
         y: u8,
         value: Option<String>,
+    },
+    CreateCreativeTab {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        icon: Option<String>,
+        items: Option<Vec<String>>,
+    },
+    SetCreativeTabField {
+        uuid: String,
+        update: CreativeTabFieldUpdate,
+    },
+    /// Internal inverse patch: restore a creative tab verbatim.
+    RestoreCreativeTabState {
+        tab: crate::ir::CreativeTabNode,
     },
     SetProjectMeta {
         update: ProjectMetaUpdate,
@@ -568,6 +592,28 @@ impl Command {
                     "cell item resolves when set",
                 ],
                 ensures: vec!["grid length stays 9", "inverse restores previous cell"],
+            },
+            Command::CreateCreativeTab { .. } => CommandSpec {
+                name_en: "CreateCreativeTab",
+                label_fa: "تب کریتیو ساخته شد",
+                requires: vec![
+                    "valid registry id",
+                    "unique tab id",
+                    "fa or en name present",
+                ],
+                ensures: vec!["creative tab node exists", "items resolve when set"],
+            },
+            Command::SetCreativeTabField { .. } => CommandSpec {
+                name_en: "SetCreativeTabField",
+                label_fa: "تب کریتیو عوض شد",
+                requires: vec!["tab exists", "field value valid", "items/icon resolve"],
+                ensures: vec!["ordered items update", "inverse restores previous tab"],
+            },
+            Command::RestoreCreativeTabState { .. } => CommandSpec {
+                name_en: "RestoreCreativeTabState",
+                label_fa: "تب کریتیو برگشت",
+                requires: vec!["tab uuid matches"],
+                ensures: vec!["exact previous tab restored"],
             },
             Command::SetProjectMeta { .. } => CommandSpec {
                 name_en: "SetProjectMeta",
@@ -960,6 +1006,23 @@ impl Command {
                     .map(|r| r.id.clone())
                     .unwrap_or_default();
                 format!("جدول دستور ساخت «{name}» عوض شد")
+            }
+            Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
+            Command::SetCreativeTabField { uuid, update } => {
+                let name = project
+                    .creative_tab(uuid)
+                    .map(|t| t.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    CreativeTabFieldUpdate::NameFa(_) => "اسم فارسی",
+                    CreativeTabFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    CreativeTabFieldUpdate::Icon(_) => "آیکون",
+                    CreativeTabFieldUpdate::Items(_) => "چیدمان آیتم‌ها",
+                };
+                format!("{field} تب «{name}» عوض شد")
+            }
+            Command::RestoreCreativeTabState { tab } => {
+                format!("تب «{}» برگشت", tab.display_name())
             }
             Command::SetProjectMeta { update } => {
                 let field = match update {

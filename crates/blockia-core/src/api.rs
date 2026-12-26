@@ -152,6 +152,31 @@ pub struct LangPreviewResponse {
     pub en_count: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchRequest {
+    pub query: String,
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub uuid: String,
+    pub kind: String,
+    pub kind_fa: String,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResponse {
+    pub took_ms: f64,
+    pub results: Vec<SearchHit>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
