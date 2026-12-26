@@ -593,5 +593,39 @@
       "screen": "قلم‌موی بافت"
     },
     "pass": true
+  },
+  {
+    "name": "stage12-tools-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ساخت آیتم"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage12-tools-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ساخت آیتم"
+    },
+    "pass": true
   }
 ]

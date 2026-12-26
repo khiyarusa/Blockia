@@ -7,10 +7,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::{BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate};
+use crate::command::{
+    BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, ToolFieldUpdate,
+};
 use crate::ir::{
     BlockNode, FoodEffect, FoodProfileNode, ItemNode, ModProject, Node, Provenance, RecipeType,
-    TextureNode, registry_path, validate_registry_id,
+    TextureNode, ToolProfileNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
 
@@ -751,6 +753,48 @@ pub const KNOWN_CONTAINER_RETURNS: &[&str] = &[
     "minecraft:bucket",
 ];
 
+/// Common vanilla repair materials offered by the tool tier form.
+pub const KNOWN_TOOL_REPAIR_ITEMS: &[&str] = &[
+    "minecraft:iron_ingot",
+    "minecraft:copper_ingot",
+    "minecraft:gold_ingot",
+    "minecraft:diamond",
+    "minecraft:emerald",
+    "minecraft:netherite_ingot",
+    "minecraft:stick",
+    "minecraft:cobblestone",
+    "minecraft:oak_planks",
+    "minecraft:stone",
+    "minecraft:leather",
+    "minecraft:string",
+    "minecraft:flint",
+    "minecraft:feather",
+];
+
+pub fn validate_tool_repair(project: &ModProject, value: &str) -> Result<(), String> {
+    let id = value.trim();
+    if id.is_empty() {
+        return Err("آیتم تعمیر رو انتخاب کن تا بشه توی سندان درستش کرد.".to_string());
+    }
+    if validate_registry_id(id).is_err() {
+        return Err(
+            "شناسهٔ آیتم تعمیر درست نیست؛ شکلش باید شبیه «namespace:name» باشه.".to_string(),
+        );
+    }
+    if KNOWN_TOOL_REPAIR_ITEMS.contains(&id) {
+        return Ok(());
+    }
+    if id.starts_with(&format!("{}:", project.meta.mod_id)) {
+        if project.item_by_id(id).is_some() {
+            return Ok(());
+        }
+        return Err(format!("آیتم «{id}» توی پروژه پیدا نشد."));
+    }
+    Err(format!(
+        "آیتم «{id}» برای تعمیر پیدا نشد؛ یکی از آیتم‌های خودت یا مواد معمولی ماینکرفت رو انتخاب کن."
+    ))
+}
+
 pub fn effect_path(id: &str) -> Option<&str> {
     let rest = id.strip_prefix("minecraft:").unwrap_or(id);
     if KNOWN_MOB_EFFECTS.contains(&rest) {
@@ -1014,6 +1058,134 @@ fn validate_food(project: &ModProject, food: &FoodProfileNode, report: &mut Vali
     }
 }
 
+fn validate_tool(project: &ModProject, tool: &ToolProfileNode, report: &mut ValidationReport) {
+    let item_ok = matches!(project.nodes.get(&tool.item_uuid), Some(Node::Item(_)));
+    if !item_ok {
+        report.push(issue(
+            Severity::Error,
+            "reference.tool_item_missing",
+            Some(&tool.uuid),
+            "itemUuid",
+            "این ابزار به آیتمی وصل نیست که توی پروژه باشه. دوباره از توی آیتم‌ها انتخابش کن.",
+            "tool profile itemUuid does not resolve to an Item node",
+        ));
+    }
+    if !(0.1..=50.0).contains(&tool.mining_speed) || tool.mining_speed.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.tool_mining_speed",
+                Some(&tool.uuid),
+                "miningSpeed",
+                "سرعت کنده‌کاری باید بین ۰٫۱ تا ۵۰ باشه (سنگ ۴، آهن ۶، الماس ۸).",
+                "tool miningSpeed outside 0.1..=50 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۶",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::MiningSpeed(6.0),
+                }],
+            ),
+        );
+    }
+    if !(1..=10_000).contains(&tool.durability) {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.tool_durability",
+                Some(&tool.uuid),
+                "durability",
+                "دوام ابزار باید بین ۱ تا ۱۰۰۰۰ باشه (چوب ۵۹، آهن ۲۵۰، الماس ۱۵۶۱).",
+                "tool durability outside 1..=10000",
+            )
+            .with_fix(
+                "بذار روی ۲۵۰",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::Durability(250),
+                }],
+            ),
+        );
+    }
+    if tool.enchantability > 100 {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.tool_enchantability",
+                Some(&tool.uuid),
+                "enchantability",
+                "شانس جادویی باید بین ۰ تا ۱۰۰ باشه (سنگ ۵، طلا ۲۲).",
+                "tool enchantability > 100",
+            )
+            .with_fix(
+                "بذار روی ۱۴",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::Enchantability(14),
+                }],
+            ),
+        );
+    }
+    if !(-10.0..=50.0).contains(&tool.attack_damage) || tool.attack_damage.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.tool_attack_damage",
+                Some(&tool.uuid),
+                "attackDamage",
+                "آسیب ابزار باید بین -۱۰ تا ۵۰ باشه (شمشیر معمولی ۳).",
+                "tool attackDamage outside -10..=50 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۳",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::AttackDamage(3.0),
+                }],
+            ),
+        );
+    }
+    if !(-10.0..=10.0).contains(&tool.attack_speed) || tool.attack_speed.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.tool_attack_speed",
+                Some(&tool.uuid),
+                "attackSpeed",
+                "سرعت حمله باید بین -۱۰ تا ۱۰ باشه (شمشیر -۲٫۴ و کلنگ -۲٫۸).",
+                "tool attackSpeed outside -10..=10 or NaN",
+            )
+            .with_fix(
+                "بذار روی -۲٫۸",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::AttackSpeed(-2.8),
+                }],
+            ),
+        );
+    }
+    if let Err(err) = validate_tool_repair(project, &tool.repair_ingredient) {
+        report.push(
+            issue(
+                Severity::Error,
+                "reference.tool_repair",
+                Some(&tool.uuid),
+                "repairIngredient",
+                &err,
+                "tool repairIngredient does not resolve",
+            )
+            .with_fix(
+                "بذار آهن",
+                vec![Command::SetToolField {
+                    uuid: tool.uuid.clone(),
+                    update: ToolFieldUpdate::RepairIngredient("minecraft:iron_ingot".to_string()),
+                }],
+            ),
+        );
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -1086,7 +1258,10 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
     for node in project.nodes.values() {
         let kind = node.kind_name();
         let id = node.registry_id().to_string();
-        if !matches!(node, Node::LangEntry(_) | Node::FoodProfile(_)) {
+        if !matches!(
+            node,
+            Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_)
+        ) {
             if let Err(err) = validate_registry_id(&id) {
                 report.push(issue(
                     Severity::Error,
@@ -1124,6 +1299,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Texture(tex) => validate_texture(tex, &mut report),
             Node::Recipe(recipe) => validate_recipe(project, recipe, &mut report),
             Node::FoodProfile(food) => validate_food(project, food, &mut report),
+            Node::ToolProfile(tool) => validate_tool(project, tool, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -1273,6 +1449,13 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                 refs.push((
                     food.uuid.clone(),
                     "غذای آیتم".to_string(),
+                    vec!["itemUuid".to_string()],
+                ));
+            }
+            Node::ToolProfile(tool) if tool.item_uuid == node_uuid => {
+                refs.push((
+                    tool.uuid.clone(),
+                    format!("ابزار آیتم ({})", tool.tool_kind.label_fa()),
                     vec!["itemUuid".to_string()],
                 ));
             }
@@ -1732,6 +1915,165 @@ mod tests {
             .is_err()
         );
         // Undo everything: exact canonical JSON restore.
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_tools_project_is_clean() {
+        let project = crate::fixture::tools_project();
+        let report = validate_project(&project);
+        assert!(report.errors.is_empty(), "tool errors: {:?}", report.errors);
+        assert!(
+            report.warnings.is_empty(),
+            "tool warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn tool_ranges_point_at_exact_fields_and_fix_undo() {
+        let mut project = crate::fixture::tools_project();
+        let profile_uuid = crate::fixture::fixed_tools_pickaxe_profile_uuid();
+        if let Some(Node::ToolProfile(tool)) = project.nodes.get_mut(&profile_uuid) {
+            tool.mining_speed = 0.0;
+            tool.durability = 0;
+            tool.enchantability = 150;
+            tool.attack_damage = 99.0;
+            tool.attack_speed = 99.0;
+            tool.repair_ingredient = "fireforge:missing_shard".to_string();
+        }
+        let report = validate_project(&project);
+        for (code, field) in [
+            ("numeric.tool_mining_speed", "miningSpeed"),
+            ("numeric.tool_durability", "durability"),
+            ("numeric.tool_enchantability", "enchantability"),
+            ("numeric.tool_attack_damage", "attackDamage"),
+            ("numeric.tool_attack_speed", "attackSpeed"),
+            ("reference.tool_repair", "repairIngredient"),
+        ] {
+            let issue = report
+                .errors
+                .iter()
+                .find(|e| e.code == code)
+                .unwrap_or_else(|| panic!("missing {code} in {:?}", report.errors));
+            assert_eq!(issue.field, field);
+            assert_eq!(issue.node_uuid.as_deref(), Some(profile_uuid.as_str()));
+            assert!(issue.message_fa.contains(' '));
+        }
+        let fix = report
+            .errors
+            .iter()
+            .find(|e| e.code == "numeric.tool_durability")
+            .and_then(|e| e.fix.clone())
+            .expect("durability fix");
+        let mut bus = crate::bus::CommandBus::new(project);
+        bus.apply_transaction(
+            fix.commands,
+            crate::command::Actor::User,
+            Default::default(),
+        )
+        .expect("fix applies");
+        let after = validate_project(bus.project());
+        assert!(
+            !after
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.tool_durability")
+        );
+        assert!(bus.undo().expect("undo fix").is_some());
+        let restored = validate_project(bus.project());
+        assert!(
+            restored
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.tool_durability")
+        );
+    }
+
+    #[test]
+    fn attach_tool_set_fields_undo_exactly_and_delete_is_guarded() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let item_uuid = fixed_item_uuid();
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::AttachTool {
+                item_uuid: item_uuid.clone(),
+                kind: crate::ir::ToolKind::Pickaxe,
+            },
+            Actor::User,
+        )
+        .expect("attach tool");
+        let profile = bus
+            .project()
+            .tool_for_item(&item_uuid)
+            .cloned()
+            .expect("tool profile");
+        assert_eq!(profile.tier, crate::ir::ToolTier::Iron);
+        assert_eq!(profile.durability, 250);
+        assert_eq!(profile.repair_ingredient, "minecraft:iron_ingot");
+        bus.apply(
+            Command::SetToolField {
+                uuid: profile.uuid.clone(),
+                update: ToolFieldUpdate::Tier(crate::ir::ToolTier::Diamond),
+            },
+            Actor::User,
+        )
+        .expect("set tier");
+        let after_tier = bus.project().tool_for_item(&item_uuid).unwrap().clone();
+        assert_eq!(after_tier.tier, crate::ir::ToolTier::Diamond);
+        assert_eq!(after_tier.durability, 1561);
+        assert_eq!(after_tier.mining_speed, 8.0);
+        bus.apply(
+            Command::SetToolField {
+                uuid: profile.uuid.clone(),
+                update: ToolFieldUpdate::AttackDamage(4.5),
+            },
+            Actor::User,
+        )
+        .expect("set attack damage");
+        bus.apply(
+            Command::SetToolField {
+                uuid: profile.uuid.clone(),
+                update: ToolFieldUpdate::MiningSpeed(9.5),
+            },
+            Actor::User,
+        )
+        .expect("set mining speed");
+        assert!(
+            bus.apply(
+                Command::SetToolField {
+                    uuid: profile.uuid.clone(),
+                    update: ToolFieldUpdate::Durability(0),
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        assert!(
+            bus.apply(
+                Command::SetToolField {
+                    uuid: profile.uuid.clone(),
+                    update: ToolFieldUpdate::RepairIngredient("nope:missing".to_string()),
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        assert!(
+            bus.apply(
+                Command::DeleteNode {
+                    uuid: item_uuid.clone()
+                },
+                Actor::User
+            )
+            .is_err()
+        );
         while bus.can_undo() {
             bus.undo().expect("undo");
         }

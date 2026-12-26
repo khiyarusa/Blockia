@@ -287,6 +287,142 @@ impl FoodProfileNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolKind {
+    Pickaxe,
+    Axe,
+    Shovel,
+    Hoe,
+    Sword,
+    Bow,
+    Crossbow,
+}
+
+impl ToolKind {
+    pub fn is_projectile(self) -> bool {
+        matches!(self, ToolKind::Bow | ToolKind::Crossbow)
+    }
+
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            ToolKind::Pickaxe => "کلنگ",
+            ToolKind::Axe => "تبر",
+            ToolKind::Shovel => "بیل",
+            ToolKind::Hoe => "بیلچه",
+            ToolKind::Sword => "شمشیر",
+            ToolKind::Bow => "کمان",
+            ToolKind::Crossbow => "تیرکمان",
+        }
+    }
+}
+
+/// Tool material + behavior presets on an Item. Material numbers are stored
+/// explicitly so custom tiers never get hardcoded in generated Java.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolProfileNode {
+    pub uuid: NodeId,
+    pub item_uuid: NodeId,
+    pub tool_kind: ToolKind,
+    /// Mining level / preset family; also picks the vanilla incorrect-blocks tag.
+    pub tier: ToolTier,
+    pub mining_speed: f32,
+    pub durability: u32,
+    pub enchantability: u8,
+    /// Attack damage bonus passed to the vanilla tool/sword property helpers.
+    pub attack_damage: f32,
+    pub attack_speed: f32,
+    /// Item registry id used in the generated repair item tag.
+    pub repair_ingredient: String,
+}
+
+impl ToolProfileNode {
+    pub fn default_for(item_uuid: &str, kind: ToolKind) -> Self {
+        let (tier, speed, durability, ench) = match kind {
+            ToolKind::Bow => (ToolTier::Wood, 2.0, 384, 1),
+            ToolKind::Crossbow => (ToolTier::Wood, 2.0, 465, 1),
+            _ => (ToolTier::Iron, 6.0, 250, 14),
+        };
+        let (damage, attack_speed) = tool_kind_attack_defaults(kind);
+        Self {
+            uuid: uuid::Uuid::new_v4().to_string(),
+            item_uuid: item_uuid.to_string(),
+            tool_kind: kind,
+            tier,
+            mining_speed: speed,
+            durability,
+            enchantability: ench,
+            attack_damage: damage,
+            attack_speed,
+            repair_ingredient: "minecraft:iron_ingot".to_string(),
+        }
+    }
+
+    pub fn apply_tier_preset(&mut self, tier: ToolTier) {
+        self.tier = tier;
+        if !self.tool_kind.is_projectile() {
+            let preset = tool_tier_preset(tier);
+            self.mining_speed = preset.mining_speed;
+            self.durability = preset.durability;
+            self.enchantability = preset.enchantability;
+        }
+    }
+}
+
+pub struct ToolTierPreset {
+    pub mining_speed: f32,
+    pub durability: u32,
+    pub enchantability: u8,
+    pub attack_bonus: f32,
+}
+
+pub fn tool_tier_preset(tier: ToolTier) -> ToolTierPreset {
+    match tier {
+        ToolTier::Wood => ToolTierPreset {
+            mining_speed: 2.0,
+            durability: 59,
+            enchantability: 15,
+            attack_bonus: 0.0,
+        },
+        ToolTier::Stone => ToolTierPreset {
+            mining_speed: 4.0,
+            durability: 131,
+            enchantability: 5,
+            attack_bonus: 1.0,
+        },
+        ToolTier::Iron => ToolTierPreset {
+            mining_speed: 6.0,
+            durability: 250,
+            enchantability: 14,
+            attack_bonus: 2.0,
+        },
+        ToolTier::Diamond => ToolTierPreset {
+            mining_speed: 8.0,
+            durability: 1561,
+            enchantability: 10,
+            attack_bonus: 3.0,
+        },
+        ToolTier::Netherite => ToolTierPreset {
+            mining_speed: 9.0,
+            durability: 2031,
+            enchantability: 15,
+            attack_bonus: 4.0,
+        },
+    }
+}
+
+pub fn tool_kind_attack_defaults(kind: ToolKind) -> (f32, f32) {
+    match kind {
+        ToolKind::Pickaxe => (1.0, -2.8),
+        ToolKind::Axe => (6.0, -3.2),
+        ToolKind::Shovel => (1.5, -3.0),
+        ToolKind::Hoe => (0.0, -3.0),
+        ToolKind::Sword => (3.0, -2.4),
+        ToolKind::Bow | ToolKind::Crossbow => (0.0, 0.0),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -305,6 +441,7 @@ pub enum Node {
     Recipe(RecipeNode),
     LangEntry(LangEntryNode),
     FoodProfile(FoodProfileNode),
+    ToolProfile(ToolProfileNode),
 }
 
 impl Node {
@@ -316,6 +453,7 @@ impl Node {
             Node::Recipe(n) => &n.uuid,
             Node::LangEntry(n) => &n.uuid,
             Node::FoodProfile(n) => &n.uuid,
+            Node::ToolProfile(n) => &n.uuid,
         }
     }
 
@@ -327,6 +465,7 @@ impl Node {
             Node::Recipe(n) => &n.id,
             Node::LangEntry(n) => &n.key,
             Node::FoodProfile(n) => &n.item_uuid,
+            Node::ToolProfile(n) => &n.item_uuid,
         }
     }
 
@@ -338,6 +477,7 @@ impl Node {
             Node::Recipe(_) => "recipe",
             Node::LangEntry(_) => "lang_entry",
             Node::FoodProfile(_) => "food_profile",
+            Node::ToolProfile(_) => "tool_profile",
         }
     }
 
@@ -349,6 +489,7 @@ impl Node {
             Node::Recipe(_) => "دستور ساخت",
             Node::LangEntry(_) => "متن زبان",
             Node::FoodProfile(_) => "غذا",
+            Node::ToolProfile(_) => "ابزار",
         }
     }
 
@@ -372,6 +513,7 @@ impl Node {
             Node::Recipe(n) => n.id.clone(),
             Node::LangEntry(n) => n.key.clone(),
             Node::FoodProfile(n) => format!("غذای {}", n.item_uuid),
+            Node::ToolProfile(n) => format!("{} {}", n.tool_kind.label_fa(), n.item_uuid),
         }
     }
 }
@@ -457,6 +599,20 @@ impl ModProject {
     pub fn food_for_item(&self, item_uuid: &str) -> Option<&FoodProfileNode> {
         self.nodes.values().find_map(|n| match n {
             Node::FoodProfile(f) if f.item_uuid == item_uuid => Some(f),
+            _ => None,
+        })
+    }
+
+    pub fn tool_profile(&self, uuid: &str) -> Option<&ToolProfileNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::ToolProfile(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn tool_for_item(&self, item_uuid: &str) -> Option<&ToolProfileNode> {
+        self.nodes.values().find_map(|n| match n {
+            Node::ToolProfile(t) if t.item_uuid == item_uuid => Some(t),
             _ => None,
         })
     }

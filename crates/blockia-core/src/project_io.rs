@@ -632,7 +632,12 @@ pub fn node_ids(project: &ModProject) -> Vec<String> {
     let mut ids: Vec<String> = project
         .nodes
         .values()
-        .filter(|n| !matches!(n, Node::LangEntry(_)))
+        .filter(|n| {
+            !matches!(
+                n,
+                Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_)
+            )
+        })
         .map(|n| n.registry_id().to_string())
         .collect();
     ids.sort();

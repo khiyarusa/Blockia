@@ -30,6 +30,8 @@
         return 'متن زبان';
       case 'food_profile':
         return 'غذا';
+      case 'tool_profile':
+        return 'ابزار';
     }
   }
 
@@ -45,6 +47,12 @@
         ? `${parent.nameFa || parent.nameEn || parent.id} · غذا`
         : 'غذا';
     }
+    if (node.kind === 'tool_profile') {
+      const parent = app.node(node.itemUuid);
+      return parent && parent.kind === 'item'
+        ? `${parent.nameFa || parent.nameEn || parent.id} · ابزار`
+        : 'ابزار';
+    }
     return node.id;
   }
 
@@ -52,6 +60,7 @@
     if (!node) return 'project';
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'food_profile';
+    if (node.kind === 'tool_profile') return 'tool_profile';
     return node.id;
   }
 
@@ -60,6 +69,7 @@
     switch (node.kind) {
       case 'item':
       case 'food_profile':
+      case 'tool_profile':
         return 'item';
       case 'block':
         return 'block';
@@ -113,6 +123,14 @@
     animation: 'حرکت خوردن',
     sound: 'صدای خوردن',
     consumeParticles: 'ذره‌های خوردن',
+    kind: 'نوع ابزار',
+    tier: 'جنس ابزار',
+    miningSpeed: 'سرعت کنده‌کاری',
+    durability: 'دوام',
+    enchantability: 'شانس جادویی',
+    attackDamage: 'آسیب',
+    attackSpeed: 'سرعت حمله',
+    repairIngredient: 'آیتم تعمیر',
     itemUuid: 'آیتم'
   };
 
@@ -163,7 +181,9 @@
   }
 
   function parentTarget(node: Node | null): string | null {
-    if (node && node.kind === 'food_profile') return node.itemUuid;
+    if (node && (node.kind === 'food_profile' || node.kind === 'tool_profile')) {
+      return node.itemUuid;
+    }
     return node ? node.uuid : null;
   }
 

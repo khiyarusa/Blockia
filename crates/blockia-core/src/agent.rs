@@ -647,6 +647,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Texture(_) => "painter",
         Node::LangEntry(_) => "objects",
         Node::FoodProfile(_) => "item",
+        Node::ToolProfile(_) => "item",
     }
 }
 
@@ -658,6 +659,7 @@ fn describe_node(node: &Node) -> String {
         Node::Texture(t) => t.id.clone(),
         Node::LangEntry(l) => l.key.clone(),
         Node::FoodProfile(f) => format!("food:{}", f.item_uuid),
+        Node::ToolProfile(t) => format!("tool:{}:{}", t.tool_kind.label_fa(), t.item_uuid),
     }
 }
 
@@ -1551,6 +1553,13 @@ fn project_context(bridge: &Bridge) -> String {
             Node::FoodProfile(f) => json!({
                 "kind": "food_profile", "uuid": f.uuid, "itemUuid": f.item_uuid,
                 "hunger": f.hunger, "saturation": f.saturation, "eatTicks": f.eat_ticks
+            }),
+            Node::ToolProfile(t) => json!({
+                "kind": "tool_profile", "uuid": t.uuid, "itemUuid": t.item_uuid,
+                "toolKind": t.tool_kind, "tier": t.tier, "miningSpeed": t.mining_speed,
+                "durability": t.durability, "enchantability": t.enchantability,
+                "attackDamage": t.attack_damage, "attackSpeed": t.attack_speed,
+                "repairIngredient": t.repair_ingredient
             }),
         };
         nodes.push(value);

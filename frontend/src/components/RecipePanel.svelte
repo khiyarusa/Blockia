@@ -89,6 +89,7 @@
     if (node.kind === 'recipe') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
+    if (node.kind === 'tool_profile') return 'ابزار';
     return node.id;
   }
 

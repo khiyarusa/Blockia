@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte';
   import PixelSwatch from './PixelSwatch.svelte';
   import FoodPanel from './FoodPanel.svelte';
+  import ToolPanel from './ToolPanel.svelte';
 
 
   let creating = $state(false);
@@ -583,6 +584,7 @@
     </section>
 
     <FoodPanel itemUuid={item.uuid} />
+    <ToolPanel itemUuid={item.uuid} />
 
     <button
       class="expander"

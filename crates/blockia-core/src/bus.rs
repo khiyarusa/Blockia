@@ -8,16 +8,16 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, PixelPatch,
+    Actor, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, PixelPatch, ToolFieldUpdate,
 };
 use crate::ir::{
     BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode,
-    ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolTier, canonical_json,
-    registry_path, validate_registry_id,
+    ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode, ToolTier,
+    canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_food_sound, valid_hex_color, validate_container_return,
-    validate_project,
+    validate_project, validate_tool_repair,
 };
 use ts_rs::TS;
 
@@ -1316,7 +1316,10 @@ fn apply_step_inner(
                 )
                 .with_node(&uuid));
             };
-            if matches!(existing, Node::LangEntry(_) | Node::FoodProfile(_)) {
+            if matches!(
+                existing,
+                Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_)
+            ) {
                 return Err(BusError::requires(
                     "این شیء شناسهٔ مستقیم نداره؛ از خودِ فرمش ویرایش کن.",
                     Some("id"),
@@ -1333,7 +1336,7 @@ fn apply_step_inner(
                 Node::Block(_) => "block",
                 Node::Texture(_) => "texture",
                 Node::Recipe(_) => "recipe",
-                Node::LangEntry(_) | Node::FoodProfile(_) => unreachable!(),
+                Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
                 "{prefix_kind}.{}.{}",
@@ -1351,7 +1354,7 @@ fn apply_step_inner(
                 Node::Block(n) => n.id = new_id.clone(),
                 Node::Texture(n) => n.id = new_id.clone(),
                 Node::Recipe(n) => n.id = new_id.clone(),
-                Node::LangEntry(_) | Node::FoodProfile(_) => unreachable!(),
+                Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
             // Rewrite explicit lang keys that follow the registry id.
@@ -1597,6 +1600,170 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::AttachTool { item_uuid, kind } => {
+            let Some(item) = project.item(&item_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این آیتم پیدا نشد؛ شاید حذف شده.",
+                    Some("itemUuid"),
+                    format!("item {item_uuid} not found"),
+                ));
+            };
+            if let Some(existing) = project.tool_for_item(&item_uuid) {
+                return Err(BusError::requires(
+                    "این آیتم از قبل ابزاره؛ همون بخش ابزار رو ویرایش کن.",
+                    Some("itemUuid"),
+                    format!("tool profile {} already attached", existing.uuid),
+                ));
+            }
+            let mut node = ToolProfileNode::default_for(&item_uuid, kind);
+            let uuid = create_uuid();
+            node.uuid = uuid.clone();
+            let label_fa = format!("آیتم «{}» شد {}", item.display_name(), kind.label_fa());
+            project.nodes.insert(uuid.clone(), Node::ToolProfile(node));
+            let linked = project
+                .tool_for_item(&item_uuid)
+                .map(|t| t.uuid == uuid)
+                .unwrap_or(false);
+            if !linked {
+                return Err(BusError::ensures(
+                    "پروفایل ابزار به آیتم وصل نشد.",
+                    Some("itemUuid"),
+                    "tool profile link postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetToolField { uuid, update } => {
+            let Some(existing) = project.tool_profile(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این پروفایل ابزار پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("tool profile {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                ToolFieldUpdate::Kind(v) => updated.tool_kind = *v,
+                ToolFieldUpdate::Tier(v) => updated.apply_tier_preset(*v),
+                ToolFieldUpdate::MiningSpeed(v) => {
+                    if !(0.1..=50.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "سرعت کنده‌کاری باید بین ۰٫۱ تا ۵۰ باشه.",
+                            Some("miningSpeed"),
+                            "tool miningSpeed outside 0.1..=50 or NaN",
+                        ));
+                    }
+                    updated.mining_speed = *v;
+                }
+                ToolFieldUpdate::Durability(v) => {
+                    if !(1..=10_000).contains(v) {
+                        return Err(BusError::requires(
+                            "دوام ابزار باید بین ۱ تا ۱۰۰۰۰ باشه.",
+                            Some("durability"),
+                            "tool durability outside 1..=10000",
+                        ));
+                    }
+                    updated.durability = *v;
+                }
+                ToolFieldUpdate::Enchantability(v) => {
+                    if *v > 100 {
+                        return Err(BusError::requires(
+                            "شانس جادویی باید بین ۰ تا ۱۰۰ باشه.",
+                            Some("enchantability"),
+                            "tool enchantability > 100",
+                        ));
+                    }
+                    updated.enchantability = *v;
+                }
+                ToolFieldUpdate::AttackDamage(v) => {
+                    if !(-10.0..=50.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "آسیب ابزار باید بین -۱۰ تا ۵۰ باشه.",
+                            Some("attackDamage"),
+                            "tool attackDamage outside -10..=50 or NaN",
+                        ));
+                    }
+                    updated.attack_damage = *v;
+                }
+                ToolFieldUpdate::AttackSpeed(v) => {
+                    if !(-10.0..=10.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "سرعت حمله باید بین -۱۰ تا ۱۰ باشه.",
+                            Some("attackSpeed"),
+                            "tool attackSpeed outside -10..=10 or NaN",
+                        ));
+                    }
+                    updated.attack_speed = *v;
+                }
+                ToolFieldUpdate::RepairIngredient(v) => {
+                    validate_tool_repair(project, v).map_err(|err| {
+                        BusError::requires(
+                            err,
+                            Some("repairIngredient"),
+                            "invalid tool repair item",
+                        )
+                    })?;
+                    updated.repair_ingredient = v.clone();
+                }
+            }
+            let item_name = project
+                .item(&existing.item_uuid)
+                .map(|i| i.display_name())
+                .unwrap_or_default();
+            let label_fa = format!("{} ابزار «{}» عوض شد", tool_field_fa(&update), item_name);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::ToolProfile(updated));
+            if !matches!(project.nodes.get(&uuid), Some(Node::ToolProfile(_))) {
+                return Err(BusError::ensures(
+                    "تغییر ابزار اعمال نشد.",
+                    None,
+                    "tool postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreToolState {
+                    tool: existing.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreToolState { tool } => {
+            let uuid = tool.uuid.clone();
+            let Some(existing) = project.tool_profile(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این پروفایل ابزار پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("tool profile {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let label_fa = format!("ابزار «{}» برگشت", uuid);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::ToolProfile(tool.clone()));
+            if project.tool_profile(&uuid) != Some(&tool) {
+                return Err(BusError::ensures(
+                    "برگرداندن ابزار انجام نشد.",
+                    None,
+                    "restore tool state postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreToolState { tool: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::DeleteNode { uuid } => {
             let Some(existing) = project.nodes.get(&uuid).cloned() else {
                 return Err(BusError::requires(
@@ -1663,6 +1830,19 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+    }
+}
+
+fn tool_field_fa(update: &ToolFieldUpdate) -> &'static str {
+    match update {
+        ToolFieldUpdate::Kind(_) => "نوع",
+        ToolFieldUpdate::Tier(_) => "جنس",
+        ToolFieldUpdate::MiningSpeed(_) => "سرعت کنده‌کاری",
+        ToolFieldUpdate::Durability(_) => "دوام",
+        ToolFieldUpdate::Enchantability(_) => "شانس جادویی",
+        ToolFieldUpdate::AttackDamage(_) => "آسیب",
+        ToolFieldUpdate::AttackSpeed(_) => "سرعت حمله",
+        ToolFieldUpdate::RepairIngredient(_) => "آیتم تعمیر",
     }
 }
 

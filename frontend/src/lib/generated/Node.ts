@@ -5,5 +5,6 @@ import type { ItemNode } from "./ItemNode";
 import type { LangEntryNode } from "./LangEntryNode";
 import type { RecipeNode } from "./RecipeNode";
 import type { TextureNode } from "./TextureNode";
+import type { ToolProfileNode } from "./ToolProfileNode";
 
-export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode;
+export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode;

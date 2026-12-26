@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ir::{
     BlockShape, BlockTool, FoodAnimation, FoodEffect, Node, Provenance, Rarity, RecipeType,
-    ToolTier,
+    ToolKind, ToolTier,
 };
 use ts_rs::TS;
 
@@ -101,6 +101,19 @@ pub enum FoodFieldUpdate {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ToolFieldUpdate {
+    Kind(ToolKind),
+    Tier(ToolTier),
+    MiningSpeed(f32),
+    Durability(u32),
+    Enchantability(u8),
+    AttackDamage(f32),
+    AttackSpeed(f32),
+    RepairIngredient(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "cmd", rename_all_fields = "camelCase")]
 pub enum Command {
     CreateItem {
@@ -187,6 +200,19 @@ pub enum Command {
     /// Internal inverse patch: restore a food profile verbatim.
     RestoreFoodState {
         food: crate::ir::FoodProfileNode,
+    },
+    /// Attach a ToolProfile to an existing item. Defaults mirror vanilla iron.
+    AttachTool {
+        item_uuid: String,
+        kind: ToolKind,
+    },
+    SetToolField {
+        uuid: String,
+        update: ToolFieldUpdate,
+    },
+    /// Internal inverse patch: restore a tool profile verbatim.
+    RestoreToolState {
+        tool: crate::ir::ToolProfileNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -394,6 +420,40 @@ impl Command {
                 requires: vec!["food profile exists"],
                 ensures: vec!["food profile restored verbatim"],
             },
+            Command::AttachTool { .. } => CommandSpec {
+                name_en: "AttachTool",
+                label_fa: "ابزار به آیتم اضافه شد",
+                requires: vec![
+                    "item exists",
+                    "item has no tool profile yet",
+                    "kind is a supported tool/weapon preset",
+                ],
+                ensures: vec![
+                    "tool profile node exists linked to item",
+                    "inverse removes the profile exactly",
+                ],
+            },
+            Command::SetToolField { .. } => CommandSpec {
+                name_en: "SetToolField",
+                label_fa: "تنظیم ابزار آیتم عوض شد",
+                requires: vec![
+                    "tool profile exists",
+                    "kind/tier known",
+                    "mining speed 0.1..=50, durability 1..=10000, enchantability 0..=100",
+                    "attack damage -10..=50, attack speed -10..=10",
+                    "repair ingredient resolves",
+                ],
+                ensures: vec![
+                    "tool field has new value",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::RestoreToolState { .. } => CommandSpec {
+                name_en: "RestoreToolState",
+                label_fa: "ابزار آیتم برگشت",
+                requires: vec!["tool profile exists"],
+                ensures: vec!["tool profile restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -562,6 +622,39 @@ impl Command {
                     .map(|i| i.display_name())
                     .unwrap_or_default();
                 format!("غذای «{name}» برگشت")
+            }
+            Command::AttachTool { item_uuid, kind } => {
+                let name = project
+                    .item(item_uuid)
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                format!("آیتم «{name}» شد {}", kind.label_fa())
+            }
+            Command::SetToolField { uuid, update } => {
+                let name = project
+                    .tool_profile(uuid)
+                    .and_then(|t| project.item(&t.item_uuid))
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ToolFieldUpdate::Kind(_) => "نوع ابزار",
+                    ToolFieldUpdate::Tier(_) => "جنس ابزار",
+                    ToolFieldUpdate::MiningSpeed(_) => "سرعت کنده‌کاری",
+                    ToolFieldUpdate::Durability(_) => "دوام",
+                    ToolFieldUpdate::Enchantability(_) => "شانس جادویی",
+                    ToolFieldUpdate::AttackDamage(_) => "آسیب",
+                    ToolFieldUpdate::AttackSpeed(_) => "سرعت حمله",
+                    ToolFieldUpdate::RepairIngredient(_) => "آیتم تعمیر",
+                };
+                format!("{field} ابزار «{name}» عوض شد")
+            }
+            Command::RestoreToolState { tool } => {
+                let name = project
+                    .tool_profile(&tool.uuid)
+                    .and_then(|t| project.item(&t.item_uuid))
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                format!("ابزار «{name}» برگشت")
             }
             Command::DeleteNode { uuid } => {
                 let name = project

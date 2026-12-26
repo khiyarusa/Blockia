@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::ir::{
     BlockNode, BlockShape, BlockTool, FoodAnimation, FoodEffect, FoodProfileNode, ItemNode,
     LangEntryNode, ModProject, Node, ProjectMeta, Provenance, Rarity, RecipeNode, RecipeType,
-    TextureNode, ToolTier,
+    TextureNode, ToolKind, ToolProfileNode, ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -254,4 +254,182 @@ pub fn food_project() -> ModProject {
 /// Backwards-compatible alias used by tests/screens.
 pub fn slice_project_with_food() -> ModProject {
     food_project()
+}
+
+pub fn fixed_tools_texture_uuid() -> String {
+    "b1111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_tools_shard_uuid() -> String {
+    "b2222222-2222-4222-8222-222222222222".to_string()
+}
+pub fn fixed_tools_pickaxe_uuid() -> String {
+    "b3333333-3333-4333-8333-333333333333".to_string()
+}
+pub fn fixed_tools_sword_uuid() -> String {
+    "b4444444-4444-4444-8444-444444444444".to_string()
+}
+pub fn fixed_tools_bow_uuid() -> String {
+    "b5555555-5555-4555-8555-555555555555".to_string()
+}
+pub fn fixed_tools_crossbow_uuid() -> String {
+    "b6666666-6666-4666-8666-666666666666".to_string()
+}
+pub fn fixed_tools_pickaxe_profile_uuid() -> String {
+    "b7777777-7777-4777-8777-777777777777".to_string()
+}
+pub fn fixed_tools_sword_profile_uuid() -> String {
+    "b8888888-8888-4888-8888-888888888888".to_string()
+}
+pub fn fixed_tools_bow_profile_uuid() -> String {
+    "b9999999-9999-4999-8999-999999999999".to_string()
+}
+pub fn fixed_tools_crossbow_profile_uuid() -> String {
+    "baaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_string()
+}
+
+/// Golden tools mod: custom-tier pickaxe (repair uses a mod item), sword,
+/// bow and crossbow presets. No Mojang assets.
+pub fn tools_project() -> ModProject {
+    let mut meta = ProjectMeta::new("fireforge", "آهنگری آتش", "Fireforge");
+    meta.description_fa = "ابزار و سلاح‌های گرم و تیز برای ماجراجویی.".to_string();
+    meta.description_en = "Warm, sharp tools and weapons for adventure.".to_string();
+    let mut project = ModProject::new(meta);
+    let tex_uuid = fixed_tools_texture_uuid();
+    let texture = TextureNode {
+        uuid: tex_uuid.clone(),
+        id: "fireforge:item/ember_shard".to_string(),
+        size: 16,
+        pixels: ember_pixels(16),
+        palette: ember_palette(),
+        provenance: Provenance {
+            source: "procedural".to_string(),
+            author: "سازندهٔ خودکار بلاکیا".to_string(),
+            license: "CC0-1.0".to_string(),
+            url: None,
+            date: "2026-12-26".to_string(),
+            note: "بافت اصلی برای فیکسچر ابزار طلایی".to_string(),
+        },
+    };
+    project
+        .nodes
+        .insert(texture.uuid.clone(), Node::Texture(texture));
+    let shard_uuid = fixed_tools_shard_uuid();
+    let shard = ItemNode {
+        uuid: shard_uuid.clone(),
+        id: "fireforge:ember_shard".to_string(),
+        name_fa: "خردهٔ اخگر".to_string(),
+        name_en: "Ember Shard".to_string(),
+        max_stack: 64,
+        rarity: Rarity::Common,
+        glint: false,
+        fire_resistant: false,
+        lore: vec!["با این خرده می‌شه ابزارها رو توی سندان تعمیر کرد.".to_string()],
+        tooltip_color: None,
+        texture_ref: Some(tex_uuid.clone()),
+        creative_tab: "fireforge".to_string(),
+    };
+    project.nodes.insert(shard.uuid.clone(), Node::Item(shard));
+
+    let make_item = |uuid: &str, id: &str, fa: &str, en: &str| ItemNode {
+        uuid: uuid.to_string(),
+        id: id.to_string(),
+        name_fa: fa.to_string(),
+        name_en: en.to_string(),
+        max_stack: 1,
+        rarity: Rarity::Uncommon,
+        glint: false,
+        fire_resistant: false,
+        lore: Vec::new(),
+        tooltip_color: None,
+        texture_ref: Some(tex_uuid.clone()),
+        creative_tab: "fireforge".to_string(),
+    };
+    let pickaxe_uuid = fixed_tools_pickaxe_uuid();
+    let pickaxe = make_item(
+        &pickaxe_uuid,
+        "fireforge:ember_pickaxe",
+        "کلنگ اخگر",
+        "Ember Pickaxe",
+    );
+    project
+        .nodes
+        .insert(pickaxe.uuid.clone(), Node::Item(pickaxe));
+    let sword_uuid = fixed_tools_sword_uuid();
+    let sword = make_item(
+        &sword_uuid,
+        "fireforge:ember_sword",
+        "شمشیر اخگر",
+        "Ember Sword",
+    );
+    project.nodes.insert(sword.uuid.clone(), Node::Item(sword));
+    let bow_uuid = fixed_tools_bow_uuid();
+    let bow = make_item(&bow_uuid, "fireforge:ember_bow", "کمان اخگر", "Ember Bow");
+    project.nodes.insert(bow.uuid.clone(), Node::Item(bow));
+    let crossbow_uuid = fixed_tools_crossbow_uuid();
+    let crossbow = make_item(
+        &crossbow_uuid,
+        "fireforge:ember_crossbow",
+        "تیرکمان اخگر",
+        "Ember Crossbow",
+    );
+    project
+        .nodes
+        .insert(crossbow.uuid.clone(), Node::Item(crossbow));
+
+    let profiles = [
+        ToolProfileNode {
+            uuid: fixed_tools_pickaxe_profile_uuid(),
+            item_uuid: pickaxe_uuid,
+            tool_kind: ToolKind::Pickaxe,
+            tier: ToolTier::Diamond,
+            mining_speed: 9.5,
+            durability: 1800,
+            enchantability: 18,
+            attack_damage: 1.5,
+            attack_speed: -2.6,
+            repair_ingredient: "fireforge:ember_shard".to_string(),
+        },
+        ToolProfileNode {
+            uuid: fixed_tools_sword_profile_uuid(),
+            item_uuid: sword_uuid,
+            tool_kind: ToolKind::Sword,
+            tier: ToolTier::Iron,
+            mining_speed: 6.0,
+            durability: 250,
+            enchantability: 14,
+            attack_damage: 3.0,
+            attack_speed: -2.4,
+            repair_ingredient: "fireforge:ember_shard".to_string(),
+        },
+        ToolProfileNode {
+            uuid: fixed_tools_bow_profile_uuid(),
+            item_uuid: bow_uuid,
+            tool_kind: ToolKind::Bow,
+            tier: ToolTier::Wood,
+            mining_speed: 2.0,
+            durability: 384,
+            enchantability: 1,
+            attack_damage: 0.0,
+            attack_speed: 0.0,
+            repair_ingredient: "fireforge:ember_shard".to_string(),
+        },
+        ToolProfileNode {
+            uuid: fixed_tools_crossbow_profile_uuid(),
+            item_uuid: crossbow_uuid,
+            tool_kind: ToolKind::Crossbow,
+            tier: ToolTier::Wood,
+            mining_speed: 2.0,
+            durability: 465,
+            enchantability: 1,
+            attack_damage: 0.0,
+            attack_speed: 0.0,
+            repair_ingredient: "fireforge:ember_shard".to_string(),
+        },
+    ];
+    for profile in profiles {
+        project
+            .nodes
+            .insert(profile.uuid.clone(), Node::ToolProfile(profile));
+    }
+    project
 }

@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "initialOk": true,
+  "persianExplanations": true,
+  "kindChangeOk": true,
+  "tierPresetOk": true,
+  "miningSpeedOk": true,
+  "durabilityOk": true,
+  "enchantOk": true,
+  "damageOk": true,
+  "speedOk": true,
+  "repairChangeOk": true,
+  "repairUndoOk": true,
+  "validationRejects": true,
+  "bowPresetOk": true,
+  "crossbowOk": true,
+  "attachFlowOk": true,
+  "initial": {
+    "attackDamage": 1.5,
+    "attackSpeed": -2.5999999046325684,
+    "durability": 1800,
+    "enchantability": 18,
+    "itemUuid": "b3333333-3333-4333-8333-333333333333",
+    "kind": "tool_profile",
+    "miningSpeed": 9.5,
+    "repairIngredient": "fireforge:ember_shard",
+    "tier": "diamond",
+    "toolKind": "pickaxe",
+    "uuid": "b7777777-7777-4777-8777-777777777777"
+  }
+}

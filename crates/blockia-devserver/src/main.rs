@@ -53,6 +53,7 @@ fn main() {
     let mut dist = PathBuf::from("frontend/dist");
     let mut demo = false;
     let mut food_demo = false;
+    let mut tools_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -73,6 +74,9 @@ fn main() {
             "--food-demo" => {
                 food_demo = true;
             }
+            "--tools-demo" => {
+                tools_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -85,7 +89,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if food_demo {
+    let mut bridge = if tools_demo {
+        Bridge::new_tools_demo()
+    } else if food_demo {
         Bridge::new_food_demo()
     } else if demo {
         Bridge::new_demo()

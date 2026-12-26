@@ -288,6 +288,62 @@ fn sorted_ids(project: &ModProject, kind: &str) -> Vec<String> {
     ids
 }
 
+fn summon_armor_stand_holding(
+    stdin: &mut impl Write,
+    rx: &mpsc::Receiver<String>,
+    log_lines: &mut Vec<String>,
+    x: i32,
+    z: i32,
+    tag: &str,
+    item_id: &str,
+) -> bool {
+    let _ = send_command(
+        stdin,
+        rx,
+        log_lines,
+        &format!("setblock {x} 100 {z} minecraft:stone"),
+        Duration::from_secs(30),
+    );
+    let summon = send_command(
+        stdin,
+        rx,
+        log_lines,
+        &format!(
+            "summon armor_stand {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{item_id}\",count:1}}}}}}"
+        ),
+        Duration::from_secs(30),
+    )
+    .unwrap_or_default();
+    summon.contains("Summoned")
+}
+
+fn item_predicate_check(
+    stdin: &mut impl Write,
+    rx: &mpsc::Receiver<String>,
+    log_lines: &mut Vec<String>,
+    selector: &str,
+    predicate: &str,
+) -> String {
+    let mut response = String::new();
+    for attempt in 0..15 {
+        response = send_command(
+            stdin,
+            rx,
+            log_lines,
+            &format!("execute if items entity {selector} {predicate}"),
+            Duration::from_secs(30),
+        )
+        .unwrap_or_default();
+        if !response.contains("No entity was found") {
+            break;
+        }
+        if attempt < 14 {
+            thread::sleep(Duration::from_millis(200));
+        }
+    }
+    response
+}
+
 /// Run the exported jar on a fresh headless Fabric server and assert that the
 /// server reaches Done, the mod loads, every registered id resolves, recipes
 /// load, and the server shuts down cleanly.
@@ -428,7 +484,7 @@ pub fn run_boot_test(
             &rx,
             &mut log_lines,
             "forceload add 0 0",
-            Duration::from_secs(10),
+            Duration::from_secs(30),
         );
         thread::sleep(Duration::from_millis(700));
         let blocks = sorted_ids(project, "block");
@@ -448,7 +504,7 @@ pub fn run_boot_test(
                 &rx,
                 &mut log_lines,
                 &format!("setblock {x} 100 {z} {id}"),
-                Duration::from_secs(10),
+                Duration::from_secs(30),
             )
             .unwrap_or_default();
             let ok = response.contains("Changed the block") || response.contains("Successfully");
@@ -466,7 +522,7 @@ pub fn run_boot_test(
                 &rx,
                 &mut log_lines,
                 &format!("summon item {x} 100 {z} {{Item:{{id:\"{id}\",count:1}}}}"),
-                Duration::from_secs(10),
+                Duration::from_secs(30),
             )
             .unwrap_or_default();
             let ok = response.contains("Summoned");
@@ -501,7 +557,7 @@ pub fn run_boot_test(
                 &rx,
                 &mut log_lines,
                 &format!("setblock {x} 100 {z} minecraft:stone"),
-                Duration::from_secs(10),
+                Duration::from_secs(30),
             );
             let summon = send_command(
                 &mut stdin,
@@ -511,7 +567,7 @@ pub fn run_boot_test(
                     "summon armor_stand {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{}\",count:1}}}}}}",
                     item.id
                 ),
-                Duration::from_secs(10),
+                Duration::from_secs(30),
             )
             .unwrap_or_default();
             if !summon.contains("Summoned") {
@@ -541,27 +597,62 @@ pub fn run_boot_test(
                 2
             };
             for predicate in checks.iter().take(check_count) {
-                let mut response = String::new();
-                for attempt in 0..15 {
-                    response = send_command(
-                        &mut stdin,
-                        &rx,
-                        &mut log_lines,
-                        &format!("execute if items entity {selector} {predicate}"),
-                        Duration::from_secs(10),
-                    )
-                    .unwrap_or_default();
-                    if !response.contains("No entity was found") {
-                        break;
-                    }
-                    if attempt < 14 {
-                        thread::sleep(Duration::from_millis(200));
-                    }
-                }
+                let response =
+                    item_predicate_check(&mut stdin, &rx, &mut log_lines, &selector, predicate);
                 if !response.contains("Test passed") {
                     components_ok = false;
                     failures.push(format!(
                         "{}: component check failed for {predicate} ({})",
+                        item.id,
+                        response.trim()
+                    ));
+                }
+            }
+        }
+        // Tool/weapon assertions: custom tier material values become real
+        // durability/tool/weapon components, and projectile presets boot.
+        let tool_profiles: Vec<&crate::ir::ToolProfileNode> = project
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::ToolProfile(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        for (index, tool) in tool_profiles.iter().enumerate() {
+            let Some(Node::Item(item)) = project.nodes.get(&tool.item_uuid) else {
+                components_ok = false;
+                failures.push(format!("{}: tool item missing", tool.item_uuid));
+                continue;
+            };
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let tag = format!("blockia_tool_{index}");
+            if !summon_armor_stand_holding(&mut stdin, &rx, &mut log_lines, x, z, &tag, &item.id) {
+                components_ok = false;
+                failures.push(format!("{}: tool armor stand summon failed", item.id));
+                continue;
+            }
+            let selector =
+                format!("@e[type=minecraft:armor_stand,tag={tag},limit=1] weapon.mainhand");
+            let mut checks = vec![format!(
+                "{}[minecraft:max_damage={}]",
+                item.id, tool.durability
+            )];
+            if tool.tool_kind.is_projectile() {
+                checks.push(item.id.clone());
+            } else {
+                checks.push(format!("{}[minecraft:tool]", item.id));
+                checks.push(format!("{}[minecraft:weapon]", item.id));
+            }
+            for predicate in &checks {
+                let response =
+                    item_predicate_check(&mut stdin, &rx, &mut log_lines, &selector, predicate);
+                if !response.contains("Test passed") {
+                    components_ok = false;
+                    failures.push(format!(
+                        "{}: tool check failed for {predicate} ({})",
                         item.id,
                         response.trim()
                     ));
@@ -574,7 +665,7 @@ pub fn run_boot_test(
                 &rx,
                 &mut log_lines,
                 &format!("recipe give @a {id}"),
-                Duration::from_secs(10),
+                Duration::from_secs(30),
             )
             .unwrap_or_default();
             // A loaded recipe parses the id first and then reports no player;

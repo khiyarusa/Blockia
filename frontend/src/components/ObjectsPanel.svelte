@@ -55,6 +55,7 @@
   function nodeId(node: Node): string {
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return node.itemUuid;
+    if (node.kind === 'tool_profile') return node.itemUuid;
     return node.id;
   }
 
@@ -64,6 +65,7 @@
     }
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
+    if (node.kind === 'tool_profile') return 'ابزار';
     return node.id;
   }
 
@@ -81,6 +83,8 @@
         return 'متن زبان';
       case 'food_profile':
         return 'غذا';
+      case 'tool_profile':
+        return 'ابزار';
     }
   }
 

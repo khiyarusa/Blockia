@@ -822,16 +822,53 @@ fn food_properties_java(project: &ModProject, food: &crate::ir::FoodProfileNode)
     out
 }
 
+fn tool_tier_incorrect_tag(tier: ToolTier) -> &'static str {
+    match tier {
+        ToolTier::Wood => "BlockTags.INCORRECT_FOR_WOODEN_TOOL",
+        ToolTier::Stone => "BlockTags.INCORRECT_FOR_STONE_TOOL",
+        ToolTier::Iron => "BlockTags.INCORRECT_FOR_IRON_TOOL",
+        ToolTier::Diamond => "BlockTags.INCORRECT_FOR_DIAMOND_TOOL",
+        ToolTier::Netherite => "BlockTags.INCORRECT_FOR_NETHERITE_TOOL",
+    }
+}
+
+fn tool_kind_method(kind: crate::ir::ToolKind) -> Option<&'static str> {
+    match kind {
+        crate::ir::ToolKind::Pickaxe => Some("pickaxe"),
+        crate::ir::ToolKind::Axe => Some("axe"),
+        crate::ir::ToolKind::Shovel => Some("shovel"),
+        crate::ir::ToolKind::Hoe => Some("hoe"),
+        crate::ir::ToolKind::Sword => Some("sword"),
+        crate::ir::ToolKind::Bow | crate::ir::ToolKind::Crossbow => None,
+    }
+}
+
 fn items_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
     let main = main_class(mod_id);
     let items = sorted_items(project);
     let blocks = sorted_blocks(project);
+    let mut material_defs = String::new();
     let mut body = String::new();
     for item in &items {
         let path = item_path(item);
         let field = upper_snake(&path);
+        let tool = project.tool_for_item(&item.uuid);
+        let material_field = format!("{field}_MATERIAL");
+        if let Some(tool) = tool {
+            if !tool.tool_kind.is_projectile() {
+                let bonus = crate::ir::tool_tier_preset(tool.tier).attack_bonus;
+                material_defs.push_str(&format!(
+                    "\tprivate static final ToolMaterial {material_field} = new ToolMaterial({}, {}, {}, {}, {}, TagKey.create(Registries.ITEM, {main}.id(\"{path}_repair\")));\n",
+                    tool_tier_incorrect_tag(tool.tier),
+                    tool.durability,
+                    java_float(tool.mining_speed),
+                    java_float(bonus),
+                    tool.enchantability
+                ));
+            }
+        }
         // Item.Properties is a builder passed to the Item constructor.
         let props_expr = {
             let mut p = format!("new Item.Properties().stacksTo({})", item.max_stack);
@@ -844,13 +881,34 @@ fn items_java(project: &ModProject) -> String {
             if let Some(food) = project.food_for_item(&item.uuid) {
                 p.push_str(&food_properties_java(project, food));
             }
+            if let Some(tool) = tool {
+                let repair_tag =
+                    format!("TagKey.create(Registries.ITEM, {main}.id(\"{path}_repair\"))");
+                if let Some(method) = tool_kind_method(tool.tool_kind) {
+                    p.push_str(&format!(
+                        ".{method}({material_field}, {}, {})",
+                        java_float(tool.attack_damage),
+                        java_float(tool.attack_speed)
+                    ));
+                } else {
+                    p.push_str(&format!(
+                        ".durability({}).repairable({repair_tag}).enchantable({})",
+                        tool.durability, tool.enchantability
+                    ));
+                }
+            }
             p.push_str(&format!(
                 ".setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))"
             ));
             p
         };
+        let ctor = match tool.map(|t| t.tool_kind) {
+            Some(crate::ir::ToolKind::Bow) => "BowItem",
+            Some(crate::ir::ToolKind::Crossbow) => "CrossbowItem",
+            _ => "Item",
+        };
         body.push_str(&format!(
-            "\tpublic static final Item {field} = register(\"{path}\", new Item({props_expr}));\n"
+            "\tpublic static final Item {field} = register(\"{path}\", new {ctor}({props_expr}));\n"
         ));
     }
     for block in &blocks {
@@ -860,6 +918,11 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModBlocks.{field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))));\n"
         ));
     }
+    let full_body = if material_defs.is_empty() {
+        body
+    } else {
+        format!("{material_defs}\n{body}")
+    };
     let mut extra_imports = String::new();
     if !blocks.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
@@ -867,6 +930,31 @@ fn items_java(project: &ModProject) -> String {
     }
     if items.iter().any(|i| i.rarity != crate::ir::Rarity::Common) {
         extra_imports.push_str("import net.minecraft.world.item.Rarity;\n");
+    }
+    let tool_profiles: Vec<&crate::ir::ToolProfileNode> = items
+        .iter()
+        .filter_map(|i| project.tool_for_item(&i.uuid))
+        .collect();
+    if !tool_profiles.is_empty() {
+        extra_imports.push_str("import net.minecraft.tags.TagKey;\n");
+        if tool_profiles.iter().any(|t| t.tool_kind.is_projectile()) {
+            if tool_profiles
+                .iter()
+                .any(|t| matches!(t.tool_kind, crate::ir::ToolKind::Bow))
+            {
+                extra_imports.push_str("import net.minecraft.world.item.BowItem;\n");
+            }
+            if tool_profiles
+                .iter()
+                .any(|t| matches!(t.tool_kind, crate::ir::ToolKind::Crossbow))
+            {
+                extra_imports.push_str("import net.minecraft.world.item.CrossbowItem;\n");
+            }
+        }
+        if tool_profiles.iter().any(|t| !t.tool_kind.is_projectile()) {
+            extra_imports.push_str("import net.minecraft.tags.BlockTags;\n");
+            extra_imports.push_str("import net.minecraft.world.item.ToolMaterial;\n");
+        }
     }
     let food_profiles: Vec<&crate::ir::FoodProfileNode> = items
         .iter()
@@ -903,7 +991,7 @@ import net.minecraft.world.item.Item;\n\
 public final class ModItems {{\n\
 \tprivate ModItems() {{}}\n\
 \n\
-{body}\n\
+{full_body}\n\
 \tprivate static Item register(String name, Item item) {{\n\
 \t\treturn Registry.register(BuiltInRegistries.ITEM, {main}.id(name), item);\n\
 \t}}\n\
@@ -912,7 +1000,8 @@ public final class ModItems {{\n\
 \t\t// Registration happens at class-load time; this forces initialization.\n\
 \t}}\n\
 }}\n",
-        extra_imports = extra_imports
+        extra_imports = extra_imports,
+        full_body = full_body
     )
 }
 
@@ -1270,6 +1359,21 @@ fn api_notes(project: &ModProject) -> String {
         Node::Item(item) => project.food_for_item(&item.uuid).is_some(),
         _ => false,
     });
+    let has_tool = project.nodes.values().any(|n| match n {
+        Node::Item(item) => project.tool_for_item(&item.uuid).is_some(),
+        _ => false,
+    });
+    if has_tool {
+        for api in [
+            "`net.minecraft.world.item.ToolMaterial` — custom tier durability, speed, enchantability, repair tag",
+            "`net.minecraft.tags.TagKey` — generated repair item tag and material tags",
+            "`net.minecraft.tags.BlockTags` — incorrect-blocks-for-drops material tags",
+            "`net.minecraft.world.item.BowItem` — bow behavior preset",
+            "`net.minecraft.world.item.CrossbowItem` — crossbow behavior preset",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if has_food {
         for api in [
             "`net.minecraft.world.food.FoodProperties` — nutrition/saturation/can-eat component",
@@ -1370,6 +1474,19 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
     }
     for (path, bytes) in recipe_files(project)? {
         files.insert(resource(path), bytes);
+    }
+    for item in sorted_items(project) {
+        if let Some(tool) = project.tool_for_item(&item.uuid) {
+            let path = item_path(item);
+            let json = serde_json::json!({
+                "replace": false,
+                "values": [tool.repair_ingredient]
+            });
+            files.insert(
+                resource(format!("data/{mod_id}/tags/item/{path}_repair.json")),
+                pretty_json(&json),
+            );
+        }
     }
     for (path, bytes) in lang_files(project) {
         files.insert(resource(path), bytes);
@@ -1529,6 +1646,65 @@ mod tests {
                 "golden drift in {path}: re-run with UPDATE_GOLDEN=1 and review the diff"
             );
         }
+    }
+
+    #[test]
+    fn tools_project_matches_committed_golden_sources() {
+        let project = crate::fixture::tools_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/tools-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
+            assert_eq!(&actual, bytes, "tools golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn tool_item_java_uses_custom_tier_and_presets() {
+        let project = crate::fixture::tools_project();
+        let files = project_files(&project).unwrap();
+        let java = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/fireforge/registry/ModItems.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(java.contains(
+            "new ToolMaterial(BlockTags.INCORRECT_FOR_DIAMOND_TOOL, 1800, 9.50f, 3.00f, 18,"
+        ));
+        assert!(java.contains(".pickaxe(EMBER_PICKAXE_MATERIAL, 1.50f, -2.60f)"));
+        assert!(java.contains(".sword(EMBER_SWORD_MATERIAL, 3.00f, -2.40f)"));
+        assert!(java.contains("new BowItem("));
+        assert!(java.contains("new CrossbowItem("));
+        assert!(java.contains("stacksTo(1)"));
+        assert!(
+            files.contains_key(
+                "src/main/resources/data/fireforge/tags/item/ember_pickaxe_repair.json"
+            )
+        );
+        let tag: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/data/fireforge/tags/item/ember_pickaxe_repair.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tag["values"], serde_json::json!(["fireforge:ember_shard"]));
+        let apis = String::from_utf8(files.get("BLOCKIA-APIS.md").unwrap().clone()).unwrap();
+        assert!(apis.contains("ToolMaterial") && apis.contains("BowItem"));
     }
 
     #[test]

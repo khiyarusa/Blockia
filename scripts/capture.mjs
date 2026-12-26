@@ -3,7 +3,7 @@
 // Spawns the Rust devserver against the built frontend, drives real screens,
 // saves PNGs to screenshots/ and writes screenshots/visual-report.json.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '../frontend/node_modules/playwright/index.mjs';
@@ -154,6 +154,30 @@ const scenarios = [
       if (el) el.scrollIntoView({ block: 'start' });
     }
   },
+  {
+    name: 'stage12-tools-1280x800',
+    width: 1280,
+    height: 800,
+    tools: true,
+    screen: 'item',
+    select: 'fireforge:ember_pickaxe',
+    eval: () => {
+      const el = document.querySelector('[data-testid="tool-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage12-tools-1024x640',
+    width: 1024,
+    height: 640,
+    tools: true,
+    screen: 'item',
+    select: 'fireforge:ember_pickaxe',
+    eval: () => {
+      const el = document.querySelector('[data-testid="tool-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {
@@ -196,6 +220,7 @@ async function startServer(mode, port) {
   const args = ['--port', String(port), '--dist', resolve(root, 'frontend/dist')];
   if (mode === 'demo') args.push('--demo');
   if (mode === 'food') args.push('--food-demo');
+  if (mode === 'tools') args.push('--tools-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -271,13 +296,24 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;
   for (const mode of modes) servers.set(mode, await startServer(mode, port++));
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
-  const report = [];
+  let report = [];
+  const reportPath = resolve(outDir, 'visual-report.json');
+  if (only.length && existsSync(reportPath)) {
+    try {
+      const existing = JSON.parse(readFileSync(reportPath, 'utf8'));
+      if (Array.isArray(existing)) {
+        report = existing.filter((entry) => !only.includes(entry.name));
+      }
+    } catch {
+      // start a fresh report if the previous one is unreadable
+    }
+  }
   let failed = false;
 
   for (const sc of selected) {
@@ -296,7 +332,7 @@ async function run() {
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
 
-    if (sc.demo && !sc.food) {
+    if (sc.demo && !sc.food && !sc.tools) {
       await page.evaluate(async () => {
         await fetch('/api/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       });
@@ -363,7 +399,7 @@ async function run() {
 
   await browser.close();
   for (const proc of servers.values()) proc.kill();
-  writeFileSync(resolve(outDir, 'visual-report.json'), JSON.stringify(report, null, 2) + '\n');
+  writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
   if (failed) process.exit(1);
 }
 

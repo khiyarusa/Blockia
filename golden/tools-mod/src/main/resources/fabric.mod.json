@@ -1,0 +1,26 @@
+{
+  "authors": [
+    "سازندهٔ مود"
+  ],
+  "depends": {
+    "fabric-api": "*",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
+    "minecraft": "~26.4.1"
+  },
+  "description": "Warm, sharp tools and weapons for adventure.",
+  "entrypoints": {
+    "client": [
+      "com.blockia.fireforge.client.FireforgeClient"
+    ],
+    "main": [
+      "com.blockia.fireforge.FireforgeMod"
+    ]
+  },
+  "environment": "*",
+  "id": "fireforge",
+  "license": "All Rights Reserved",
+  "name": "Fireforge",
+  "schemaVersion": 1,
+  "version": "${version}"
+}
