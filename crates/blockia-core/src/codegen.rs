@@ -2543,13 +2543,11 @@ mod tests {
         assert_eq!(pickaxe["replace"], false);
         let values = pickaxe["values"].as_array().unwrap();
         assert_eq!(values, &vec![serde_json::json!("firecraft:ember_block")]);
-        assert_eq!(
-            files
+        assert!(
+            !files
                 .get("src/main/resources/data/minecraft/tags/block/needs_iron_tool.json")
                 .unwrap()
-                .len()
-                > 0,
-            true
+                .is_empty()
         );
         let item_tag: serde_json::Value = serde_json::from_slice(
             files

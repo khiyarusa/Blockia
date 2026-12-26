@@ -2728,7 +2728,7 @@ mod tests {
         let fix = warning.fix.clone().expect("replace fix");
         bus.apply_transaction(fix.commands, Actor::User, Default::default())
             .expect("apply fix");
-        assert_eq!(bus.project().tag_set(&uuid).unwrap().replace, false);
+        assert!(!bus.project().tag_set(&uuid).unwrap().replace);
         // Toggle a member on/off with one undo.
         bus.apply(
             Command::ToggleTagMember {
