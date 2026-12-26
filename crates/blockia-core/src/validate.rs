@@ -1985,6 +1985,49 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
         ));
     }
 
+    // --- Language completeness: missing fa/en strings are never silent ---
+    let lang_report = crate::language::lang_report(project);
+    for row in &lang_report.entries {
+        if row.missing_fa && !row.missing_en {
+            report.push(issue(
+                Severity::Warning,
+                "lang.missing_fa",
+                None,
+                &format!("lang.{}", row.key),
+                &format!(
+                    "ترجمهٔ فارسی برای «{}» خالیه؛ توی بازی همین متن انگلیسی یا خالی نشون داده می‌شه. از بخش زبان پُرش کن.",
+                    row.key
+                ),
+                &format!("lang key {} missing fa text", row.key),
+            ));
+        }
+        if row.missing_en && !row.missing_fa {
+            report.push(issue(
+                Severity::Warning,
+                "lang.missing_en",
+                None,
+                &format!("lang.{}", row.key),
+                &format!(
+                    "ترجمهٔ انگلیسی برای «{}» خالیه؛ بازیکن‌های انگلیسی‌زبان متن درست نمی‌بینن. از بخش زبان پُرش کن.",
+                    row.key
+                ),
+                &format!("lang key {} missing en text", row.key),
+            ));
+        }
+    }
+    if project.meta.description_fa.trim().is_empty()
+        || project.meta.description_en.trim().is_empty()
+    {
+        report.push(issue(
+            Severity::Warning,
+            "identity.description_lang",
+            None,
+            "meta.description",
+            "توضیح مود باید هم فارسی و هم انگلیسی داشته باشه تا توی صفحهٔ مود هر دو زبان درست دیده بشه.",
+            "mod description missing fa or en",
+        ));
+    }
+
     // --- Identity: uniqueness per registry kind -------------------------
     let mut registry_ids: BTreeMap<(&'static str, String), &str> = BTreeMap::new();
     for node in project.nodes.values() {

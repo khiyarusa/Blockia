@@ -13,6 +13,7 @@ export type ScreenName =
   | 'model'
   | 'loot'
   | 'tags'
+  | 'language'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -82,6 +83,7 @@ class AppStore {
           'model',
           'loot',
           'tags',
+          'language',
           'block',
           'painter',
           'recipe',

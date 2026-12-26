@@ -1110,10 +1110,14 @@ impl ModProject {
                         }
                     }
                 }
-                Node::LangEntry(l) => {
-                    map.insert(l.key.clone(), (l.fa.clone(), l.en.clone()));
-                }
                 _ => {}
+            }
+        }
+        // Explicit LangEntry nodes act as overrides and are applied last so
+        // editing any language key in the wizard always wins.
+        for node in self.nodes.values() {
+            if let Node::LangEntry(l) = node {
+                map.insert(l.key.clone(), (l.fa.clone(), l.en.clone()));
             }
         }
         map

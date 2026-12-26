@@ -484,7 +484,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Authoring: inline fields + table; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
-- Commands: `SetLangEntry` — each with requires/ensures/inverse and Persian history
+- Commands: `SetLangEntry`, `SetProjectMeta` (stage 18: fa/en meta, version, authors, license) — each with requires/ensures/inverse and Persian history
   label (docs/01, docs/09).
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the
@@ -605,3 +605,18 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `data.shape_unimplemented`.
 - Performance lint: `perf.oversized_texture`, `perf.palette_large`.
 - Legal lint: `legal.provenance_missing`.
+
+
+## Stage 18 — language and naming wizard
+
+- `language.rs` owns Persian plural/count helpers (`fa_plural`, `fa_count`,
+  ZWNJ-correct), English plural/count helpers and the derived language
+  report. Missing fa/en strings are listed in `Snapshot.langReport` and
+  warned in validation (`lang.missing_fa` / `lang.missing_en`) when only one
+  side is missing; never silently exported.
+- `SetProjectMeta` typed command with `ProjectMetaUpdate` (nameFa, nameEn,
+  descriptionFa, descriptionEn, version, authors, license) validates at the
+  exact field in Persian and records inverse/undo.
+- `/api/lang/preview` exposes plural helpers to the language panel without
+  moving logic into TypeScript. Explicit `LangEntry` overrides are applied
+  last in `derived_lang()` so editing any key wins.

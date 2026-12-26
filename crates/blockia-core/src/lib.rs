@@ -20,6 +20,7 @@ pub mod export;
 pub mod family;
 pub mod fixture;
 pub mod ir;
+pub mod language;
 pub mod loot;
 pub mod project_io;
 pub mod suggest;
@@ -139,6 +140,9 @@ mod tests {
         api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
         api::LootSimRequest::export_all(&cfg).expect("export LootSimRequest");
         api::LootSimResponse::export_all(&cfg).expect("export LootSimResponse");
+        api::LangReport::export_all(&cfg).expect("export LangReport");
+        api::LangPreviewRequest::export_all(&cfg).expect("export LangPreviewRequest");
+        api::LangPreviewResponse::export_all(&cfg).expect("export LangPreviewResponse");
     }
 
     #[test]

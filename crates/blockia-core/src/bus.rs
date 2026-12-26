@@ -9,7 +9,8 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, ModelFieldUpdate, PixelPatch, TagFieldUpdate, ToolFieldUpdate,
+    LootFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, TagFieldUpdate,
+    ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
@@ -508,6 +509,14 @@ fn require_food_effect(effect: &FoodEffect, index: usize) -> Result<(), BusError
         ));
     }
     Ok(())
+}
+
+fn valid_version(value: &str) -> bool {
+    let parts: Vec<&str> = value.trim().split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn apply_step(project: &mut ModProject, command: Command) -> Result<AppliedStep, BusError> {
@@ -1422,6 +1431,82 @@ fn apply_step_inner(
                     value: old_value,
                 },
                 label_fa: format!("خانهٔ ({},{}) دستور ساخت عوض شد", x + 1, y + 1),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetProjectMeta { update } => {
+            let meta = project.meta.clone();
+            let inverse_update = match &update {
+                ProjectMetaUpdate::NameFa(_) => ProjectMetaUpdate::NameFa(meta.name_fa.clone()),
+                ProjectMetaUpdate::NameEn(_) => ProjectMetaUpdate::NameEn(meta.name_en.clone()),
+                ProjectMetaUpdate::DescriptionFa(_) => {
+                    ProjectMetaUpdate::DescriptionFa(meta.description_fa.clone())
+                }
+                ProjectMetaUpdate::DescriptionEn(_) => {
+                    ProjectMetaUpdate::DescriptionEn(meta.description_en.clone())
+                }
+                ProjectMetaUpdate::Version(_) => ProjectMetaUpdate::Version(meta.version.clone()),
+                ProjectMetaUpdate::Authors(_) => ProjectMetaUpdate::Authors(meta.authors.clone()),
+                ProjectMetaUpdate::License(_) => ProjectMetaUpdate::License(meta.license.clone()),
+            };
+            let _ = (&meta, &update);
+            let mut next = meta.clone();
+            match &update {
+                ProjectMetaUpdate::NameFa(v) => next.name_fa = v.trim().to_string(),
+                ProjectMetaUpdate::NameEn(v) => next.name_en = v.trim().to_string(),
+                ProjectMetaUpdate::DescriptionFa(v) => next.description_fa = v.trim().to_string(),
+                ProjectMetaUpdate::DescriptionEn(v) => next.description_en = v.trim().to_string(),
+                ProjectMetaUpdate::Version(v) => {
+                    if !valid_version(v) {
+                        return Err(BusError::requires(
+                            "نسخه باید شبیه 1.0.0 باشه؛ سه عدد با نقطه.",
+                            Some("version"),
+                            format!("invalid version {v:?}"),
+                        ));
+                    }
+                    next.version = v.trim().to_string();
+                }
+                ProjectMetaUpdate::Authors(v) => {
+                    let cleaned: Vec<String> = v
+                        .iter()
+                        .map(|a| a.trim().to_string())
+                        .filter(|a| !a.is_empty())
+                        .collect();
+                    if cleaned.is_empty() {
+                        return Err(BusError::requires(
+                            "حداقل اسم یه سازنده رو بنویس.",
+                            Some("authors"),
+                            "authors all empty",
+                        ));
+                    }
+                    next.authors = cleaned;
+                }
+                ProjectMetaUpdate::License(v) => {
+                    if v.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "مشخص کن مودت با چه مجوزی منتشر می‌شه.",
+                            Some("license"),
+                            "license empty",
+                        ));
+                    }
+                    next.license = v.trim().to_string();
+                }
+            }
+            if next.name_fa.trim().is_empty() && next.name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم فارسی یا انگلیسی برای مودت بنویس.",
+                    Some("nameFa"),
+                    "nameFa and nameEn both empty",
+                ));
+            }
+            project.meta = next;
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetProjectMeta {
+                    update: inverse_update,
+                },
+                label_fa,
                 label_en: spec.name_en.to_string(),
             })
         }

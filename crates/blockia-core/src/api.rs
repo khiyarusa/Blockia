@@ -117,6 +117,41 @@ pub struct BootView {
     pub duration_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LangRow {
+    pub key: String,
+    pub fa: String,
+    pub en: String,
+    pub missing_fa: bool,
+    pub missing_en: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LangReport {
+    pub entries: Vec<LangRow>,
+    pub missing_fa: Vec<String>,
+    pub missing_en: Vec<String>,
+    pub complete: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LangPreviewRequest {
+    pub word: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LangPreviewResponse {
+    pub fa_plural: String,
+    pub fa_count: String,
+    pub en_plural: String,
+    pub en_count: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -140,6 +175,8 @@ pub struct Snapshot {
     pub loot_json: std::collections::BTreeMap<String, String>,
     /// Derived tag/datapack files (path -> JSON text) for view only in UI.
     pub tag_files: std::collections::BTreeMap<String, String>,
+    /// Derived fa/en language table and explicit missing translation list.
+    pub lang_report: LangReport,
     pub last_error: Option<BusError>,
 }
 

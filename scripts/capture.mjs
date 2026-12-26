@@ -335,7 +335,26 @@ const scenarios = [
         palette: ['#102419', '#1c4429', '#2f6b3a', '#4f9451', '#9acb75']
       }
     ]
-  }
+  },
+  {
+    name: 'stage18-language-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'language',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 350 }]
+  },
+  {
+    name: 'stage18-language-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'language',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 350 }]
+  },
+
 ];
 
 async function startServer(mode, port) {

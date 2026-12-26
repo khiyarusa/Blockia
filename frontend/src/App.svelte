@@ -21,6 +21,7 @@
   import ModelPanel from './components/ModelPanel.svelte';
   import LootPanel from './components/LootPanel.svelte';
   import TagPanel from './components/TagPanel.svelte';
+  import LanguagePanel from './components/LanguagePanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -30,6 +31,7 @@
     { id: 'recipe', icon: 'recipe', label: 'دستور ساخت' },
     { id: 'loot', icon: 'loot', label: 'جدول لوت' },
     { id: 'tags', icon: 'tag', label: 'تگ‌ها' },
+    { id: 'language', icon: 'book', label: 'زبان و اسم‌ها' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -44,6 +46,7 @@
     model: { title: 'ویرایش مدل جعبه‌ای', icon: 'model' },
     loot: { title: 'جدول لوت', icon: 'loot' },
     tags: { title: 'تگ‌ها و دیتاپک', icon: 'tag' },
+    language: { title: 'زبان و اسم‌ها', icon: 'book' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -295,7 +298,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -469,6 +472,8 @@
             <LootPanel />
           {:else if app.screen === 'tags'}
             <TagPanel />
+          {:else if app.screen === 'language'}
+            <LanguagePanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

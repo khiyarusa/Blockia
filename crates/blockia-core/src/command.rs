@@ -167,6 +167,18 @@ pub enum ModelFieldUpdate {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ProjectMetaUpdate {
+    NameFa(String),
+    NameEn(String),
+    DescriptionFa(String),
+    DescriptionEn(String),
+    Version(String),
+    Authors(Vec<String>),
+    License(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "cmd", rename_all_fields = "camelCase")]
 pub enum Command {
     CreateItem {
@@ -246,6 +258,9 @@ pub enum Command {
         x: u8,
         y: u8,
         value: Option<String>,
+    },
+    SetProjectMeta {
+        update: ProjectMetaUpdate,
     },
     SetLangEntry {
         key: String,
@@ -553,6 +568,20 @@ impl Command {
                     "cell item resolves when set",
                 ],
                 ensures: vec!["grid length stays 9", "inverse restores previous cell"],
+            },
+            Command::SetProjectMeta { .. } => CommandSpec {
+                name_en: "SetProjectMeta",
+                label_fa: "مشخصات پروژه عوض شد",
+                requires: vec![
+                    "name fa or en non-empty",
+                    "version like 1.0.0",
+                    "license non-empty",
+                    "authors has at least one non-empty name",
+                ],
+                ensures: vec![
+                    "project meta field updated",
+                    "inverse restores previous meta",
+                ],
             },
             Command::SetLangEntry { .. } => CommandSpec {
                 name_en: "SetLangEntry",
@@ -931,6 +960,18 @@ impl Command {
                     .map(|r| r.id.clone())
                     .unwrap_or_default();
                 format!("جدول دستور ساخت «{name}» عوض شد")
+            }
+            Command::SetProjectMeta { update } => {
+                let field = match update {
+                    ProjectMetaUpdate::NameFa(_) => "اسم فارسی مود",
+                    ProjectMetaUpdate::NameEn(_) => "اسم انگلیسی مود",
+                    ProjectMetaUpdate::DescriptionFa(_) => "توضیح فارسی مود",
+                    ProjectMetaUpdate::DescriptionEn(_) => "توضیح انگلیسی مود",
+                    ProjectMetaUpdate::Version(_) => "نسخهٔ مود",
+                    ProjectMetaUpdate::Authors(_) => "سازنده‌های مود",
+                    ProjectMetaUpdate::License(_) => "مجوز مود",
+                };
+                format!("{field} عوض شد")
             }
             Command::SetLangEntry { key, .. } => format!("متن «{key}» ذخیره شد"),
             Command::RenameRegistryId { uuid, new_id } => {

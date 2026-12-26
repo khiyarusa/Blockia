@@ -370,6 +370,7 @@ impl Bridge {
             block_tags,
             loot_json,
             tag_files,
+            lang_report: crate::language::lang_report(project),
             last_error: self.last_error.clone(),
         }
     }
@@ -439,6 +440,20 @@ impl Bridge {
                         .unwrap(),
                     )
                 }
+                Err(e) => (400, json!({"error": e.to_string()})),
+            },
+            ("POST", "/api/lang/preview") => match serde_json::from_str::<LangPreviewRequest>(body)
+            {
+                Ok(req) => (
+                    200,
+                    serde_json::to_value(LangPreviewResponse {
+                        fa_plural: crate::language::fa_plural(&req.word),
+                        fa_count: crate::language::fa_count(req.count, &req.word),
+                        en_plural: crate::language::en_plural(&req.word, req.count),
+                        en_count: crate::language::en_count(req.count, &req.word),
+                    })
+                    .unwrap(),
+                ),
                 Err(e) => (400, json!({"error": e.to_string()})),
             },
             ("POST", "/api/demo/load") => {

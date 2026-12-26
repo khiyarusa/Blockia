@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "reportComplete": true,
+  "humanCopy": true,
+  "completePill": 1,
+  "metaEditOk": true,
+  "metaUndoOk": true,
+  "missingOk": true,
+  "fillResolvesMissing": true,
+  "entryUndoOk": true,
+  "restoreOk": true,
+  "tooltipOk": true,
+  "pluralOk": true,
+  "suggestOk": true,
+  "rejectsOk": true
+}

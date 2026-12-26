@@ -5,6 +5,7 @@ import type { BusError } from "./BusError";
 import type { ExportView } from "./ExportView";
 import type { FocusHint } from "./FocusHint";
 import type { HistoryItem } from "./HistoryItem";
+import type { LangReport } from "./LangReport";
 import type { ModProject } from "./ModProject";
 import type { ValidationReport } from "./ValidationReport";
 
@@ -24,4 +25,8 @@ lootJson: { [key in string]: string },
 /**
  * Derived tag/datapack files (path -> JSON text) for view only in UI.
  */
-tagFiles: { [key in string]: string }, lastError: BusError | null, };
+tagFiles: { [key in string]: string }, 
+/**
+ * Derived fa/en language table and explicit missing translation list.
+ */
+langReport: LangReport, lastError: BusError | null, };
