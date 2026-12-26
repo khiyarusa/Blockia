@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "humanCopy": true,
+  "chipsBefore": 0,
+  "shapesOk": true,
+  "inheritedOk": true,
+  "propsOk": true,
+  "tagsOk": true,
+  "cleanValidation": true,
+  "chipsAfter": 9,
+  "uiAfter": true,
+  "filesOk": true,
+  "tagsDiskOk": true,
+  "javaOk": true,
+  "tierOk": true,
+  "dupRejected": true,
+  "undoOk": true,
+  "redoOk": true,
+  "bbmodelRoundTrip": "unit test fixture sample.bbmodel (Rust cargo test bbmodel::tests)"
+}

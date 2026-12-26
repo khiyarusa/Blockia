@@ -1,0 +1,196 @@
+{
+  "variants": {
+    "facing=east,half=bottom,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=east,half=bottom,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=east,half=bottom,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=east,half=bottom,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=east,half=bottom,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=east,half=bottom,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=east,half=bottom,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=east,half=bottom,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=east,half=top,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=east,half=top,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=bottom,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=north,half=bottom,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=north,half=bottom,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=north,half=bottom,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=north,half=bottom,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=north,half=bottom,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=north,half=bottom,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=north,half=bottom,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=north,half=top,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=north,half=top,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=bottom,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=south,half=bottom,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=south,half=bottom,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=south,half=bottom,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=south,half=bottom,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=south,half=bottom,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=south,half=bottom,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=south,half=bottom,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=south,half=top,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=south,half=top,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=bottom,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=west,half=bottom,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=west,half=bottom,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=west,half=bottom,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor"
+    },
+    "facing=west,half=bottom,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=west,half=bottom,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=west,half=bottom,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=west,half=bottom,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_open"
+    },
+    "facing=west,half=top,open=false,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=false,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=false,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=false,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=true,powered=false,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=true,powered=false,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=true,powered=true,waterlogged=false": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    },
+    "facing=west,half=top,open=true,powered=true,waterlogged=true": {
+      "model": "firecraft:block/ember_block_trapdoor_top"
+    }
+  }
+}

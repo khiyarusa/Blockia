@@ -137,6 +137,7 @@ jobs:
           node scripts/food-boot-test.mjs
           node scripts/tools-boot-test.mjs
           node scripts/armor-boot-test.mjs
+          node scripts/family-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -151,6 +152,8 @@ jobs:
             boot-logs/stage12-tools-boot.json
             boot-logs/stage13-armor-boot.log
             boot-logs/stage13-armor-boot.json
+            boot-logs/stage14-family-boot.log
+            boot-logs/stage14-family-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -188,6 +191,7 @@ jobs:
           node scripts/food-test.mjs
           node scripts/tools-test.mjs
           node scripts/armor-test.mjs
+          node scripts/family-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

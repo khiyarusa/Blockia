@@ -88,16 +88,343 @@ fn block_model_json(project: &ModProject, block: &BlockNode) -> serde_json::Valu
     })
 }
 
+fn textured_model(parent: &str, keys: &[&str], texture: &str) -> serde_json::Value {
+    let mut textures = serde_json::Map::new();
+    for key in keys {
+        textures.insert((*key).to_string(), serde_json::json!(texture));
+    }
+    serde_json::json!({
+        "parent": parent,
+        "textures": serde_json::Value::Object(textures)
+    })
+}
+
 fn blockstate_json(project: &ModProject, block: &BlockNode) -> serde_json::Value {
     let mod_id = &project.meta.mod_id;
     let path = block_path(block);
-    serde_json::json!({
-        "variants": {
-            "": {
-                "model": format!("{mod_id}:block/{path}")
+    let model = |suffix: &str| format!("{mod_id}:block/{path}{suffix}");
+    match block.shape {
+        BlockShape::Cube | BlockShape::Pane | BlockShape::Custom => serde_json::json!({
+            "variants": {
+                "": {
+                    "model": model("")
+                }
             }
+        }),
+        BlockShape::Slab => serde_json::json!({
+            "variants": {
+                "type=bottom": { "model": model("") },
+                "type=top": { "model": model("_top") },
+                "type=double": { "model": model("_double") }
+            }
+        }),
+        BlockShape::Stair => {
+            let mut variants = serde_json::Map::new();
+            for facing in ["north", "east", "south", "west"] {
+                for half in ["bottom", "top"] {
+                    for shape in [
+                        "straight",
+                        "inner_left",
+                        "inner_right",
+                        "outer_left",
+                        "outer_right",
+                    ] {
+                        let suffix = if shape.starts_with("inner") {
+                            "_inner"
+                        } else if shape.starts_with("outer") {
+                            "_outer"
+                        } else {
+                            ""
+                        };
+                        variants.insert(
+                            format!("facing={facing},half={half},shape={shape}"),
+                            serde_json::json!({ "model": model(suffix) }),
+                        );
+                    }
+                }
+            }
+            serde_json::json!({ "variants": serde_json::Value::Object(variants) })
         }
-    })
+        BlockShape::Wall => {
+            let mut parts = vec![serde_json::json!({
+                "when": { "up": "true" },
+                "apply": { "model": model("_post") }
+            })];
+            for dir in ["north", "east", "south", "west"] {
+                parts.push(serde_json::json!({
+                    "when": { dir: "low" },
+                    "apply": { "model": model("_side") }
+                }));
+                parts.push(serde_json::json!({
+                    "when": { dir: "tall" },
+                    "apply": { "model": model("_side_tall") }
+                }));
+            }
+            serde_json::json!({ "multipart": parts })
+        }
+        BlockShape::Fence => {
+            let mut parts = vec![serde_json::json!({
+                "apply": { "model": model("_post") }
+            })];
+            for dir in ["north", "east", "south", "west"] {
+                parts.push(serde_json::json!({
+                    "when": { dir: "true" },
+                    "apply": { "model": model("_side") }
+                }));
+            }
+            serde_json::json!({ "multipart": parts })
+        }
+        BlockShape::FenceGate => {
+            let mut variants = serde_json::Map::new();
+            for facing in ["north", "east", "south", "west"] {
+                for in_wall in ["false", "true"] {
+                    for open in ["false", "true"] {
+                        let suffix = match (in_wall, open) {
+                            ("false", "false") => "",
+                            ("false", "true") => "_open",
+                            ("true", "false") => "_wall",
+                            _ => "_wall_open",
+                        };
+                        variants.insert(
+                            format!("facing={facing},in_wall={in_wall},open={open}"),
+                            serde_json::json!({ "model": model(suffix) }),
+                        );
+                    }
+                }
+            }
+            serde_json::json!({ "variants": serde_json::Value::Object(variants) })
+        }
+        BlockShape::Door => {
+            let mut variants = serde_json::Map::new();
+            for facing in ["north", "east", "south", "west"] {
+                for half in ["lower", "upper"] {
+                    for hinge in ["left", "right"] {
+                        for open in ["false", "true"] {
+                            for powered in ["false", "true"] {
+                                let suffix = if half == "lower" { "_bottom" } else { "_top" };
+                                variants.insert(
+                                    format!("facing={facing},half={half},hinge={hinge},open={open},powered={powered}"),
+                                    serde_json::json!({ "model": model(suffix) }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            serde_json::json!({ "variants": serde_json::Value::Object(variants) })
+        }
+        BlockShape::Trapdoor => {
+            let mut variants = serde_json::Map::new();
+            for facing in ["north", "east", "south", "west"] {
+                for half in ["bottom", "top"] {
+                    for open in ["false", "true"] {
+                        for powered in ["false", "true"] {
+                            for waterlogged in ["false", "true"] {
+                                let suffix = if half == "top" {
+                                    "_top"
+                                } else if open == "true" {
+                                    "_open"
+                                } else {
+                                    ""
+                                };
+                                variants.insert(
+                                    format!("facing={facing},half={half},open={open},powered={powered},waterlogged={waterlogged}"),
+                                    serde_json::json!({ "model": model(suffix) }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            serde_json::json!({ "variants": serde_json::Value::Object(variants) })
+        }
+        BlockShape::Button => {
+            let mut variants = serde_json::Map::new();
+            for face in ["floor", "ceiling", "wall"] {
+                for facing in ["north", "east", "south", "west"] {
+                    for powered in ["false", "true"] {
+                        let suffix = if powered == "true" { "_pressed" } else { "" };
+                        variants.insert(
+                            format!("face={face},facing={facing},powered={powered}"),
+                            serde_json::json!({ "model": model(suffix) }),
+                        );
+                    }
+                }
+            }
+            serde_json::json!({ "variants": serde_json::Value::Object(variants) })
+        }
+        BlockShape::PressurePlate => serde_json::json!({
+            "variants": {
+                "powered=false": { "model": model("") },
+                "powered=true": { "model": model("_down") }
+            }
+        }),
+    }
+}
+
+fn block_models(project: &ModProject, block: &BlockNode) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let path = block_path(block);
+    let tex = format!(
+        "{mod_id}:{}",
+        texture_asset_path(project, &block.texture_ref, "block")
+    );
+    let mut models: Vec<(&str, serde_json::Value)> = Vec::new();
+    match block.shape {
+        BlockShape::Cube | BlockShape::Pane | BlockShape::Custom => {
+            models.push(("", block_model_json(project, block)));
+        }
+        BlockShape::Slab => {
+            models.push((
+                "",
+                textured_model("minecraft:block/slab", &["bottom", "top", "side"], &tex),
+            ));
+            models.push((
+                "_top",
+                textured_model("minecraft:block/slab_top", &["bottom", "top", "side"], &tex),
+            ));
+            models.push((
+                "_double",
+                textured_model("minecraft:block/cube_all", &["all"], &tex),
+            ));
+        }
+        BlockShape::Stair => {
+            models.push((
+                "",
+                textured_model("minecraft:block/stairs", &["bottom", "top", "side"], &tex),
+            ));
+            models.push((
+                "_inner",
+                textured_model(
+                    "minecraft:block/inner_stairs",
+                    &["bottom", "top", "side"],
+                    &tex,
+                ),
+            ));
+            models.push((
+                "_outer",
+                textured_model(
+                    "minecraft:block/outer_stairs",
+                    &["bottom", "top", "side"],
+                    &tex,
+                ),
+            ));
+        }
+        BlockShape::Wall => {
+            models.push((
+                "_post",
+                textured_model("minecraft:block/template_wall_post", &["wall"], &tex),
+            ));
+            models.push((
+                "_side",
+                textured_model("minecraft:block/template_wall_side", &["wall"], &tex),
+            ));
+            models.push((
+                "_side_tall",
+                textured_model("minecraft:block/template_wall_side_tall", &["wall"], &tex),
+            ));
+        }
+        BlockShape::Fence => {
+            models.push((
+                "_post",
+                textured_model("minecraft:block/fence_post", &["texture"], &tex),
+            ));
+            models.push((
+                "_side",
+                textured_model("minecraft:block/fence_side", &["texture"], &tex),
+            ));
+        }
+        BlockShape::FenceGate => {
+            models.push((
+                "",
+                textured_model("minecraft:block/template_fence_gate", &["texture"], &tex),
+            ));
+            models.push((
+                "_open",
+                textured_model(
+                    "minecraft:block/template_fence_gate_open",
+                    &["texture"],
+                    &tex,
+                ),
+            ));
+            models.push((
+                "_wall",
+                textured_model(
+                    "minecraft:block/template_fence_gate_wall",
+                    &["texture"],
+                    &tex,
+                ),
+            ));
+            models.push((
+                "_wall_open",
+                textured_model(
+                    "minecraft:block/template_fence_gate_wall_open",
+                    &["texture"],
+                    &tex,
+                ),
+            ));
+        }
+        BlockShape::Door => {
+            models.push((
+                "_bottom",
+                textured_model("minecraft:block/door_bottom_left", &["bottom", "top"], &tex),
+            ));
+            models.push((
+                "_top",
+                textured_model("minecraft:block/door_top_left", &["bottom", "top"], &tex),
+            ));
+        }
+        BlockShape::Trapdoor => {
+            models.push((
+                "",
+                textured_model(
+                    "minecraft:block/template_trapdoor_bottom",
+                    &["texture"],
+                    &tex,
+                ),
+            ));
+            models.push((
+                "_open",
+                textured_model("minecraft:block/template_trapdoor_open", &["texture"], &tex),
+            ));
+            models.push((
+                "_top",
+                textured_model("minecraft:block/template_trapdoor_top", &["texture"], &tex),
+            ));
+        }
+        BlockShape::Button => {
+            models.push((
+                "",
+                textured_model("minecraft:block/button", &["texture"], &tex),
+            ));
+            models.push((
+                "_pressed",
+                textured_model("minecraft:block/button_pressed", &["texture"], &tex),
+            ));
+            models.push((
+                "_inventory",
+                textured_model("minecraft:block/button_inventory", &["texture"], &tex),
+            ));
+        }
+        BlockShape::PressurePlate => {
+            models.push((
+                "",
+                textured_model("minecraft:block/pressure_plate_up", &["texture"], &tex),
+            ));
+            models.push((
+                "_down",
+                textured_model("minecraft:block/pressure_plate_down", &["texture"], &tex),
+            ));
+        }
+    }
+    let mut files = BTreeMap::new();
+    for (suffix, value) in models {
+        files.insert(
+            format!("assets/{mod_id}/models/block/{path}{suffix}.json"),
+            pretty_json(&value),
+        );
+    }
+    files
 }
 
 fn loot_table_json(project: &ModProject, block: &BlockNode) -> serde_json::Value {
@@ -129,8 +456,8 @@ fn block_item_model_json(project: &ModProject, block: &BlockNode) -> serde_json:
     })
 }
 
-/// Files for one block: blockstate, block model, block item model, self-drop
-/// loot table, and tag JSON files under the 26.x singular data folders.
+/// Files for one block: blockstate, shape-aware models, block item model,
+/// self-drop loot table, and tag JSON files under the 26.x singular data folders.
 pub fn block_files(project: &ModProject, block: &BlockNode) -> BTreeMap<String, Vec<u8>> {
     let mod_id = &project.meta.mod_id;
     let path = block_path(block);
@@ -139,10 +466,9 @@ pub fn block_files(project: &ModProject, block: &BlockNode) -> BTreeMap<String, 
         format!("assets/{mod_id}/blockstates/{path}.json"),
         pretty_json(&blockstate_json(project, block)),
     );
-    files.insert(
-        format!("assets/{mod_id}/models/block/{path}.json"),
-        pretty_json(&block_model_json(project, block)),
-    );
+    for (model_path, bytes) in block_models(project, block) {
+        files.insert(model_path, bytes);
+    }
     files.insert(
         format!("assets/{mod_id}/models/item/{path}.json"),
         pretty_json(&block_item_model_json(project, block)),
@@ -221,40 +547,61 @@ pub fn validate_block_files(files: &BTreeMap<String, Vec<u8>>, block: &BlockNode
     let mut issues = Vec::new();
     let mod_id = block.id.split_once(':').map(|(n, _)| n).unwrap_or("");
     let path = block_path(block);
+    let cube = matches!(
+        block.shape,
+        BlockShape::Cube | BlockShape::Custom | BlockShape::Pane
+    );
     let bs_path = format!("assets/{mod_id}/blockstates/{path}.json");
     match files
         .get(&bs_path)
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
     {
         Some(v) => {
-            if v.pointer("/variants//model")
-                .and_then(|m| m.as_str())
-                .is_none()
-            {
-                issues.push(format!("{bs_path}: missing variants[''].model"));
+            if cube {
+                if v.pointer("/variants//model")
+                    .and_then(|m| m.as_str())
+                    .is_none()
+                {
+                    issues.push(format!("{bs_path}: missing variants[''].model"));
+                }
+            } else if v.get("variants").is_none() && v.get("multipart").is_none() {
+                issues.push(format!(
+                    "{bs_path}: non-cube blockstate needs variants or multipart"
+                ));
             }
         }
         None => issues.push(format!("{bs_path}: missing or invalid JSON")),
     }
     let model_path = format!("assets/{mod_id}/models/block/{path}.json");
-    match files
-        .get(&model_path)
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-    {
-        Some(v) => {
-            if v.get("parent").and_then(|p| p.as_str()) != Some("minecraft:block/cube_all") {
-                issues.push(format!(
-                    "{model_path}: parent must be minecraft:block/cube_all"
-                ));
+    if cube {
+        match files
+            .get(&model_path)
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+        {
+            Some(v) => {
+                if v.get("parent").and_then(|p| p.as_str()) != Some("minecraft:block/cube_all") {
+                    issues.push(format!(
+                        "{model_path}: parent must be minecraft:block/cube_all"
+                    ));
+                }
+                if v.pointer("/textures/all")
+                    .and_then(|t| t.as_str())
+                    .is_none()
+                {
+                    issues.push(format!("{model_path}: missing textures.all"));
+                }
             }
-            if v.pointer("/textures/all")
-                .and_then(|t| t.as_str())
-                .is_none()
-            {
-                issues.push(format!("{model_path}: missing textures.all"));
-            }
+            None => issues.push(format!("{model_path}: missing or invalid JSON")),
         }
-        None => issues.push(format!("{model_path}: missing or invalid JSON")),
+    } else {
+        let has_any_model = files.keys().any(|k| {
+            k.starts_with(&format!("assets/{mod_id}/models/block/{path}")) && k.ends_with(".json")
+        });
+        if !has_any_model {
+            issues.push(format!(
+                "assets/{mod_id}/models/block/{path}*.json: missing shape model"
+            ));
+        }
     }
     let loot_path = format!("data/{mod_id}/loot_table/blocks/{path}.json");
     match files
@@ -1197,33 +1544,94 @@ fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
     props.push_str(&format!(
         ".setId(ResourceKey.create(Registries.BLOCK, {main}.id(\"{path}\")))"
     ));
-    // Keep shape in the generated comment so the intent is documented until
-    // the block-family stage expands subclasses.
     let shape = match block.shape {
         BlockShape::Cube => "cube",
         BlockShape::Slab => "slab",
         BlockShape::Stair => "stair",
         BlockShape::Fence => "fence",
         BlockShape::Pane => "pane",
+        BlockShape::Wall => "wall",
+        BlockShape::FenceGate => "fence_gate",
+        BlockShape::Door => "door",
+        BlockShape::Trapdoor => "trapdoor",
+        BlockShape::Button => "button",
+        BlockShape::PressurePlate => "pressure_plate",
         BlockShape::Custom => "custom",
     };
+    let (extends, imports, super_call) = match block.shape {
+        BlockShape::Slab => (
+            "SlabBlock",
+            "import net.minecraft.world.level.block.SlabBlock;\n".to_string(),
+            format!("super({props});"),
+        ),
+        BlockShape::Stair => {
+            let base_field = crate::family::FAMILY_VARIANTS.iter().find_map(|spec| {
+                block
+                    .id
+                    .strip_suffix(&format!("_{}", spec.suffix))
+                    .and_then(|base_id| project.block_by_id(base_id))
+                    .map(|b| upper_snake(&block_path(b)))
+            });
+            let (state_expr, import_line) = match base_field {
+                Some(field) => (
+                    format!("ModBlocks.{field}.defaultBlockState()"),
+                    format!("import {pkg}.registry.ModBlocks;\n"),
+                ),
+                None => (
+                    "net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()"
+                        .to_string(),
+                    String::new(),
+                ),
+            };
+            (
+                "StairBlock",
+                format!("import net.minecraft.world.level.block.StairBlock;\n{import_line}"),
+                format!("super({state_expr}, {props});"),
+            )
+        }
+        BlockShape::Wall => (
+            "WallBlock",
+            "import net.minecraft.world.level.block.WallBlock;\n".to_string(),
+            format!("super({props});"),
+        ),
+        BlockShape::Fence => (
+            "FenceBlock",
+            "import net.minecraft.world.level.block.FenceBlock;\n".to_string(),
+            format!("super({props});"),
+        ),
+        BlockShape::FenceGate => (
+            "FenceGateBlock",
+            "import net.minecraft.world.level.block.FenceGateBlock;\nimport net.minecraft.world.level.block.state.properties.WoodType;\n".to_string(),
+            format!("super(WoodType.OAK, {props});"),
+        ),
+        BlockShape::Door => (
+            "DoorBlock",
+            "import net.minecraft.world.level.block.DoorBlock;\nimport net.minecraft.world.level.block.state.properties.BlockSetType;\n".to_string(),
+            format!("super(BlockSetType.DEFAULT_WOOD, {props});"),
+        ),
+        BlockShape::Trapdoor => (
+            "TrapDoorBlock",
+            "import net.minecraft.world.level.block.TrapDoorBlock;\nimport net.minecraft.world.level.block.state.properties.BlockSetType;\n".to_string(),
+            format!("super(BlockSetType.DEFAULT_WOOD, {props});"),
+        ),
+        BlockShape::Button => (
+            "ButtonBlock",
+            "import net.minecraft.world.level.block.ButtonBlock;\nimport net.minecraft.world.level.block.state.properties.BlockSetType;\n".to_string(),
+            format!("super(BlockSetType.DEFAULT_WOOD, 20, {props});"),
+        ),
+        BlockShape::PressurePlate => (
+            "PressurePlateBlock",
+            "import net.minecraft.world.level.block.PressurePlateBlock;\nimport net.minecraft.world.level.block.state.properties.BlockSetType;\n".to_string(),
+            format!("super(BlockSetType.DEFAULT_WOOD, {props});"),
+        ),
+        _ => (
+            "Block",
+            String::new(),
+            format!("super({props});"),
+        ),
+    };
     format!(
-        "package {pkg}.block;\n\n\
-import net.minecraft.core.registries.Registries;\n\
-import net.minecraft.resources.ResourceKey;\n\
-import net.minecraft.world.level.block.Block;\n\
-import net.minecraft.world.level.block.sounds.BlockSoundSets;\n\
-import net.minecraft.world.level.block.state.BlockBehaviour;\n\
-import net.minecraft.world.level.material.MapColor;\n\
-import {pkg}.{main};\n\n\
-/**\n\
- * Registered block `{id}` (shape: {shape}).\n\
- */\n\
-public class {class} extends Block {{\n\
-\tpublic {class}() {{\n\
-\t\tsuper({props});\n\
-\t}}\n\
-}}\n",
+        "package {pkg}.block;\n\nimport net.minecraft.core.registries.Registries;\nimport net.minecraft.resources.ResourceKey;\nimport net.minecraft.world.level.block.Block;\n{imports}import net.minecraft.world.level.block.sounds.BlockSoundSets;\nimport net.minecraft.world.level.block.state.BlockBehaviour;\nimport net.minecraft.world.level.material.MapColor;\nimport {pkg}.{main};\n\n/**\n* Registered block `{id}` (shape: {shape}).\n*/\npublic class {class} extends {extends} {{\n\tpublic {class}() {{\n\t\t{super_call}\n\t}}\n}}\n",
         id = block.id
     )
 }
@@ -1885,6 +2293,149 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
             assert_eq!(&actual, bytes, "tools golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn family_project_matches_committed_golden_sources() {
+        let project = crate::fixture::family_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/family-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(&actual, bytes, "family golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn family_variants_generate_schema_valid_blockstates_models_loot_tags() {
+        let project = crate::fixture::family_project();
+        let full = project_files(&project).unwrap();
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (path, bytes) in &full {
+            if let Some(rest) = path.strip_prefix("src/main/resources/") {
+                files.insert(rest.to_string(), bytes.clone());
+            }
+        }
+        let variants: Vec<&BlockNode> = project
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Block(b)
+                    if b.id.contains("_stairs")
+                        || b.id.contains("_slab")
+                        || b.id.contains("_wall")
+                        || b.id.contains("_fence")
+                        || b.id.contains("_door")
+                        || b.id.contains("_trapdoor")
+                        || b.id.contains("_button")
+                        || b.id.contains("_pressure_plate") =>
+                {
+                    Some(b)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(variants.len(), 9);
+        let mut shapes = std::collections::BTreeSet::new();
+        for block in &variants {
+            shapes.insert(format!("{:?}", block.shape));
+            let issues = validate_block_files(&files, block);
+            assert!(issues.is_empty(), "{}: {:?}", block.id, issues);
+            let path = block_path(block);
+            let bs = format!("assets/firecraft/blockstates/{path}.json");
+            let value: serde_json::Value =
+                serde_json::from_slice(files.get(&bs).unwrap_or_else(|| panic!("missing {bs}")))
+                    .unwrap();
+            assert!(value.get("variants").is_some() || value.get("multipart").is_some());
+            let loot = format!("data/firecraft/loot_table/blocks/{path}.json");
+            let loot_value: serde_json::Value =
+                serde_json::from_slice(files.get(&loot).unwrap()).unwrap();
+            assert_eq!(loot_value["pools"][0]["entries"][0]["name"], block.id);
+            let model = format!("assets/firecraft/models/item/{path}.json");
+            assert!(files.contains_key(&model), "missing item model {model}");
+        }
+        assert_eq!(shapes.len(), 9);
+        // Check blockstate property keys exist in generated JSON for each shape.
+        for (path, needle) in [
+            ("ember_block_stairs", "half=bottom"),
+            ("ember_block_slab", "type=double"),
+            ("ember_block_wall", "\"up\":\"true\""),
+            ("ember_block_fence", "\"north\":\"true\""),
+            ("ember_block_fence_gate", "in_wall=true"),
+            ("ember_block_door", "hinge=left"),
+            ("ember_block_trapdoor", "waterlogged=true"),
+            ("ember_block_button", "face=wall"),
+            ("ember_block_pressure_plate", "powered=true"),
+        ] {
+            let bs = format!("assets/firecraft/blockstates/{path}.json");
+            let text = String::from_utf8(files.get(&bs).unwrap().clone()).unwrap();
+            assert!(
+                text.replace("\n", "")
+                    .replace(" ", "")
+                    .contains(needle.replace(" ", "").as_str()),
+                "{path} blockstate missing {needle}"
+            );
+        }
+        // Mineable + needs-tier tags include every family member.
+        let pickaxe = String::from_utf8(
+            files
+                .get("data/minecraft/tags/block/mineable/pickaxe.json")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        let iron = String::from_utf8(
+            files
+                .get("data/minecraft/tags/block/needs_iron_tool.json")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        for suffix in [
+            "stairs",
+            "slab",
+            "wall",
+            "fence",
+            "fence_gate",
+            "door",
+            "trapdoor",
+            "button",
+            "pressure_plate",
+        ] {
+            let id = format!("firecraft:ember_block_{suffix}");
+            assert!(pickaxe.contains(&id), "pickaxe tag missing {id}");
+            assert!(iron.contains(&id), "iron tag missing {id}");
+        }
+        // Generated Java uses the right vanilla block subclasses.
+        let java = String::from_utf8(
+            full.get("src/main/java/com/blockia/firecraft/block/EmberBlockStairs.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(java.contains("extends StairBlock"));
+        assert!(java.contains("ModBlocks.EMBER_BLOCK.defaultBlockState()"));
+        let door = String::from_utf8(
+            full.get("src/main/java/com/blockia/firecraft/block/EmberBlockDoor.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(door.contains("extends DoorBlock"));
+        assert!(door.contains("super(BlockSetType.DEFAULT_WOOD"));
     }
 
     #[test]

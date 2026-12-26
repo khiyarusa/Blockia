@@ -1,0 +1,14 @@
+{
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "block.firecraft.ember_block_button": "دکمه بلوک اخگر",
+  "block.firecraft.ember_block_door": "در بلوک اخگر",
+  "block.firecraft.ember_block_fence": "نرده بلوک اخگر",
+  "block.firecraft.ember_block_fence_gate": "دروازهٔ نرده بلوک اخگر",
+  "block.firecraft.ember_block_pressure_plate": "صفحهٔ فشار بلوک اخگر",
+  "block.firecraft.ember_block_slab": "نیم‌بلوک بلوک اخگر",
+  "block.firecraft.ember_block_stairs": "پله بلوک اخگر",
+  "block.firecraft.ember_block_trapdoor": "دریچه بلوک اخگر",
+  "block.firecraft.ember_block_wall": "دیوار بلوک اخگر",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!"
+}

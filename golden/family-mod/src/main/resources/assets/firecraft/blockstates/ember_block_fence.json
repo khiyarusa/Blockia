@@ -1,0 +1,41 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "firecraft:block/ember_block_fence_post"
+      }
+    },
+    {
+      "apply": {
+        "model": "firecraft:block/ember_block_fence_side"
+      },
+      "when": {
+        "north": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "firecraft:block/ember_block_fence_side"
+      },
+      "when": {
+        "east": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "firecraft:block/ember_block_fence_side"
+      },
+      "when": {
+        "south": "true"
+      }
+    },
+    {
+      "apply": {
+        "model": "firecraft:block/ember_block_fence_side"
+      },
+      "when": {
+        "west": "true"
+      }
+    }
+  ]
+}

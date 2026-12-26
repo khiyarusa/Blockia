@@ -375,25 +375,6 @@ fn validate_block(project: &ModProject, block: &BlockNode, report: &mut Validati
             ),
         );
     }
-    if block.shape != crate::ir::BlockShape::Cube && block.shape != crate::ir::BlockShape::Custom {
-        report.push(
-            issue(
-                Severity::Warning,
-                "data.shape_unimplemented",
-                Some(&block.uuid),
-                "shape",
-                "این شکل هنوز توی این نسخه کامل ساخته نشده؛ فعلاً به‌صورت مکعب ساده export می‌شه.",
-                "block family shape rendering lands in stage 14",
-            )
-            .with_fix(
-                "برگردون به مکعب ساده",
-                vec![Command::SetBlockField {
-                    uuid: block.uuid.clone(),
-                    update: BlockFieldUpdate::Shape(crate::ir::BlockShape::Cube),
-                }],
-            ),
-        );
-    }
     if let Some(t) = &block.texture_ref {
         if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
             report.push(issue(
@@ -1930,7 +1911,7 @@ mod tests {
             expected_report.len(),
             expected_codes.len() + report.warnings.len()
         );
-        assert_eq!(report.warnings.len(), 3);
+        assert_eq!(report.warnings.len(), 2);
         assert!(
             report
                 .warnings
@@ -2173,6 +2154,73 @@ mod tests {
             bus.undo().expect("undo");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_family_project_is_clean() {
+        let project = crate::fixture::family_project();
+        let report = validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "family errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "family warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn generate_block_family_creates_nine_and_undo_is_exact() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::GenerateBlockFamily {
+                base_uuid: fixed_block_uuid(),
+                variants: None,
+            },
+            Actor::User,
+        )
+        .expect("generate family");
+        assert_eq!(bus.project().nodes.len(), 5 + 9);
+        let report = validate_project(bus.project());
+        assert!(
+            report.errors.is_empty(),
+            "family errors: {:?}",
+            report.errors
+        );
+        bus.apply(
+            Command::GenerateBlockFamily {
+                base_uuid: fixed_block_uuid(),
+                variants: Some(vec!["slab".to_string()]),
+            },
+            Actor::User,
+        )
+        .expect_err("duplicate family ids refused");
+        bus.undo().expect("undo family");
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+        bus.redo().expect("redo family");
+        assert_eq!(bus.project().armor_sets().len(), 0);
+        assert!(
+            bus.project()
+                .block_by_id("firecraft:ember_block_stairs")
+                .is_some()
+        );
+        assert!(
+            bus.project()
+                .block_by_id("firecraft:ember_block_slab")
+                .is_some()
+        );
+        assert!(
+            bus.project()
+                .block_by_id("firecraft:ember_block_button")
+                .is_some()
+        );
     }
 
     #[test]

@@ -661,5 +661,39 @@
       "screen": "زره کامل"
     },
     "pass": true
+  },
+  {
+    "name": "stage14-family-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ساخت بلوک"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage14-family-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ساخت بلوک"
+    },
+    "pass": true
   }
 ]

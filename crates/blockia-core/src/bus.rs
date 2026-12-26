@@ -852,6 +852,161 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::GenerateBlockFamily {
+            base_uuid,
+            variants,
+        } => {
+            let Some(base) = project.block(&base_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "بلوک پایه پیدا نشد؛ شاید حذف شده.",
+                    Some("baseUuid"),
+                    format!("base block {base_uuid} not found"),
+                ));
+            };
+            let keys: Vec<String> = match variants {
+                Some(list) => list,
+                None => crate::family::FAMILY_VARIANTS
+                    .iter()
+                    .map(|s| s.key.to_string())
+                    .collect(),
+            };
+            if keys.is_empty() {
+                return Err(BusError::requires(
+                    "حداقل یکی از تکه‌های خانواده رو انتخاب کن.",
+                    Some("variants"),
+                    "empty family variant list",
+                ));
+            }
+            let mut specs = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for key in &keys {
+                let Some(spec) = crate::family::find_spec(key) else {
+                    return Err(BusError::requires(
+                        format!("تکهٔ «{key}» توی خانوادهٔ بلوک‌ها نیست."),
+                        Some("variants"),
+                        format!("unknown family variant {key:?}"),
+                    ));
+                };
+                if !seen.insert(spec.key) {
+                    return Err(BusError::requires(
+                        "یه تکه دو بار انتخاب شده.",
+                        Some("variants"),
+                        format!("duplicate family variant {}", spec.key),
+                    ));
+                }
+                specs.push(spec);
+            }
+            let mut created = Vec::new();
+            for spec in &specs {
+                let id = crate::family::variant_id(&base.id, spec);
+                unique_registry_id(project, "block", &id, None)?;
+                let uuid = create_uuid();
+                let node = crate::family::make_variant(&base, spec, uuid);
+                project
+                    .nodes
+                    .insert(node.uuid.clone(), Node::Block(node.clone()));
+                created.push(node);
+            }
+            let all_ok = created.iter().all(|b| {
+                project
+                    .block(&b.uuid)
+                    .map(|stored| stored == b)
+                    .unwrap_or(false)
+            });
+            if !all_ok {
+                return Err(BusError::ensures(
+                    "ساختن خانوادهٔ بلوک کامل نشد.",
+                    None,
+                    "family postcondition failed",
+                ));
+            }
+            let label_fa = format!(
+                "خانوادهٔ {}-تکهٔ «{}» ساخته شد",
+                created.len(),
+                base.display_name()
+            );
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RemoveBlockFamily { nodes: created },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RemoveBlockFamily { nodes } => {
+            for node in &nodes {
+                let Some(existing) = project.nodes.get(&node.uuid) else {
+                    return Err(BusError::requires(
+                        "یکی از تکه‌های خانواده پیدا نشد.",
+                        None,
+                        format!("family block {} missing", node.uuid),
+                    ));
+                };
+                if existing != &Node::Block(node.clone()) {
+                    return Err(BusError::requires(
+                        "یکی از تکه‌های خانواده عوض شده؛ نمی‌شه یک‌جا برداشتش.",
+                        None,
+                        format!("family block {} changed", node.uuid),
+                    ));
+                }
+                let refs = referrers_of(project, &node.uuid);
+                if !refs.is_empty() {
+                    return Err(BusError::requires(
+                        "اول استفاده‌های این تکهٔ خانواده رو از پروژه بردار.",
+                        None,
+                        format!("family block {} is referenced", node.uuid),
+                    ));
+                }
+            }
+            for node in &nodes {
+                project.nodes.remove(&node.uuid);
+            }
+            if nodes.iter().any(|b| project.nodes.contains_key(&b.uuid)) {
+                return Err(BusError::ensures(
+                    "برداشتن خانوادهٔ بلوک کامل نشد.",
+                    None,
+                    "remove family postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreBlockFamily {
+                    nodes: nodes.clone(),
+                },
+                label_fa: format!("{} تکه از خانوادهٔ بلوک برداشته شد", nodes.len()),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreBlockFamily { nodes } => {
+            for node in &nodes {
+                if project.nodes.contains_key(&node.uuid) {
+                    return Err(BusError::requires(
+                        "یکی از تکه‌های خانواده از قبل توی پروژه هست.",
+                        None,
+                        format!("family block {} already present", node.uuid),
+                    ));
+                }
+            }
+            for node in &nodes {
+                project
+                    .nodes
+                    .insert(node.uuid.clone(), Node::Block(node.clone()));
+            }
+            if nodes.iter().any(|b| project.block(&b.uuid) != Some(b)) {
+                return Err(BusError::ensures(
+                    "برگرداندن خانوادهٔ بلوک انجام نشد.",
+                    None,
+                    "restore family postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RemoveBlockFamily {
+                    nodes: nodes.clone(),
+                },
+                label_fa: format!("{} تکه از خانوادهٔ بلوک برگشت", nodes.len()),
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateTexture {
             id,
             size,

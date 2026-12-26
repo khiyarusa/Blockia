@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "model_identifier": "firecraft_ember_lantern"
+  },
+  "name": "firecraft_ember_lantern",
+  "resolution": { "width": 16, "height": 16 },
+  "elements": [
+    {
+      "name": "body",
+      "type": "cube",
+      "from": [4, 0, 4],
+      "to": [12, 10, 12],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 8], "texture": 0 },
+        "east": { "uv": [0, 0, 8, 8], "texture": 0 },
+        "south": { "uv": [0, 0, 8, 8], "texture": 0 },
+        "west": { "uv": [0, 0, 8, 8], "texture": 0 },
+        "up": { "uv": [0, 0, 8, 8], "texture": 0 },
+        "down": { "uv": [0, 0, 8, 8], "texture": 0 }
+      }
+    },
+    {
+      "name": "cap",
+      "type": "cube",
+      "from": [5, 10, 5],
+      "to": [11, 13, 11],
+      "rotation": [0, 45, 0],
+      "origin": [8, 10, 8],
+      "faces": {
+        "north": { "uv": [0, 0, 6, 3], "texture": 0 },
+        "east": { "uv": [0, 0, 6, 3], "texture": 0 },
+        "south": { "uv": [0, 0, 6, 3], "texture": 0 },
+        "west": { "uv": [0, 0, 6, 3], "texture": 0 },
+        "up": { "uv": [0, 0, 6, 6], "texture": 0 },
+        "down": { "uv": [0, 0, 6, 6], "texture": 0 }
+      }
+    }
+  ],
+  "outliner": ["cube_0", "cube_1"]
+}

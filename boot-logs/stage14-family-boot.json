@@ -1,0 +1,11 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 63510,
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱۰ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد."
+}

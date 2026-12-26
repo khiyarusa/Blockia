@@ -1,0 +1,354 @@
+//! Blockbench `.bbmodel` interop (stage 14). Format-only compatibility:
+//! no Blockbench code is vendored or linked (GPL-3.0 stays external).
+//! Only the box-model subset Blockia can round-trip is imported; unsupported
+//! parts are reported honestly instead of silently dropped.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbVec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbFace {
+    pub uv: [f32; 4],
+    pub texture: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbFaces {
+    pub north: BbFace,
+    pub east: BbFace,
+    pub south: BbFace,
+    pub west: BbFace,
+    pub up: BbFace,
+    pub down: BbFace,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbElement {
+    pub name: String,
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub rotation: Option<[f32; 3]>,
+    pub origin: Option<[f32; 3]>,
+    pub faces: BbFaces,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbModel {
+    pub name: String,
+    pub resolution: [u32; 2],
+    pub elements: Vec<BbElement>,
+    pub notes: Vec<String>,
+}
+
+/// Hard caps so hostile/large files cannot exhaust memory (docs/11).
+pub const MAX_BBMODEL_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_ELEMENTS: usize = 256;
+
+pub fn validate_element(el: &BbElement) -> Result<(), String> {
+    for (i, _label) in ["from", "to"].iter().enumerate() {
+        let coords = if i == 0 { &el.from } else { &el.to };
+        for c in coords {
+            if !c.is_finite() || *c < -16.0 || *c > 32.0 {
+                return Err(format!(
+                    "مختصات {} باید بین -۱۶ تا ۳۲ باشه (عنصر «{}»).",
+                    if i == 0 { "شروع" } else { "پایان" },
+                    el.name
+                ));
+            }
+        }
+    }
+    for i in 0..3 {
+        if el.from[i] > el.to[i] {
+            return Err(format!(
+                "عنصر «{}»: نقطهٔ شروع از پایان بزرگ‌تره؛ جعبه باید اندازهٔ مثبت داشته باشه.",
+                el.name
+            ));
+        }
+    }
+    if let Some(rot) = el.rotation {
+        for angle in rot {
+            if !angle.is_finite() || !(-45.0..=45.0).contains(&angle) {
+                return Err(format!(
+                    "چرخش عنصر «{}» باید بین -۴۵ تا ۴۵ درجه باشه (مثل مدل‌های ماینکرفت).",
+                    el.name
+                ));
+            }
+        }
+    }
+    if el.rotation.is_some() && el.origin.is_none() {
+        return Err(format!(
+            "عنصر چرخیده «{}» نقطهٔ چرخش (origin) نداره.",
+            el.name
+        ));
+    }
+    for (face_name, f) in [
+        ("north", &el.faces.north),
+        ("east", &el.faces.east),
+        ("south", &el.faces.south),
+        ("west", &el.faces.west),
+        ("up", &el.faces.up),
+        ("down", &el.faces.down),
+    ] {
+        if f.uv.iter().any(|v| !v.is_finite() || *v < 0.0 || *v > 64.0) {
+            return Err(format!(
+                "UV ضلع {} عنصر «{}» باید بین ۰ تا ۶۴ باشه.",
+                face_name, el.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Import JSON text from Blockbench `.bbmodel` into the box-model IR subset.
+pub fn import_bbmodel(text: &str) -> Result<BbModel, String> {
+    if text.len() > MAX_BBMODEL_BYTES {
+        return Err("فایل مدل خیلی بزرگه؛ حداکثر ۲ مگابایت قبول می‌شه.".to_string());
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("فایل .bbmodel خوانده نشد: {e}"))?;
+    let name = value
+        .get("meta")
+        .and_then(|m| m.get("model_identifier"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("imported_model")
+        .to_string();
+    let mut resolution = [16u32, 16u32];
+    if let Some(r) = value.get("resolution").and_then(|r| r.as_object()) {
+        let w = r.get("width").and_then(|v| v.as_f64()).unwrap_or(16.0);
+        let h = r.get("height").and_then(|v| v.as_f64()).unwrap_or(16.0);
+        if (1.0..=128.0).contains(&w) && (1.0..=128.0).contains(&h) {
+            resolution = [w.round() as u32, h.round() as u32];
+        }
+    }
+    let mut notes = Vec::new();
+    let elements_json = value
+        .get("elements")
+        .and_then(|e| e.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if elements_json.len() > MAX_ELEMENTS {
+        return Err(format!(
+            "مدل بیشتر از {MAX_ELEMENTS} جعبه داره؛ توی بلاکیا مدل‌ها ساده می‌مونن."
+        ));
+    }
+    let mut elements = Vec::new();
+    for (idx, raw) in elements_json.iter().enumerate() {
+        // Only cube elements are supported; meshes/locators are reported.
+        if raw.get("type").and_then(|t| t.as_str()) == Some("mesh") {
+            notes.push(format!(
+                "مش شمارهٔ {} پشتیبانی نمی‌شه و نادیده گرفته شد؛ جعبه‌ها منتقل شدن.",
+                idx + 1
+            ));
+            continue;
+        }
+        let from = read_vec3(raw.get("from")).unwrap_or([0.0; 3]);
+        let to = read_vec3(raw.get("to")).unwrap_or([0.0; 3]);
+        let rotation = read_vec3(raw.get("rotation"));
+        let origin = read_vec3(raw.get("origin"));
+        let name = raw
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("cube")
+            .to_string();
+        let faces = parse_faces(raw.get("faces"));
+        let el = BbElement {
+            name,
+            from,
+            to,
+            rotation,
+            origin,
+            faces,
+        };
+        validate_element(&el)?;
+        elements.push(el);
+    }
+    if let Some(outliner) = value.get("outliner").and_then(|o| o.as_array()) {
+        let groups = outliner.iter().filter(|v| v.is_object()).count();
+        if groups > 0 {
+            notes.push(format!(
+                "{groups} گروه/بون در فایل بود؛ بلاکیا فعلاً همهٔ جعبه‌ها رو تخت نگه می‌داره."
+            ));
+        }
+    }
+    Ok(BbModel {
+        name,
+        resolution,
+        elements,
+        notes,
+    })
+}
+
+fn read_vec3(value: Option<&serde_json::Value>) -> Option<[f32; 3]> {
+    let arr = value?.as_array()?;
+    if arr.len() < 3 {
+        return None;
+    }
+    Some([
+        arr[0].as_f64()? as f32,
+        arr[1].as_f64()? as f32,
+        arr[2].as_f64()? as f32,
+    ])
+}
+
+fn parse_faces(value: Option<&serde_json::Value>) -> BbFaces {
+    let mut out: [BbFace; 6] = std::array::from_fn(|_| BbFace {
+        uv: [0.0, 0.0, 4.0, 4.0],
+        texture: None,
+    });
+    let Some(map) = value.and_then(|v| v.as_object()) else {
+        return BbFaces {
+            north: out[0].clone(),
+            east: out[1].clone(),
+            south: out[2].clone(),
+            west: out[3].clone(),
+            up: out[4].clone(),
+            down: out[5].clone(),
+        };
+    };
+    let order = ["north", "east", "south", "west", "up", "down"];
+    for (i, key) in order.iter().enumerate() {
+        if let Some(face) = map.get(*key) {
+            if let Some(uv) = face.get("uv").and_then(|v| v.as_array()) {
+                if uv.len() >= 4 {
+                    let vals: Vec<f32> = uv
+                        .iter()
+                        .take(4)
+                        .map(|v| v.as_f64().unwrap_or(0.0) as f32)
+                        .collect();
+                    out[i].uv = [vals[0], vals[1], vals[2], vals[3]];
+                }
+            }
+            out[i].texture = face
+                .get("texture")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize);
+        }
+    }
+    BbFaces {
+        north: out[0].clone(),
+        east: out[1].clone(),
+        south: out[2].clone(),
+        west: out[3].clone(),
+        up: out[4].clone(),
+        down: out[5].clone(),
+    }
+}
+
+/// Export the IR box-model subset back to `.bbmodel` JSON (deterministic).
+pub fn export_bbmodel(model: &BbModel) -> Result<String, String> {
+    if model.elements.len() > MAX_ELEMENTS {
+        return Err("تعداد جعبه‌ها از سقف بلاکیا بیشتره.".to_string());
+    }
+    for el in &model.elements {
+        validate_element(el)?;
+    }
+    let elements: Vec<serde_json::Value> = model
+        .elements
+        .iter()
+        .map(|el| {
+            let face = |f: &BbFace| {
+                serde_json::json!({
+                    "uv": f.uv,
+                    "texture": f.texture
+                })
+            };
+            let mut obj = serde_json::json!({
+                "name": el.name,
+                "type": "cube",
+                "from": el.from,
+                "to": el.to,
+                "faces": {
+                    "north": face(&el.faces.north),
+                    "east": face(&el.faces.east),
+                    "south": face(&el.faces.south),
+                    "west": face(&el.faces.west),
+                    "up": face(&el.faces.up),
+                    "down": face(&el.faces.down)
+                }
+            });
+            if let Some(rot) = el.rotation {
+                obj["rotation"] = serde_json::json!(rot);
+            }
+            if let Some(origin) = el.origin {
+                obj["origin"] = serde_json::json!(origin);
+            }
+            obj
+        })
+        .collect();
+    let outliner: Vec<serde_json::Value> = (0..model.elements.len())
+        .map(|i| serde_json::json!(format!("cube_{i}")))
+        .collect();
+    let value = serde_json::json!({
+        "meta": {
+            "format_version": "4.10",
+            "model_format": "java_block",
+            "model_identifier": model.name
+        },
+        "name": model.name,
+        "resolution": {
+            "width": model.resolution[0],
+            "height": model.resolution[1]
+        },
+        "elements": elements,
+        "outliner": outliner
+    });
+    let mut text = serde_json::to_string_pretty(&value)
+        .map_err(|e| format!("نوشتن فایل .bbmodel نشد: {e}"))?;
+    text.push('\n');
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = include_str!("../../../fixtures/sample.bbmodel");
+
+    #[test]
+    fn sample_bbmodel_round_trips_through_canonical_model() {
+        let imported = import_bbmodel(SAMPLE).expect("import sample");
+        assert_eq!(imported.resolution, [16, 16]);
+        assert_eq!(imported.elements.len(), 2);
+        assert_eq!(imported.elements[0].name, "body");
+        assert_eq!(imported.elements[0].faces.north.uv, [0.0, 0.0, 8.0, 8.0]);
+        let exported = export_bbmodel(&imported).expect("export");
+        let reimported = import_bbmodel(&exported).expect("reimport");
+        assert_eq!(imported, reimported);
+        let exported_again = export_bbmodel(&reimported).expect("export twice");
+        assert_eq!(exported, exported_again);
+    }
+
+    #[test]
+    fn invalid_bounds_and_rotations_are_rejected_in_persian() {
+        let mut model = import_bbmodel(SAMPLE).unwrap();
+        model.elements[0].to = [99.0, 8.0, 8.0];
+        let err = export_bbmodel(&model).unwrap_err();
+        assert!(err.contains("مختصات"));
+        model.elements[0].to = [4.0, 8.0, 8.0];
+        model.elements[0].from = [8.0, 0.0, 0.0];
+        let err = export_bbmodel(&model).unwrap_err();
+        assert!(err.contains("بزرگ‌تر"));
+        model.elements[0].from = [0.0, 0.0, 0.0];
+        model.elements[0].rotation = Some([70.0, 0.0, 0.0]);
+        model.elements[0].origin = Some([4.0, 4.0, 4.0]);
+        let err = export_bbmodel(&model).unwrap_err();
+        assert!(err.contains("چرخش"));
+    }
+
+    #[test]
+    fn unsupported_mesh_is_reported_not_silently_dropped() {
+        let text = r#"{"meta":{"model_identifier":"mix"},"elements":[
+            {"name":"cube","type":"cube","from":[0,0,0],"to":[4,4,4],"faces":{}},
+            {"name":"mesh1","type":"mesh","from":[0,0,0],"to":[4,4,4],"faces":{}}
+        ]}"#;
+        let model = import_bbmodel(text).unwrap();
+        assert_eq!(model.elements.len(), 1);
+        assert!(model.notes.iter().any(|n| n.contains("مش")));
+    }
+}

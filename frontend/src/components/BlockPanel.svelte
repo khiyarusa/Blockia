@@ -56,6 +56,13 @@
   );
   const tex = $derived(block?.textureRef ? app.node(block.textureRef) : null);
   const derivedTags = $derived(block && app.snapshot ? (app.snapshot.blockTags[block.uuid] ?? []) : []);
+  const familySiblings = $derived.by(() => {
+    if (!block) return [] as Extract<typeof block, object>[] | any[];
+    return blocks.filter((b) =>
+      FAMILY_SPECS.some((spec) => b.id === `${block.id}_${spec.suffix}`)
+    );
+  });
+  const familyComplete = $derived(familySiblings.length >= 9);
 
   const tools: { id: BlockTool; label: string }[] = [
     { id: 'none', label: 'با دست هم کنده می‌شه' },
@@ -73,6 +80,17 @@
   ];
   const sounds = ['stone', 'wood', 'grass', 'gravel', 'sand', 'metal', 'glass', 'wool', 'deepslate'];
   const mapColors = ['stone', 'wood', 'grass', 'sand', 'orange', 'red', 'blue', 'purple', 'gray', 'black', 'white'];
+  const FAMILY_SPECS = [
+    { suffix: 'stairs', label: 'پله' },
+    { suffix: 'slab', label: 'نیم‌بلوک' },
+    { suffix: 'wall', label: 'دیوار' },
+    { suffix: 'fence', label: 'نرده' },
+    { suffix: 'fence_gate', label: 'دروازهٔ نرده' },
+    { suffix: 'door', label: 'در' },
+    { suffix: 'trapdoor', label: 'دریچه' },
+    { suffix: 'button', label: 'دکمه' },
+    { suffix: 'pressure_plate', label: 'صفحهٔ فشار' }
+  ];
 
   function syncFromBlock(b: Extract<typeof selectedNode, { kind: 'block' }> | null) {
     if (!b) return;
@@ -313,6 +331,36 @@
 
   function faNum(n: number): string {
     return n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
+  }
+
+  async function generateFamily() {
+    if (!block) return;
+    const outcome = await app.runCommand({
+      cmd: 'GenerateBlockFamily',
+      baseUuid: block.uuid,
+      variants: null
+    });
+    if (outcome) {
+      app.notify('ok', `خانوادهٔ نه‌تکهٔ «${block.nameFa || block.nameEn}» ساخته شد.`);
+    }
+  }
+
+  function shapeLabel(value: BlockShape): string {
+    const map: Record<string, string> = {
+      cube: 'مکعب کامل',
+      slab: 'نیم‌بلوک',
+      stair: 'پله',
+      fence: 'نرده',
+      wall: 'دیوار',
+      fence_gate: 'دروازهٔ نرده',
+      door: 'در',
+      trapdoor: 'دریچه',
+      button: 'دکمه',
+      pressure_plate: 'صفحهٔ فشار',
+      pane: 'شیشه',
+      custom: 'دلخواه'
+    };
+    return map[value] ?? value;
   }
 </script>
 
@@ -645,6 +693,47 @@
       <span class="hint">تگ‌ها خودکار از روی ابزار و جنسش ساخته می‌شن تا توی بازی با همون ابزار درست کنده بشه.</span>
     </section>
 
+    <section class="family-section" data-testid="family-section">
+      <div class="row">
+        <span class="f-icon"><Icon name="block" size={14} /></span>
+        <div class="grow">
+          <h3>خانوادهٔ کامل بلوک</h3>
+          <p class="faint">
+            با یه کلیک از همین بلوک ۹ تکه ساخته می‌شه: پله، نیم‌بلوک، دیوار، نرده، دروازه، در، دریچه، دکمه و صفحهٔ فشار.
+          </p>
+        </div>
+      </div>
+      <div class="family-chips">
+        {#each FAMILY_SPECS as spec}
+          {@const sibling = familySiblings.find((b) => b.id === `${block.id}_${spec.suffix}`)}
+          {#if sibling}
+            <button
+              class="family-chip done"
+              onclick={() => app.select(sibling.uuid)}
+              data-testid={`family-variant-${spec.suffix}`}
+              title={sibling.id}
+            >
+              <Icon name="check" size={11} /> {spec.label}
+            </button>
+          {:else}
+            <span class="family-chip">{spec.label}</span>
+          {/if}
+        {/each}
+      </div>
+      <button
+        class="btn primary family-btn"
+        onclick={generateFamily}
+        disabled={app.busy || familyComplete}
+        data-testid="block-family-generate"
+      >
+        <Icon name="sparkle" size={14} />
+        {familyComplete ? 'هر ۹ تکه ساخته شده' : 'خانوادهٔ ۹ تکه‌ای بساز'}
+      </button>
+      <span class="hint">
+        همهٔ تکه‌ها سختی، ابزار، صدا و بافت این بلوک رو به ارث می‌برن؛ اسم و مدل و جدول لوت‌شون جدا ساخته می‌شه.
+      </span>
+    </section>
+
     <button
       class="expander"
       onclick={() => (advancedOpen = !advancedOpen)}
@@ -682,6 +771,12 @@
               <option value="slab">نیم‌بلوک</option>
               <option value="stair">پله</option>
               <option value="fence">نرده</option>
+              <option value="wall">دیوار</option>
+              <option value="fence_gate">دروازهٔ نرده</option>
+              <option value="door">در</option>
+              <option value="trapdoor">دریچه</option>
+              <option value="button">دکمه</option>
+              <option value="pressure_plate">صفحهٔ فشار</option>
               <option value="pane">شیشه</option>
               <option value="custom">دلخواه</option>
             </select>
@@ -909,5 +1004,61 @@
   }
   .field.ltr > label {
     text-align: right;
+  }
+
+  .family-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 180, 84, 0.26);
+    background: linear-gradient(180deg, rgba(255, 180, 84, 0.065), rgba(255, 180, 84, 0.015));
+  }
+  .family-section h3 {
+    margin: 0;
+    font-size: 12px;
+  }
+  .family-section p {
+    margin: 2px 0 0;
+    font-size: 10px;
+    line-height: 1.55;
+  }
+  .f-ico {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--accent);
+    background: rgba(255, 180, 84, 0.13);
+    border: 1px solid rgba(255, 180, 84, 0.3);
+    flex: 0 0 auto;
+  }
+  .family-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .family-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.15);
+    color: var(--muted);
+    border-radius: 99px;
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+  .family-chip.done {
+    color: var(--ok);
+    border-color: rgba(102, 224, 176, 0.35);
+    background: rgba(102, 224, 176, 0.08);
+    cursor: pointer;
+  }
+  .family-btn {
+    width: 100%;
+    justify-content: center;
   }
 </style>

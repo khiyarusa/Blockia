@@ -1,0 +1,14 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "block.firecraft.ember_block_button": "Ember Block Button",
+  "block.firecraft.ember_block_door": "Ember Block Door",
+  "block.firecraft.ember_block_fence": "Ember Block Fence",
+  "block.firecraft.ember_block_fence_gate": "Ember Block Fence Gate",
+  "block.firecraft.ember_block_pressure_plate": "Ember Block Pressure Plate",
+  "block.firecraft.ember_block_slab": "Ember Block Slab",
+  "block.firecraft.ember_block_stairs": "Ember Block Stairs",
+  "block.firecraft.ember_block_trapdoor": "Ember Block Trapdoor",
+  "block.firecraft.ember_block_wall": "Ember Block Wall",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!"
+}

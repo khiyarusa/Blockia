@@ -153,6 +153,20 @@ pub enum Command {
         uuid: String,
         update: BlockFieldUpdate,
     },
+    /// Expand a base block into the nine-variant block family (stairs, slab,
+    /// wall, fence, gate, door, trapdoor, button, pressure plate).
+    GenerateBlockFamily {
+        base_uuid: String,
+        variants: Option<Vec<String>>,
+    },
+    /// Internal inverse patch: remove generated family variants together.
+    RemoveBlockFamily {
+        nodes: Vec<crate::ir::BlockNode>,
+    },
+    /// Internal inverse patch: restore generated family variants together.
+    RestoreBlockFamily {
+        nodes: Vec<crate::ir::BlockNode>,
+    },
     CreateTexture {
         id: String,
         size: u16,
@@ -325,6 +339,31 @@ impl Command {
                     "block field has new value",
                     "inverse restores previous value",
                 ],
+            },
+            Command::GenerateBlockFamily { .. } => CommandSpec {
+                name_en: "GenerateBlockFamily",
+                label_fa: "خانوادهٔ بلوک ساخته شد",
+                requires: vec![
+                    "base block exists",
+                    "variant list non-empty subset of the nine family kinds",
+                    "all derived block ids unique",
+                ],
+                ensures: vec![
+                    "every variant block exists with shape and blockstate props",
+                    "inverse removes all generated variants in one step",
+                ],
+            },
+            Command::RemoveBlockFamily { .. } => CommandSpec {
+                name_en: "RemoveBlockFamily",
+                label_fa: "خانوادهٔ بلوک برداشته شد",
+                requires: vec!["every variant exists", "no references to variants"],
+                ensures: vec!["all variant blocks absent", "inverse restores them"],
+            },
+            Command::RestoreBlockFamily { .. } => CommandSpec {
+                name_en: "RestoreBlockFamily",
+                label_fa: "خانوادهٔ بلوک برگشت",
+                requires: vec!["variant uuids absent", "snapshot valid"],
+                ensures: vec!["all variants restored verbatim"],
             },
             Command::CreateTexture { .. } => CommandSpec {
                 name_en: "CreateTexture",
@@ -600,6 +639,19 @@ impl Command {
                     BlockFieldUpdate::CreativeTab(_) => "تب خلاقیت",
                 };
                 format!("{field} بلوک «{name}» عوض شد")
+            }
+            Command::GenerateBlockFamily { base_uuid, .. } => {
+                let name = project
+                    .block(base_uuid)
+                    .map(|b| b.display_name())
+                    .unwrap_or_default();
+                format!("خانوادهٔ نه‌تکهٔ «{name}» ساخته شد")
+            }
+            Command::RemoveBlockFamily { nodes } => {
+                format!("{} تکه از خانوادهٔ بلوک برداشته شد", nodes.len())
+            }
+            Command::RestoreBlockFamily { nodes } => {
+                format!("{} تکه از خانوادهٔ بلوک برگشت", nodes.len())
             }
             Command::CreateTexture { id, .. } => format!("بافت «{id}» ساخته شد"),
             Command::PaintTexturePixels { uuid, pixels } => {

@@ -10,12 +10,14 @@
 
 pub mod agent;
 pub mod api;
+pub mod bbmodel;
 pub mod boot;
 pub mod bridge;
 pub mod bus;
 pub mod codegen;
 pub mod command;
 pub mod export;
+pub mod family;
 pub mod fixture;
 pub mod ir;
 pub mod project_io;

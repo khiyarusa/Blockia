@@ -107,6 +107,12 @@ pub enum BlockShape {
     Stair,
     Fence,
     Pane,
+    Wall,
+    FenceGate,
+    Door,
+    Trapdoor,
+    Button,
+    PressurePlate,
     Custom,
 }
 

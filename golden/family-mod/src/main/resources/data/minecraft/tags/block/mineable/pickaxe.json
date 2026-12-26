@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "firecraft:ember_block",
+    "firecraft:ember_block_button",
+    "firecraft:ember_block_door",
+    "firecraft:ember_block_fence",
+    "firecraft:ember_block_fence_gate",
+    "firecraft:ember_block_pressure_plate",
+    "firecraft:ember_block_slab",
+    "firecraft:ember_block_stairs",
+    "firecraft:ember_block_trapdoor",
+    "firecraft:ember_block_wall"
+  ]
+}
