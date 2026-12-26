@@ -11,6 +11,7 @@
   let newNameFa = $state('');
   let newNameEn = $state('');
   let newId = $state('');
+  let idInput: HTMLInputElement | undefined = $state();
   let newTextureRef = $state<string>('');
   let idTouched = $state(false);
   let suggestReason = $state('');
@@ -56,6 +57,7 @@
   $effect(() => {
     const uuid = item?.uuid;
     void uuid;
+    if (document.activeElement?.getAttribute('data-field')) return;
     syncFromItem(item);
   });
 
@@ -188,6 +190,17 @@
     }
   }
 
+  function onNewIdInput(e: Event) {
+    newId = (e.currentTarget as HTMLInputElement).value;
+    idTouched = true;
+    suggestSeq += 1;
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
+    app.clearErrorField('id');
+  }
+
   function startCreating() {
     creating = true;
     suggestSeq += 1;
@@ -204,7 +217,7 @@
   async function createItem() {
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
-    const id = newId.trim();
+    const id = (idInput?.value ?? newId).trim();
     if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
       return;
@@ -314,10 +327,8 @@
             class="input mono"
             placeholder="firecraft:fire_sword"
             bind:value={newId}
-            oninput={() => {
-              idTouched = true;
-              app.clearErrorField('id');
-            }}
+            bind:this={idInput}
+            oninput={onNewIdInput}
             data-testid="new-item-id"
           />
           <button class="btn small ltr" type="button" onclick={suggestForNew} title="پیشنهاد از روی اسم">

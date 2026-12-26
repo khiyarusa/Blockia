@@ -16,6 +16,7 @@
   let newNameFa = $state('');
   let newNameEn = $state('');
   let newId = $state('');
+  let idInput: HTMLInputElement | undefined = $state();
   let newTextureRef = $state('');
   let newHardness = $state(3);
   let idTouched = $state(false);
@@ -92,6 +93,7 @@
   $effect(() => {
     const uuid = block?.uuid;
     void uuid;
+    if (document.activeElement?.getAttribute('data-field')) return;
     syncFromBlock(block);
   });
 
@@ -207,6 +209,17 @@
     await setField({ field: 'textureRef', value: uuid ? uuid : null });
   }
 
+  function onNewIdInput(e: Event) {
+    newId = (e.currentTarget as HTMLInputElement).value;
+    idTouched = true;
+    suggestSeq += 1;
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
+    app.clearErrorField('id');
+  }
+
   function startCreating() {
     creating = true;
     suggestSeq += 1;
@@ -224,7 +237,7 @@
   async function createBlock() {
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
-    const id = newId.trim();
+    const id = (idInput?.value ?? newId).trim();
     if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
       return;
@@ -321,10 +334,8 @@
             id="new-block-id"
             class="input mono"
             bind:value={newId}
-            oninput={() => {
-              idTouched = true;
-              app.clearErrorField('id');
-            }}
+            bind:this={idInput}
+            oninput={onNewIdInput}
             data-testid="new-block-id"
           />
           <button
