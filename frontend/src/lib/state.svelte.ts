@@ -12,6 +12,7 @@ export type ScreenName =
   | 'block'
   | 'painter'
   | 'recipe'
+  | 'validation'
   | 'history'
   | 'export'
   | 'agent'
@@ -73,6 +74,7 @@ class AppStore {
           'block',
           'painter',
           'recipe',
+          'validation',
           'history',
           'export',
           'agent',
@@ -136,6 +138,19 @@ class AppStore {
 
   clearErrorField(field?: string) {
     if (!field || this.errorField?.field === field) this.errorField = null;
+  }
+
+  focusField(field: string) {
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('blockia:focus-field', { detail: { field } }));
+      const el = document.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      if (el) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.focus({ preventScroll: true });
+        el.classList.add('field-flash');
+        setTimeout(() => el.classList.remove('field-flash'), 1300);
+      }
+    }, 180);
   }
 
   notify(kind: ToastState['kind'], text: string, detail?: string) {

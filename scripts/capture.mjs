@@ -104,6 +104,30 @@ const scenarios = [
     select: 'firecraft:ember_block',
     actions: [{ click: '[data-testid="agent-demo"]' }, { wait: 1000 }]
   },
+  {
+    name: 'stage10-validation-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'validation',
+    select: 'firecraft:ember_block',
+    commands: [
+      { cmd: 'SetBlockField', uuid: '22222222-2222-4222-8222-222222222222', update: { field: 'hardness', value: 40 } },
+      { cmd: 'SetBlockField', uuid: '22222222-2222-4222-8222-222222222222', update: { field: 'mapColor', value: 'weirdcolor' } }
+    ]
+  },
+  {
+    name: 'stage10-validation-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'validation',
+    select: 'firecraft:ember_block',
+    commands: [
+      { cmd: 'SetBlockField', uuid: '22222222-2222-4222-8222-222222222222', update: { field: 'hardness', value: 40 } },
+      { cmd: 'SetBlockField', uuid: '22222222-2222-4222-8222-222222222222', update: { field: 'mapColor', value: 'weirdcolor' } }
+    ]
+  },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {

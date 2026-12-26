@@ -13,6 +13,7 @@
   import RecipePanel from './components/RecipePanel.svelte';
   import ExportPanel from './components/ExportPanel.svelte';
   import AgentPanel from './components/AgentPanel.svelte';
+  import ValidationPanel from './components/ValidationPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
@@ -22,6 +23,7 @@
     { id: 'objects', icon: 'cube', label: 'شیءها' },
     { id: 'painter', icon: 'texture', label: 'بافت‌ها' },
     { id: 'recipe', icon: 'recipe', label: 'دستور ساخت' },
+    { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
     { id: 'export', icon: 'export', label: 'خروجی مود' },
@@ -34,6 +36,7 @@
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
+    validation: { title: 'بررسی پروژه', icon: 'shield' },
     history: { title: 'تاریخچه', icon: 'history' },
     export: { title: 'خروجی مود', icon: 'export' },
     agent: { title: 'دستیار', icon: 'agent' },
@@ -269,14 +272,23 @@
       </button>
     {/each}
     <span class="rail-spacer"></span>
-    <div class="rail-status" title={`${faDigits(errCount)} ایراد`}>
+    <button
+      class="rail-status"
+      title={`${faDigits(errCount)} ایراد و ${faDigits(warnCount)} هشدار — بررسی پروژه`}
+      aria-label="بررسی پروژه"
+      onclick={() => app.open('validation')}
+      data-testid="rail-validation-status"
+    >
       {#if errCount > 0}
         <span class="status-dot warn"></span>
         <span class="status-num">{faDigits(errCount)}</span>
+      {:else if warnCount > 0}
+        <span class="status-dot soft"></span>
+        <span class="status-num">{faDigits(warnCount)}</span>
       {:else}
         <span class="status-dot ok"></span>
       {/if}
-    </div>
+    </button>
   </aside>
 
   <main class="stage-wrap">
@@ -418,6 +430,8 @@
             <ExportPanel />
           {:else if app.screen === 'agent'}
             <AgentPanel />
+          {:else if app.screen === 'validation'}
+            <ValidationPanel />
           {/if}
         </div>
       </section>
@@ -655,9 +669,21 @@
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding-bottom: 4px;
+    padding: 4px 2px;
     font-size: 9px;
     color: var(--muted);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+  }
+  .rail-status:hover {
+    background: var(--surface-hover);
+    border-color: var(--border);
+  }
+  .status-dot.soft {
+    background: var(--warn);
+    box-shadow: 0 0 8px rgba(255, 209, 102, 0.45);
   }
   .status-dot {
     width: 7px;

@@ -578,3 +578,30 @@ hidden code. The catalogue grows only with sentences that boot-test clean.
 - Performance lint: oversized textures, tick-heavy behavior, huge loot
   tables (docs/10).
 - Legal lint: no asset without provenance; no Mojang-asset markers in exports.
+
+## Validation rule codes (stage 10)
+
+Every `ValidationIssue` carries a stable `code`, a `field` path, human
+Persian `message_fa`, technical detail and an optional `fix` (one undoable
+Command Bus transaction). Rule families and codes implemented in Rust:
+
+- Identity: `identity.mod_id`, `identity.mod_name`, `identity.version`,
+  `identity.license`, `identity.authors`, `identity.description`,
+  `identity.registry_id`, `identity.duplicate_id`, `identity.namespace`,
+  `identity.name_missing`, `identity.creative_tab`, `identity.empty_lore`,
+  `identity.empty_tag`, `identity.tag_id`, `identity.lang_key`,
+  `identity.lang_duplicate`, `identity.lang_text`.
+- References: `reference.texture_missing`, `reference.loot_missing`,
+  `reference.recipe_ingredient`, `reference.recipe_result`,
+  `reference.recipe_no_result`.
+- Numeric: `numeric.max_stack`, `numeric.hardness_range`,
+  `numeric.hardness_soft`, `numeric.resistance_range`,
+  `numeric.resistance_soft`, `numeric.light_range`, `numeric.hex_color`,
+  `numeric.map_color`, `numeric.recipe_count`.
+- Assets: `assets.texture_size`, `assets.texture_pixels`,
+  `assets.palette_color`.
+- Data schemas: `data.recipe_grid`, `data.recipe_empty`,
+  `data.recipe_gaps`, `data.blockstate_prop`,
+  `data.shape_unimplemented`.
+- Performance lint: `perf.oversized_texture`, `perf.palette_large`.
+- Legal lint: `legal.provenance_missing`.

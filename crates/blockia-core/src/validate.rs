@@ -1,11 +1,17 @@
-//! Validation engine v1: identity, ranges, references and asset provenance.
-//! Every user-facing message is human Persian and points at an exact field.
+//! Validation engine (stage 10): identity, references, numeric, assets, data
+//! schema, performance and legal rule families (docs/14). Every user-facing
+//! message is human Persian and points at an exact field; safe issues carry
+//! one-click fix commands that go through the Command Bus like everything else.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ir::{ModProject, Node, RecipeType, validate_registry_id};
+use crate::command::{BlockFieldUpdate, Command, ItemFieldUpdate};
+use crate::ir::{
+    BlockNode, ItemNode, ModProject, Node, Provenance, RecipeType, TextureNode, registry_path,
+    validate_registry_id,
+};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -15,18 +21,29 @@ pub enum Severity {
     Warning,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+/// A safe, undoable repair suggestion. Applied as one transaction on the
+/// Command Bus so history/undo/agent audit stay intact.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidationFix {
+    pub label_fa: String,
+    pub commands: Vec<Command>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidationIssue {
     pub severity: Severity,
+    pub code: String,
     pub node_uuid: Option<String>,
     pub path: String,
     pub field: String,
     pub message_fa: String,
     pub technical: String,
+    pub fix: Option<ValidationFix>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidationReport {
     pub errors: Vec<ValidationIssue>,
@@ -51,10 +68,20 @@ impl ValidationReport {
             .filter(|e| e.node_uuid.as_deref() == Some(node_uuid))
             .collect()
     }
+
+    pub fn all(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.errors.iter().chain(self.warnings.iter())
+    }
+
+    /// Fixable issues grouped by object uuid (`None` = project-level).
+    pub fn fixable_count(&self) -> usize {
+        self.all().filter(|i| i.fix.is_some()).count()
+    }
 }
 
 fn issue(
     severity: Severity,
+    code: &str,
     node_uuid: Option<&str>,
     field: &str,
     message_fa: &str,
@@ -62,20 +89,607 @@ fn issue(
 ) -> ValidationIssue {
     ValidationIssue {
         severity,
+        code: code.to_string(),
         node_uuid: node_uuid.map(str::to_string),
         path: node_uuid.unwrap_or("project").to_string(),
         field: field.to_string(),
         message_fa: message_fa.to_string(),
         technical: technical.to_string(),
+        fix: None,
+    }
+}
+
+impl ValidationIssue {
+    fn with_fix(mut self, label_fa: &str, commands: Vec<Command>) -> Self {
+        if !commands.is_empty() {
+            self.fix = Some(ValidationFix {
+                label_fa: label_fa.to_string(),
+                commands,
+            });
+        }
+        self
+    }
+}
+
+fn human_from_id(id: &str) -> String {
+    let path = registry_path(id).unwrap_or(id);
+    let tail = path.rsplit('/').next().unwrap_or(path);
+    let words = tail.replace('_', " ");
+    if words.trim().is_empty() {
+        id.to_string()
+    } else {
+        words
+    }
+}
+
+pub fn default_provenance() -> Provenance {
+    Provenance {
+        source: "painted".to_string(),
+        author: "سازندهٔ مود".to_string(),
+        license: "CC-BY-4.0".to_string(),
+        url: None,
+        date: "2026-12-26".to_string(),
+        note: "با قلم‌موی بلاکیا کشیده شده".to_string(),
+    }
+}
+
+fn validate_item(project: &ModProject, item: &ItemNode, report: &mut ValidationReport) {
+    if item.name_fa.trim().is_empty() && item.name_en.trim().is_empty() {
+        report.push(
+            issue(
+                Severity::Error,
+                "identity.name_missing",
+                Some(&item.uuid),
+                "nameFa",
+                "یه اسم برای آیتمت بنویس تا توی بازی معلوم باشه چیه.",
+                "item nameFa/nameEn both empty",
+            )
+            .with_fix(
+                "اسم موقت از روی شناسه بذار",
+                vec![Command::SetItemField {
+                    uuid: item.uuid.clone(),
+                    update: ItemFieldUpdate::NameFa(human_from_id(&item.id)),
+                }],
+            ),
+        );
+    }
+    if item.max_stack == 0 || item.max_stack > 99 {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.max_stack",
+                Some(&item.uuid),
+                "maxStack",
+                "تعداد توی هر دسته باید بین ۱ تا ۹۹ باشه.",
+                "maxStack outside 1..=99",
+            )
+            .with_fix(
+                "بذار روی ۶۴",
+                vec![Command::SetItemField {
+                    uuid: item.uuid.clone(),
+                    update: ItemFieldUpdate::MaxStack(64),
+                }],
+            ),
+        );
+    }
+    if let Some(t) = &item.texture_ref {
+        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+            report.push(issue(
+                Severity::Error,
+                "reference.texture_missing",
+                Some(&item.uuid),
+                "textureRef",
+                "بافتِ این آیتم پیدا نشد. دوباره از توی بافت‌ها انتخابش کن.",
+                "item textureRef does not resolve to a Texture node",
+            ));
+        }
+    }
+    if let Some(color) = &item.tooltip_color {
+        if !valid_hex_color(color) {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "numeric.hex_color",
+                    Some(&item.uuid),
+                    "tooltipColor",
+                    "رنگ باید شبیه #ffb454 باشه (علامت # و شش رقم انگلیسی).",
+                    "tooltipColor is not #rrggbb",
+                )
+                .with_fix(
+                    "رنگ اسم رو پاک کن",
+                    vec![Command::SetItemField {
+                        uuid: item.uuid.clone(),
+                        update: ItemFieldUpdate::TooltipColor(None),
+                    }],
+                ),
+            );
+        }
+    }
+    if item.creative_tab.trim().is_empty() {
+        report.push(
+            issue(
+                Severity::Error,
+                "identity.creative_tab",
+                Some(&item.uuid),
+                "creativeTab",
+                "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
+                "creativeTab empty",
+            )
+            .with_fix(
+                "بذار توی تب خودِ مود",
+                vec![Command::SetItemField {
+                    uuid: item.uuid.clone(),
+                    update: ItemFieldUpdate::CreativeTab(project.meta.mod_id.clone()),
+                }],
+            ),
+        );
+    }
+    if item.lore.iter().any(|l| l.trim().is_empty()) {
+        report.push(issue(
+            Severity::Warning,
+            "identity.empty_lore",
+            Some(&item.uuid),
+            "lore",
+            "یکی از خط‌های توضیح آیتم خالیه و توی بازی دیده نمی‌شه.",
+            "item lore contains an empty line",
+        ));
+    }
+    if let Some((ns, _)) = item.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&item.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!("item namespace {ns:?} != mod id {:?}", project.meta.mod_id),
+            ));
+        }
+    }
+}
+
+fn validate_block(project: &ModProject, block: &BlockNode, report: &mut ValidationReport) {
+    if block.name_fa.trim().is_empty() && block.name_en.trim().is_empty() {
+        report.push(
+            issue(
+                Severity::Error,
+                "identity.name_missing",
+                Some(&block.uuid),
+                "nameFa",
+                "یه اسم برای بلوکت بنویس تا توی بازی معلوم باشه چیه.",
+                "block nameFa/nameEn both empty",
+            )
+            .with_fix(
+                "اسم موقت از روی شناسه بذار",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::NameFa(human_from_id(&block.id)),
+                }],
+            ),
+        );
+    }
+    if !(0.0..=100.0).contains(&block.hardness) || block.hardness.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.hardness_range",
+                Some(&block.uuid),
+                "hardness",
+                "سختی بلوک باید بین ۰ تا ۱۰۰ باشه.",
+                "hardness outside 0..=100 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۳ (مثل سنگ)",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::Hardness(3.0),
+                }],
+            ),
+        );
+    } else if block.hardness > 15.0 {
+        report.push(
+            issue(
+                Severity::Warning,
+                "numeric.hardness_soft",
+                Some(&block.uuid),
+                "hardness",
+                "این بلوک خیلی سفته؛ توی بازی با دست خالی دیرتر کنده می‌شه.",
+                "hardness > 15 (above vanilla-like values)",
+            )
+            .with_fix(
+                "بذار روی ۵",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::Hardness(5.0),
+                }],
+            ),
+        );
+    }
+    if !(0.0..=100.0).contains(&block.resistance) || block.resistance.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.resistance_range",
+                Some(&block.uuid),
+                "resistance",
+                "مقاومت بلوک در برابر انفجار باید بین ۰ تا ۱۰۰ باشه.",
+                "resistance outside 0..=100 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۳",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::Resistance(3.0),
+                }],
+            ),
+        );
+    } else if block.resistance > 1200.0 {
+        report.push(issue(
+            Severity::Warning,
+            "numeric.resistance_soft",
+            Some(&block.uuid),
+            "resistance",
+            "این مقاومت خیلی زیاده؛ حتی انفجار خیلی قوی هم کاری‌ش نمی‌کنه.",
+            "resistance > 1200",
+        ));
+    }
+    if block.light > 15 {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.light_range",
+                Some(&block.uuid),
+                "light",
+                "نور بلوک باید بین ۰ تا ۱۵ باشه.",
+                "light > 15",
+            )
+            .with_fix(
+                "بذار روی ۱۵",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::Light(15),
+                }],
+            ),
+        );
+    }
+    if block.shape != crate::ir::BlockShape::Cube && block.shape != crate::ir::BlockShape::Custom {
+        report.push(
+            issue(
+                Severity::Warning,
+                "data.shape_unimplemented",
+                Some(&block.uuid),
+                "shape",
+                "این شکل هنوز توی این نسخه کامل ساخته نشده؛ فعلاً به‌صورت مکعب ساده export می‌شه.",
+                "block family shape rendering lands in stage 14",
+            )
+            .with_fix(
+                "برگردون به مکعب ساده",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::Shape(crate::ir::BlockShape::Cube),
+                }],
+            ),
+        );
+    }
+    if let Some(t) = &block.texture_ref {
+        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+            report.push(issue(
+                Severity::Error,
+                "reference.texture_missing",
+                Some(&block.uuid),
+                "textureRef",
+                "بافتِ این بلوک پیدا نشد. دوباره از توی بافت‌ها انتخابش کن.",
+                "block textureRef does not resolve to a Texture node",
+            ));
+        }
+    }
+    if let Some(l) = &block.loot_ref {
+        if !project.nodes.contains_key(l) {
+            report.push(issue(
+                Severity::Error,
+                "reference.loot_missing",
+                Some(&block.uuid),
+                "lootRef",
+                "جدول لوتِ این بلوک پیدا نشد. دوباره انتخابش کن.",
+                "block lootRef does not resolve",
+            ));
+        }
+    }
+    for tag in &block.tags {
+        let trimmed = tag.trim();
+        if trimmed.is_empty() {
+            report.push(issue(
+                Severity::Error,
+                "identity.empty_tag",
+                Some(&block.uuid),
+                "tags",
+                "اسم تگ نمی‌تونه خالی باشه.",
+                "empty tag",
+            ));
+        } else if trimmed.contains(':') && !valid_tag_id(trimmed) {
+            report.push(issue(
+                Severity::Error,
+                "identity.tag_id",
+                Some(&block.uuid),
+                "tags",
+                "اسم تگ باید فقط حرف کوچک انگلیسی، عدد، _ یا / داشته باشه.",
+                &format!("invalid tag id {trimmed:?}"),
+            ));
+        }
+    }
+    for (k, v) in &block.blockstate_props {
+        if !valid_prop_key(k) || v.trim().is_empty() {
+            report.push(issue(
+                Severity::Error,
+                "data.blockstate_prop",
+                Some(&block.uuid),
+                "blockstateProps",
+                "نام یا مقدار حالت بلوک درست نیست. نام باید انگلیسی کوچک و مقدار خالی نباشه.",
+                &format!("invalid blockstate prop {k:?}={v:?}"),
+            ));
+        }
+    }
+    if let Some((ns, _)) = block.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&block.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!("block namespace {ns:?} != mod id {:?}", project.meta.mod_id),
+            ));
+        }
+    }
+    if !KNOWN_MAP_COLORS.contains(&block.map_color.trim().to_ascii_lowercase().as_str()) {
+        report.push(
+            issue(
+                Severity::Warning,
+                "numeric.map_color",
+                Some(&block.uuid),
+                "mapColor",
+                "این رنگ روی نقشه شناخته‌شده نیست؛ سنگ در نظر گرفته می‌شه.",
+                &format!("unknown map color {:?}", block.map_color),
+            )
+            .with_fix(
+                "بذار روی رنگ سنگ",
+                vec![Command::SetBlockField {
+                    uuid: block.uuid.clone(),
+                    update: BlockFieldUpdate::MapColor("stone".to_string()),
+                }],
+            ),
+        );
+    }
+}
+
+const KNOWN_MAP_COLORS: &[&str] = &[
+    "stone", "wood", "grass", "sand", "orange", "red", "blue", "purple", "gray", "black", "white",
+    "water", "fire",
+];
+
+fn validate_texture(tex: &TextureNode, report: &mut ValidationReport) {
+    if !matches!(tex.size, 16 | 32 | 64 | 128) {
+        report.push(issue(
+            Severity::Error,
+            "assets.texture_size",
+            Some(&tex.uuid),
+            "size",
+            "اندازهٔ بافت باید ۱۶، ۳۲، ۶۴ یا ۱۲۸ پیکسل باشه.",
+            "texture size not in {16,32,64,128}",
+        ));
+    }
+    let expected = (tex.size as usize) * (tex.size as usize) * 4;
+    if tex.pixels.len() != expected {
+        report.push(issue(
+            Severity::Error,
+            "assets.texture_pixels",
+            Some(&tex.uuid),
+            "pixels",
+            "تعداد پیکسل‌های بافت با اندازه‌اش جور نیست.",
+            &format!("pixels len {} != expected {}", tex.pixels.len(), expected),
+        ));
+    }
+    if tex.provenance.source.trim().is_empty()
+        || tex.provenance.author.trim().is_empty()
+        || tex.provenance.license.trim().is_empty()
+    {
+        report.push(
+            issue(
+                Severity::Error,
+                "legal.provenance_missing",
+                Some(&tex.uuid),
+                "provenance",
+                "مشخص کن این بافت از کجاست و مال کیه؛ بدون این اطلاعات export انجام نمی‌شه.",
+                "texture provenance source/author/license must be non-empty",
+            )
+            .with_fix(
+                "منبع «کشیده‌شده با بلاکیا» ثبت کن",
+                vec![Command::SetTextureProvenance {
+                    uuid: tex.uuid.clone(),
+                    provenance: default_provenance(),
+                }],
+            ),
+        );
+    }
+    for color in &tex.palette {
+        if !valid_hex_color(color) {
+            report.push(issue(
+                Severity::Error,
+                "assets.palette_color",
+                Some(&tex.uuid),
+                "palette",
+                "یکی از رنگ‌های پالت درست نیست؛ رنگ باید شبیه #ffb454 باشه.",
+                &format!("invalid palette color {color:?}"),
+            ));
+        }
+    }
+    if tex.size >= 128 {
+        report.push(issue(
+            Severity::Warning,
+            "perf.oversized_texture",
+            Some(&tex.uuid),
+            "size",
+            "بافت ۱۲۸×۱۲۸ روی سیستم‌های ضعیف سنگین‌تره؛ اگر می‌تونی ۱۶ یا ۳۲ بساز.",
+            "texture size >= 128 (weak-PC perf lint)",
+        ));
+    }
+    if tex.palette.len() > 64 {
+        report.push(issue(
+            Severity::Warning,
+            "perf.palette_large",
+            Some(&tex.uuid),
+            "palette",
+            "پالت خیلی شلوغه؛ رنگ‌های کمتر معمولاً قشنگ‌تر درمیان.",
+            "palette > 64 colors",
+        ));
+    }
+}
+
+fn validate_recipe(
+    project: &ModProject,
+    recipe: &crate::ir::RecipeNode,
+    report: &mut ValidationReport,
+) {
+    if recipe.grid.len() != 9 {
+        report.push(issue(
+            Severity::Error,
+            "data.recipe_grid",
+            Some(&recipe.uuid),
+            "grid",
+            "جدول دستور ساخت باید ۳ در ۳ باشه.",
+            "recipe.grid length != 9",
+        ));
+    }
+    let has_cell = recipe.grid.iter().any(|c| c.is_some());
+    if has_cell
+        && recipe
+            .grid
+            .iter()
+            .flatten()
+            .any(|c| !is_valid_item_ref(project, c))
+    {
+        report.push(issue(
+            Severity::Error,
+            "reference.recipe_ingredient",
+            Some(&recipe.uuid),
+            "grid",
+            "یکی از وسایلی که گذاشتی توی جدول نیست. حذفش کن یا یه آیتم دیگه بذار.",
+            "recipe grid references a missing item",
+        ));
+    }
+    if let Some(result) = &recipe.result {
+        if !is_valid_result_ref(project, result) {
+            report.push(issue(
+                Severity::Error,
+                "reference.recipe_result",
+                Some(&recipe.uuid),
+                "result",
+                "نتیجهٔ این دستور ساخت پیدا نشد. یه آیتم یا بلوک دیگه انتخاب کن.",
+                "recipe result does not resolve",
+            ));
+        }
+    }
+    if recipe.recipe_type == RecipeType::Shaped && !has_cell {
+        report.push(issue(
+            Severity::Warning,
+            "data.recipe_empty",
+            Some(&recipe.uuid),
+            "grid",
+            "جدول دستور ساخت خالیه. حداقل یه آیتم بذار توش.",
+            "shaped recipe has empty grid",
+        ));
+    }
+    if recipe.result.is_none() {
+        report.push(issue(
+            Severity::Error,
+            "reference.recipe_no_result",
+            Some(&recipe.uuid),
+            "result",
+            "مشخص کن این دستور ساخت چی می‌سازه.",
+            "recipe result is None",
+        ));
+    }
+    if recipe.result_count == 0 || recipe.result_count > 64 {
+        report.push(issue(
+            Severity::Error,
+            "numeric.recipe_count",
+            Some(&recipe.uuid),
+            "resultCount",
+            "تعداد خروجی باید بین ۱ تا ۶۴ باشه.",
+            "resultCount outside 1..=64",
+        ));
+    }
+    if recipe.recipe_type == RecipeType::Shapeless && has_cell {
+        let first = recipe.grid.iter().position(|c| c.is_some());
+        let last = recipe.grid.iter().rposition(|c| c.is_some());
+        let has_internal_gap = match (first, last) {
+            (Some(f), Some(l)) if f < l => recipe.grid[f..=l].iter().any(|c| c.is_none()),
+            _ => false,
+        };
+        if has_internal_gap {
+            let mut commands = Vec::new();
+            let filled: Vec<String> = recipe.grid.iter().flatten().cloned().collect();
+            for y in 0..3u8 {
+                for x in 0..3u8 {
+                    let idx = (y as usize) * 3 + (x as usize);
+                    let next = filled.get(idx).cloned();
+                    if recipe.grid.get(idx).cloned().flatten() != next {
+                        commands.push(Command::SetRecipeCell {
+                            uuid: recipe.uuid.clone(),
+                            x,
+                            y,
+                            value: next,
+                        });
+                    }
+                }
+            }
+            report.push(
+                issue(
+                    Severity::Warning,
+                    "data.recipe_gaps",
+                    Some(&recipe.uuid),
+                    "grid",
+                    "برای دستور بی‌ترتیب، وسایل رو از اول جدول بذار تا خواناتر باشه.",
+                    "shapeless grid has gaps",
+                )
+                .with_fix("وسایل رو بچین اول جدول", commands),
+            );
+        }
+    }
+    if let Some((ns, _)) = recipe.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&recipe.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!(
+                    "recipe namespace {ns:?} != mod id {:?}",
+                    project.meta.mod_id
+                ),
+            ));
+        }
     }
 }
 
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
+    // --- Identity: project metadata -------------------------------------
     if !crate::ir::valid_namespace(&project.meta.mod_id) {
         report.push(issue(
             Severity::Error,
+            "identity.mod_id",
             None,
             "meta.modId",
             "شناسهٔ مود باید با حرف کوچک انگلیسی شروع بشه و فقط حروف کوچک، عدد و _ داشته باشه.",
@@ -85,14 +699,57 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
     if project.meta.name_fa.trim().is_empty() && project.meta.name_en.trim().is_empty() {
         report.push(issue(
             Severity::Error,
+            "identity.mod_name",
             None,
             "meta.name",
             "یه اسم فارسی یا انگلیسی برای مودت بنویس.",
             "meta.nameFa and meta.nameEn are both empty",
         ));
     }
+    if !valid_semver_like(&project.meta.version) {
+        report.push(issue(
+            Severity::Error,
+            "identity.version",
+            None,
+            "meta.version",
+            "نسخهٔ مود باید شبیه 1.0.0 باشه (سه عدد با نقطه).",
+            &format!("invalid mod version {:?}", project.meta.version),
+        ));
+    }
+    if project.meta.license.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.license",
+            None,
+            "meta.license",
+            "مشخص کن مودت با چه مجوزی منتشر می‌شه.",
+            "meta.license empty",
+        ));
+    }
+    if project.meta.authors.iter().all(|a| a.trim().is_empty()) {
+        report.push(issue(
+            Severity::Warning,
+            "identity.authors",
+            None,
+            "meta.authors",
+            "اسم سازنده رو بنویس تا توی فایل مودت بیاد.",
+            "meta.authors all empty",
+        ));
+    }
+    if project.meta.description_fa.trim().is_empty()
+        && project.meta.description_en.trim().is_empty()
+    {
+        report.push(issue(
+            Severity::Warning,
+            "identity.description",
+            None,
+            "meta.description",
+            "یه جمله توضیح بده مودت چی کار می‌کنه.",
+            "meta.descriptionFa and descriptionEn empty",
+        ));
+    }
 
-    // Uniqueness per registry kind.
+    // --- Identity: uniqueness per registry kind -------------------------
     let mut registry_ids: BTreeMap<(&'static str, String), &str> = BTreeMap::new();
     for node in project.nodes.values() {
         let kind = node.kind_name();
@@ -101,6 +758,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             if let Err(err) = validate_registry_id(&id) {
                 report.push(issue(
                     Severity::Error,
+                    "identity.registry_id",
                     Some(node.uuid()),
                     "id",
                     "این شناسه درست نیست. شناسه باید شبیه «namespace:name» باشه؛ فقط حرف کوچک انگلیسی، عدد و _.",
@@ -112,6 +770,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             if previous != node.uuid() {
                 report.push(issue(
                     Severity::Error,
+                    "identity.duplicate_id",
                     Some(node.uuid()),
                     "id",
                     &format!(
@@ -124,264 +783,74 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
         }
     }
 
+    // --- Per-node rule families ----------------------------------------
+    let mut lang_keys: BTreeMap<&str, &str> = BTreeMap::new();
     for node in project.nodes.values() {
         match node {
-            Node::Item(item) => {
-                if item.name_fa.trim().is_empty() && item.name_en.trim().is_empty() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&item.uuid),
-                        "nameFa",
-                        "یه اسم برای آیتمت بنویس تا توی بازی معلوم باشه چیه.",
-                        "item nameFa/nameEn both empty",
-                    ));
-                }
-                if item.max_stack == 0 || item.max_stack > 99 {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&item.uuid),
-                        "maxStack",
-                        "تعداد توی هر دسته باید بین ۱ تا ۹۹ باشه.",
-                        "maxStack outside 1..=99",
-                    ));
-                }
-                if let Some(t) = &item.texture_ref {
-                    if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
-                        report.push(issue(
-                            Severity::Error,
-                            Some(&item.uuid),
-                            "textureRef",
-                            "بافتِ این آیتم پیدا نشد. دوباره از توی بافت‌ها انتخابش کن.",
-                            "item textureRef does not resolve to a Texture node",
-                        ));
-                    }
-                }
-                if let Some(color) = &item.tooltip_color {
-                    if !valid_hex_color(color) {
-                        report.push(issue(
-                            Severity::Error,
-                            Some(&item.uuid),
-                            "tooltipColor",
-                            "رنگ باید شبیه #ffb454 باشه (علامت # و شش رقم انگلیسی).",
-                            "tooltipColor is not #rrggbb",
-                        ));
-                    }
-                }
-                if item.creative_tab.trim().is_empty() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&item.uuid),
-                        "creativeTab",
-                        "تبِ بخش خلاقیت نمی‌تونه خالی باشه.",
-                        "creativeTab empty",
-                    ));
-                }
-            }
-            Node::Block(block) => {
-                if block.name_fa.trim().is_empty() && block.name_en.trim().is_empty() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&block.uuid),
-                        "nameFa",
-                        "یه اسم برای بلوکت بنویس تا توی بازی معلوم باشه چیه.",
-                        "block nameFa/nameEn both empty",
-                    ));
-                }
-                if !(0.0..=100.0).contains(&block.hardness) || block.hardness.is_nan() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&block.uuid),
-                        "hardness",
-                        "سختی بلوک باید بین ۰ تا ۱۰۰ باشه.",
-                        "hardness outside 0..=100 or NaN",
-                    ));
-                } else if block.hardness > 15.0 {
-                    report.push(issue(
-                        Severity::Warning,
-                        Some(&block.uuid),
-                        "hardness",
-                        "این بلوک خیلی سفته؛ توی بازی با دست خالی دیرتر کنده می‌شه.",
-                        "hardness > 15 (above vanilla-like values)",
-                    ));
-                }
-                if !(0.0..=100.0).contains(&block.resistance) || block.resistance.is_nan() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&block.uuid),
-                        "resistance",
-                        "مقاومت بلوک در برابر انفجار باید بین ۰ تا ۱۰۰ باشه.",
-                        "resistance outside 0..=100 or NaN",
-                    ));
-                }
-                if block.light > 15 {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&block.uuid),
-                        "light",
-                        "نور بلوک باید بین ۰ تا ۱۵ باشه.",
-                        "light > 15",
-                    ));
-                }
-                if block.shape != crate::ir::BlockShape::Cube
-                    && block.shape != crate::ir::BlockShape::Custom
-                {
-                    report.push(issue(
-                        Severity::Warning,
-                        Some(&block.uuid),
-                        "shape",
-                        "این شکل هنوز توی این نسخه کامل ساخته نشده؛ فعلاً به‌صورت مکعب ساده export می‌شه.",
-                        "block family shape rendering lands in stage 14",
-                    ));
-                }
-                if let Some(t) = &block.texture_ref {
-                    if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
-                        report.push(issue(
-                            Severity::Error,
-                            Some(&block.uuid),
-                            "textureRef",
-                            "بافتِ این بلوک پیدا نشد. دوباره از توی بافت‌ها انتخابش کن.",
-                            "block textureRef does not resolve to a Texture node",
-                        ));
-                    }
-                }
-            }
-            Node::Texture(tex) => {
-                if !matches!(tex.size, 16 | 32 | 64 | 128) {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&tex.uuid),
-                        "size",
-                        "اندازهٔ بافت باید ۱۶، ۳۲، ۶۴ یا ۱۲۸ پیکسل باشه.",
-                        "texture size not in {16,32,64,128}",
-                    ));
-                }
-                let expected = (tex.size as usize) * (tex.size as usize) * 4;
-                if tex.pixels.len() != expected {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&tex.uuid),
-                        "pixels",
-                        "تعداد پیکسل‌های بافت با اندازه‌اش جور نیست.",
-                        &format!("pixels len {} != expected {}", tex.pixels.len(), expected),
-                    ));
-                }
-                if tex.provenance.source.trim().is_empty()
-                    || tex.provenance.author.trim().is_empty()
-                    || tex.provenance.license.trim().is_empty()
-                {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&tex.uuid),
-                        "provenance",
-                        "مشخص کن این بافت از کجاست و مال کیه؛ بدون این اطلاعات export انجام نمی‌شه.",
-                        "texture provenance source/author/license must be non-empty",
-                    ));
-                }
-            }
-            Node::Recipe(recipe) => {
-                if recipe.grid.len() != 9 {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&recipe.uuid),
-                        "grid",
-                        "جدول دستور ساخت باید ۳ در ۳ باشه.",
-                        "recipe.grid length != 9",
-                    ));
-                }
-                let has_cell = recipe.grid.iter().any(|c| c.is_some());
-                if has_cell
-                    && recipe
-                        .grid
-                        .iter()
-                        .flatten()
-                        .any(|c| !is_valid_item_ref(project, c))
-                {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&recipe.uuid),
-                        "grid",
-                        "یکی از وسایلی که گذاشتی توی جدول نیست. حذفش کن یا یه آیتم دیگه بذار.",
-                        "recipe grid references a missing item",
-                    ));
-                }
-                if let Some(result) = &recipe.result {
-                    if !is_valid_result_ref(project, result) {
-                        report.push(issue(
-                            Severity::Error,
-                            Some(&recipe.uuid),
-                            "result",
-                            "نتیجهٔ این دستور ساخت پیدا نشد. یه آیتم یا بلوک دیگه انتخاب کن.",
-                            "recipe result does not resolve",
-                        ));
-                    }
-                }
-                if recipe.recipe_type == RecipeType::Shaped && !has_cell {
-                    report.push(issue(
-                        Severity::Warning,
-                        Some(&recipe.uuid),
-                        "grid",
-                        "جدول دستور ساخت خالیه. حداقل یه آیتم بذار توش.",
-                        "shaped recipe has empty grid",
-                    ));
-                }
-                if recipe.result.is_none() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&recipe.uuid),
-                        "result",
-                        "مشخص کن این دستور ساخت چی می‌سازه.",
-                        "recipe result is None",
-                    ));
-                }
-                if recipe.result_count == 0 || recipe.result_count > 64 {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&recipe.uuid),
-                        "resultCount",
-                        "تعداد خروجی باید بین ۱ تا ۶۴ باشه.",
-                        "resultCount outside 1..=64",
-                    ));
-                }
-                if recipe.recipe_type == RecipeType::Shapeless && has_cell {
-                    let empty_then_filled = recipe
-                        .grid
-                        .iter()
-                        .skip_while(|c| c.is_none())
-                        .any(|c| c.is_none());
-                    if empty_then_filled {
-                        report.push(issue(
-                            Severity::Warning,
-                            Some(&recipe.uuid),
-                            "grid",
-                            "برای دستور بی‌ترتیب، وسایل رو از اول جدول بذار تا خواناتر باشه.",
-                            "shapeless grid has gaps",
-                        ));
-                    }
-                }
-            }
+            Node::Item(item) => validate_item(project, item, &mut report),
+            Node::Block(block) => validate_block(project, block, &mut report),
+            Node::Texture(tex) => validate_texture(tex, &mut report),
+            Node::Recipe(recipe) => validate_recipe(project, recipe, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
                         Severity::Error,
+                        "identity.lang_key",
                         Some(&entry.uuid),
                         "key",
                         "کلید متن نمی‌تونه خالی باشه.",
                         "lang key empty",
                     ));
+                } else if let Some(prev) = lang_keys.insert(entry.key.as_str(), entry.uuid.as_str())
+                {
+                    if prev != entry.uuid {
+                        report.push(issue(
+                            Severity::Error,
+                            "identity.lang_duplicate",
+                            Some(&entry.uuid),
+                            "key",
+                            "این کلید متن دو بار استفاده شده؛ یکی رو عوض کن.",
+                            &format!("duplicate lang key {:?}", entry.key),
+                        ));
+                    }
                 }
                 if entry.fa.trim().is_empty() && entry.en.trim().is_empty() {
-                    report.push(issue(
-                        Severity::Error,
-                        Some(&entry.uuid),
-                        "fa",
-                        "حداقل یه ترجمه (فارسی یا انگلیسی) بنویس.",
-                        "lang fa/en both empty",
-                    ));
+                    report.push(
+                        issue(
+                            Severity::Error,
+                            "identity.lang_text",
+                            Some(&entry.uuid),
+                            "fa",
+                            "حداقل یه ترجمه (فارسی یا انگلیسی) بنویس.",
+                            "lang fa/en both empty",
+                        )
+                        .with_fix(
+                            "از کلید متن بساز",
+                            vec![Command::SetLangEntry {
+                                key: entry.key.clone(),
+                                fa: human_from_id(&entry.key),
+                                en: entry.key.clone(),
+                            }],
+                        ),
+                    );
                 }
             }
         }
     }
 
+    // Stable order: errors first by object appearance, deterministic by code.
+    report.errors.sort_by(|a, b| {
+        a.path
+            .cmp(&b.path)
+            .then(a.field.cmp(&b.field))
+            .then(a.code.cmp(&b.code))
+    });
+    report.warnings.sort_by(|a, b| {
+        a.path
+            .cmp(&b.path)
+            .then(a.field.cmp(&b.field))
+            .then(a.code.cmp(&b.code))
+    });
     report
 }
 
@@ -390,6 +859,30 @@ pub fn valid_hex_color(color: &str) -> bool {
         return false;
     };
     hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn valid_semver_like(v: &str) -> bool {
+    let core = v.split(['-', '+']).next().unwrap_or("");
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn valid_tag_id(tag: &str) -> bool {
+    let Some((ns, path)) = tag.split_once(':') else {
+        return false;
+    };
+    crate::ir::valid_namespace(ns) && crate::ir::valid_path(path)
+}
+
+fn valid_prop_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 32
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 fn is_valid_item_ref(project: &ModProject, uuid: &str) -> bool {
@@ -447,4 +940,358 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
         }
     }
     refs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixture::{
+        fixed_block_uuid, fixed_item_uuid, fixed_lang_uuid, fixed_recipe_uuid, fixed_texture_uuid,
+        slice_project,
+    };
+    use crate::ir::{BlockShape, BlockTool, ItemNode, LangEntryNode, Rarity, RecipeNode, ToolTier};
+
+    /// Deliberately broken project exercising every validation rule family.
+    fn kitchen_sink_invalid() -> ModProject {
+        let mut project = slice_project();
+        // missing texture ref on item + bad color + empty name
+        if let Some(Node::Item(item)) = project.nodes.get_mut(&fixed_item_uuid()) {
+            item.name_fa.clear();
+            item.name_en.clear();
+            item.max_stack = 0;
+            item.tooltip_color = Some("orange".to_string());
+            item.texture_ref = Some("missing-texture-ref".to_string());
+            item.creative_tab.clear();
+        }
+        // block numeric + shape + bad tag + bad prop
+        if let Some(Node::Block(block)) = project.nodes.get_mut(&fixed_block_uuid()) {
+            block.name_fa.clear();
+            block.name_en.clear();
+            block.hardness = 150.0;
+            block.resistance = f32::NAN;
+            block.light = 30;
+            block.shape = BlockShape::Stair;
+            block.tags = vec!["".to_string(), "bad:Tag".to_string()];
+            block
+                .blockstate_props
+                .insert("Bad Key".to_string(), String::new());
+            block.loot_ref = Some("missing-loot".to_string());
+            block.id = "wrongns:block".to_string();
+        }
+        // texture provenance missing + bad palette + bad size/pixels
+        if let Some(Node::Texture(tex)) = project.nodes.get_mut(&fixed_texture_uuid()) {
+            tex.provenance.author.clear();
+            tex.palette.push("not-a-color".to_string());
+            tex.size = 128;
+        }
+        // recipe grid references missing item + count 0 + invalid namespace
+        if let Some(Node::Recipe(recipe)) = project.nodes.get_mut(&fixed_recipe_uuid()) {
+            recipe.grid[0] = Some("ghost-item".to_string());
+            recipe.result_count = 0;
+            recipe.id = "wrongns:recipe".to_string();
+        }
+        // lang empty key + duplicate key + empty text
+        if let Some(Node::LangEntry(entry)) = project.nodes.get_mut(&fixed_lang_uuid()) {
+            entry.fa.clear();
+            entry.en.clear();
+        }
+        project.nodes.insert(
+            "66666666-6666-4666-8666-666666666666".to_string(),
+            Node::LangEntry(LangEntryNode {
+                uuid: "66666666-6666-4666-8666-666666666666".to_string(),
+                key: "item.firecraft.ember_shard.tooltip".to_string(),
+                fa: "تکراری".to_string(),
+                en: "duplicate".to_string(),
+            }),
+        );
+        project.nodes.insert(
+            "77777777-7777-4777-8777-777777777777".to_string(),
+            Node::LangEntry(LangEntryNode {
+                uuid: "77777777-7777-4777-8777-777777777777".to_string(),
+                key: "".to_string(),
+                fa: "بی‌کلید".to_string(),
+                en: "nokey".to_string(),
+            }),
+        );
+        // duplicate item id
+        project.nodes.insert(
+            "88888888-8888-4888-8888-888888888888".to_string(),
+            Node::Item(ItemNode {
+                uuid: "88888888-8888-4888-8888-888888888888".to_string(),
+                id: "firecraft:ember_shard".to_string(),
+                name_fa: "تکراری".to_string(),
+                name_en: "Duplicate".to_string(),
+                max_stack: 64,
+                rarity: Rarity::Common,
+                glint: false,
+                fire_resistant: false,
+                lore: vec![],
+                tooltip_color: None,
+                texture_ref: Some(fixed_texture_uuid()),
+                creative_tab: "firecraft".to_string(),
+            }),
+        );
+        // invalid registry id
+        project.nodes.insert(
+            "99999999-9999-4999-8999-999999999999".to_string(),
+            Node::Block(BlockNode {
+                uuid: "99999999-9999-4999-8999-999999999999".to_string(),
+                id: "BAD ID".to_string(),
+                name_fa: "شیء".to_string(),
+                name_en: "Thing".to_string(),
+                hardness: 1.0,
+                resistance: 1.0,
+                tool: BlockTool::None,
+                tool_tier: ToolTier::Wood,
+                light: 0,
+                sound_group: "stone".to_string(),
+                map_color: "not-a-color".to_string(),
+                shape: BlockShape::Cube,
+                blockstate_props: BTreeMap::new(),
+                loot_ref: None,
+                tags: vec![],
+                texture_ref: None,
+                creative_tab: "firecraft".to_string(),
+            }),
+        );
+        project.meta.version = "one".to_string();
+        project.meta.license.clear();
+        project
+    }
+
+    #[test]
+    fn kitchen_sink_invalid_produces_exact_expected_report() {
+        let project = kitchen_sink_invalid();
+        let report = validate_project(&project);
+        let codes: Vec<&str> = report.errors.iter().map(|e| e.code.as_str()).collect();
+        for expected in [
+            "identity.version",
+            "identity.license",
+            "identity.name_missing",
+            "identity.duplicate_id",
+            "identity.namespace",
+            "identity.tag_id",
+            "identity.registry_id",
+            "identity.creative_tab",
+            "identity.tag_id",
+            "identity.lang_key",
+            "identity.lang_duplicate",
+            "identity.lang_text",
+            "reference.texture_missing",
+            "reference.loot_missing",
+            "reference.recipe_ingredient",
+            "numeric.max_stack",
+            "numeric.hardness_range",
+            "numeric.resistance_range",
+            "numeric.light_range",
+            "numeric.recipe_count",
+            "numeric.hex_color",
+            "assets.texture_pixels",
+            "assets.palette_color",
+            "legal.provenance_missing",
+            "data.blockstate_prop",
+        ] {
+            assert!(
+                codes.contains(&expected),
+                "expected error code {expected} in {codes:?}"
+            );
+        }
+        // Exact expected report: every code + field pair in stable order.
+        let mut expected_report: Vec<(Severity, &str, &str, &str)> = vec![];
+        for issue in report.all() {
+            expected_report.push((
+                issue.severity,
+                issue.code.as_str(),
+                issue.field.as_str(),
+                issue.path.as_str(),
+            ));
+        }
+        // Re-validate to prove deterministic order/content, then assert a
+        // focused snapshot of the error-code multiset (no noisy duplicates).
+        let again = validate_project(&project);
+        let codes_again: Vec<&str> = again.errors.iter().map(|e| e.code.as_str()).collect();
+        assert_eq!(codes, codes_again);
+        // The exact expected error codes for the kitchen-sink fixture:
+        let mut expected_codes = vec![
+            "identity.creative_tab",
+            "numeric.max_stack",
+            "identity.name_missing",
+            "reference.texture_missing",
+            "numeric.hex_color",
+            "data.blockstate_prop",
+            "numeric.hardness_range",
+            "identity.namespace",
+            "numeric.light_range",
+            "reference.loot_missing",
+            "identity.name_missing",
+            "numeric.resistance_range",
+            "identity.empty_tag",
+            "identity.tag_id",
+            "assets.palette_color",
+            "assets.texture_pixels",
+            "legal.provenance_missing",
+            "reference.recipe_ingredient",
+            "identity.namespace",
+            "numeric.recipe_count",
+            "identity.lang_text",
+            "identity.duplicate_id",
+            "identity.lang_duplicate",
+            "identity.lang_key",
+            "identity.duplicate_id",
+            "identity.registry_id",
+            "identity.license",
+            "identity.version",
+        ];
+        // Report is sorted by (path, field, code) so compare sorted multisets.
+        let mut got_sorted = codes.clone();
+        got_sorted.sort_unstable();
+        expected_codes.sort_unstable();
+        assert_eq!(got_sorted, expected_codes, "exact error report: {codes:?}");
+        assert_eq!(
+            expected_report.len(),
+            expected_codes.len() + report.warnings.len()
+        );
+        assert_eq!(report.warnings.len(), 3);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "numeric.hardness_soft" || w.code == "perf.oversized_texture")
+        );
+        // Every issue points at a concrete field and carries Persian copy.
+        for issue in report.all() {
+            assert!(!issue.field.is_empty());
+            assert!(!issue.message_fa.trim().is_empty());
+            assert!(issue.message_fa.chars().any(|c| c >= '\u{0600}'));
+            assert!(!issue.code.is_empty());
+        }
+        // Fixes exist for safe issues and all are undoable commands.
+        assert!(report.fixable_count() >= 6);
+        for issue in report.all().filter(|i| i.fix.is_some()) {
+            let fix = issue.fix.as_ref().unwrap();
+            assert!(!fix.commands.is_empty());
+            assert!(!fix.label_fa.trim().is_empty());
+        }
+    }
+
+    #[test]
+    fn invalid_mod_id_is_reported_once_at_project_field() {
+        let mut project = slice_project();
+        project.meta.mod_id = "Bad Mod".to_string();
+        let report = validate_project(&project);
+        assert!(report.errors.iter().any(|e| e.code == "identity.mod_id"
+            && e.field == "meta.modId"
+            && e.node_uuid.is_none()));
+    }
+
+    #[test]
+    fn fix_issue_via_bus_removes_the_warning() {
+        let mut project = slice_project();
+        if let Some(Node::Block(b)) = project.nodes.get_mut(&fixed_block_uuid()) {
+            b.hardness = 40.0;
+        }
+        let report = validate_project(&project);
+        let warning = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "numeric.hardness_soft")
+            .expect("hardness warning");
+        let fix = warning.fix.clone().expect("fix present");
+        let mut bus = crate::bus::CommandBus::new(project);
+        bus.apply_transaction(
+            fix.commands,
+            crate::command::Actor::User,
+            Default::default(),
+        )
+        .expect("fix applies");
+        let after = validate_project(bus.project());
+        assert!(
+            !after
+                .warnings
+                .iter()
+                .any(|w| w.code == "numeric.hardness_soft")
+        );
+        bus.undo().expect("undo ok");
+        let restored = validate_project(bus.project());
+        assert!(
+            restored
+                .warnings
+                .iter()
+                .any(|w| w.code == "numeric.hardness_soft")
+        );
+    }
+
+    #[test]
+    fn shapeless_gap_fix_compacts_grid_as_one_transaction() {
+        let mut project = slice_project();
+        if let Some(Node::Recipe(r)) = project.nodes.get_mut(&fixed_recipe_uuid()) {
+            r.recipe_type = RecipeType::Shapeless;
+            r.grid = RecipeNode::empty_grid();
+            r.grid[2] = Some(fixed_item_uuid());
+            r.grid[8] = Some(fixed_item_uuid());
+        }
+        let report = validate_project(&project);
+        let warning = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "data.recipe_gaps")
+            .expect("gap warning");
+        let fix = warning.fix.clone().unwrap();
+        let mut bus = crate::bus::CommandBus::new(project);
+        bus.apply_transaction(
+            fix.commands,
+            crate::command::Actor::User,
+            Default::default(),
+        )
+        .expect("compact fix");
+        let after = validate_project(bus.project());
+        assert!(!after.warnings.iter().any(|w| w.code == "data.recipe_gaps"));
+        let recipe = bus.project().recipe(&fixed_recipe_uuid()).unwrap();
+        assert!(recipe.grid[0].is_some());
+        assert!(recipe.grid[1].is_some());
+        assert!(recipe.grid[2].is_none());
+    }
+
+    #[test]
+    fn validation_is_under_100ms_with_500_objects() {
+        let mut project = slice_project();
+        // 500 extra valid items (total > 500 objects).
+        for i in 0..500u32 {
+            let uuid = format!("aaaaaaaa-aaaa-4aaa-8aaa-{i:012}");
+            project.nodes.insert(
+                uuid.clone(),
+                Node::Item(ItemNode {
+                    uuid,
+                    id: format!("firecraft:bulk_item_{i}"),
+                    name_fa: format!("آیتم {i}"),
+                    name_en: format!("Bulk Item {i}"),
+                    max_stack: 64,
+                    rarity: Rarity::Common,
+                    glint: false,
+                    fire_resistant: false,
+                    lore: vec![],
+                    tooltip_color: None,
+                    texture_ref: Some(fixed_texture_uuid()),
+                    creative_tab: "firecraft".to_string(),
+                }),
+            );
+        }
+        let start = std::time::Instant::now();
+        let report = validate_project(&project);
+        let elapsed = start.elapsed();
+        assert!(
+            report.errors.is_empty(),
+            "unexpected errors: {:?}",
+            report.errors
+        );
+        assert!(
+            elapsed.as_millis() < 100,
+            "validation of 500+ objects took {:?}",
+            elapsed
+        );
+        // Run a couple more times to stabilise cold caches; still under budget.
+        let start2 = std::time::Instant::now();
+        let _ = validate_project(&project);
+        assert!(start2.elapsed().as_millis() < 100);
+    }
 }

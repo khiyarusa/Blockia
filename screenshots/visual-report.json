@@ -459,6 +459,40 @@
     "pass": true
   },
   {
+    "name": "stage10-validation-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "بررسی پروژه"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage10-validation-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "بررسی پروژه"
+    },
+    "pass": true
+  },
+  {
     "name": "stage05-painter-1280x800",
     "size": "1280x800",
     "checks": {

@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "initialClean": true,
+  "cleanShown": true,
+  "warningsInjected": 2,
+  "groupedSingleObject": true,
+  "groups": 1,
+  "issueCount": 2,
+  "fixCount": 2,
+  "fieldLinked": true,
+  "focused": {
+    "screen": "ساخت بلوک",
+    "activeField": "hardness",
+    "selected": "firecraft:ember_block"
+  },
+  "oneWarningLeft": true,
+  "undoRestored": true,
+  "fixedAll": true,
+  "valuesRestored": true
+}

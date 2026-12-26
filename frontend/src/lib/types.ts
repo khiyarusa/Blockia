@@ -13,6 +13,7 @@ export type * from './generated/Actor';
 export type * from './generated/TransactionLabels';
 export type * from './generated/ValidationReport';
 export type * from './generated/ValidationIssue';
+export type * from './generated/ValidationFix';
 export type * from './generated/HistoryItem';
 export type * from './generated/AgentView';
 export type * from './generated/BootView';

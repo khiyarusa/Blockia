@@ -388,7 +388,7 @@
           oninput={() => app.clearErrorField('nameFa')}
           onblur={commitNameFa}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          data-testid="item-name-fa"
+          data-testid="item-name-fa" data-field="nameFa"
         />
         {#each fieldErrors('nameFa') as err}
           <div class="field-error"><Icon name="warning" size={12} /> {err}</div>
@@ -403,7 +403,7 @@
           oninput={() => app.clearErrorField('nameEn')}
           onblur={commitNameEn}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          data-testid="item-name-en"
+          data-testid="item-name-en" data-field="nameEn"
         />
         {#each fieldErrors('nameEn') as err}
           <div class="field-error"><Icon name="warning" size={12} /> {err}</div>
@@ -418,7 +418,7 @@
           oninput={() => app.clearErrorField('id')}
           onblur={commitId}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          data-testid="item-id"
+          data-testid="item-id" data-field="id"
         />
         <span class="hint ltr">
           شناسه توی دستورها و کد استفاده می‌شه؛ حروف کوچیک انگلیسی، عدد و _.
@@ -444,7 +444,7 @@
             class="select grow"
             value={item.textureRef ?? ''}
             onchange={(e) => chooseTexture((e.currentTarget as HTMLSelectElement).value)}
-            data-testid="item-texture"
+            data-testid="item-texture" data-field="textureRef"
           >
             <option value="">بدون بافت</option>
             {#each textures as t (t.uuid)}
@@ -472,7 +472,7 @@
             bind:value={stackDraft}
             oninput={() => app.clearErrorField('maxStack')}
             onchange={commitStack}
-            data-testid="item-stack"
+            data-testid="item-stack" data-field="maxStack"
           />
           {#each fieldErrors('maxStack') as err}
             <div class="field-error"><Icon name="warning" size={12} /> {err}</div>
@@ -485,7 +485,7 @@
             class="select"
             value={item.rarity}
             onchange={(e) => setField({ field: 'rarity', value: (e.currentTarget as HTMLSelectElement).value as never })}
-            data-testid="item-rarity"
+            data-testid="item-rarity" data-field="rarity"
           >
             <option value="common">معمولی (سفید)</option>
             <option value="uncommon">کمیاب (زرد)</option>
@@ -506,7 +506,7 @@
           aria-checked={item.glint}
           aria-label="درخشش"
           onclick={() => setField({ field: 'glint', value: !item.glint })}
-          data-testid="item-glint"
+          data-testid="item-glint" data-field="glint"
         ></button>
       </div>
 
@@ -548,7 +548,7 @@
               id="item-color"
               class="input ltr mono grow"
               placeholder="#ffb454"
-              bind:value={colorDraft}
+              bind:value={colorDraft} data-field="tooltipColor"
               oninput={() => app.clearErrorField('tooltipColor')}
               onblur={commitColor}
             />
@@ -586,7 +586,7 @@
             id="item-lore"
             class="textarea"
             rows="3"
-            bind:value={loreDraft}
+            bind:value={loreDraft} data-field="lore"
             onblur={commitLore}
           ></textarea>
         </div>
@@ -608,7 +608,7 @@
           <input
             id="item-tab"
             class="input ltr mono"
-            bind:value={creativeTabDraft}
+            bind:value={creativeTabDraft} data-field="creativeTab"
             oninput={() => app.clearErrorField('creativeTab')}
             onblur={commitCreativeTab}
           />

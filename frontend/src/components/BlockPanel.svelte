@@ -405,7 +405,7 @@
           oninput={() => app.clearErrorField('nameFa')}
           onblur={commitNameFa}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          data-testid="block-name-fa"
+          data-testid="block-name-fa" data-field="nameFa"
         />
         {#each fieldErrors('nameFa') as err}
           <div class="field-error"><Icon name="warning" size={12} /> {err}</div>
@@ -416,7 +416,7 @@
         <input
           id="block-name-en"
           class="input ltr"
-          bind:value={nameEn}
+          bind:value={nameEn} data-field="nameEn"
           oninput={() => app.clearErrorField('nameEn')}
           onblur={commitNameEn}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
@@ -431,7 +431,7 @@
           oninput={() => app.clearErrorField('id')}
           onblur={commitId}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          data-testid="block-id"
+          data-testid="block-id" data-field="id"
         />
         {#each fieldErrors('id') as err}
           <div class="field-error"><Icon name="warning" size={12} /> {err}</div>
@@ -454,7 +454,7 @@
             class="select grow"
             value={block.textureRef ?? ''}
             onchange={(e) => chooseTexture((e.currentTarget as HTMLSelectElement).value)}
-            data-testid="block-texture"
+            data-testid="block-texture" data-field="textureRef"
           >
             <option value="">بدون بافت</option>
             {#each textures as t (t.uuid)}
@@ -490,7 +490,7 @@
           bind:value={hardnessDraft}
           oninput={() => app.clearErrorField('hardness')}
           onchange={commitHardness}
-          data-testid="block-hardness"
+          data-testid="block-hardness" data-field="hardness"
         />
         <input
           class="range"
@@ -529,7 +529,7 @@
             bind:value={lightDraft}
             oninput={commitLight}
             aria-label="نور بلوک"
-            data-testid="block-light"
+            data-testid="block-light" data-field="light"
           />
           <span class="pill accent" class:dim={lightDraft === 0}>
             <Icon name="light" size={12} />
@@ -552,7 +552,7 @@
             class="select"
             value={block.tool}
             onchange={(e) => setField({ field: 'tool', value: (e.currentTarget as HTMLSelectElement).value as BlockTool })}
-            data-testid="block-tool"
+            data-testid="block-tool" data-field="tool"
           >
             {#each tools as t (t.id)}
               <option value={t.id}>{t.label}</option>
@@ -567,7 +567,7 @@
             value={block.toolTier}
             disabled={block.tool === 'none'}
             onchange={(e) => setField({ field: 'toolTier', value: (e.currentTarget as HTMLSelectElement).value as ToolTier })}
-            data-testid="block-tier"
+            data-testid="block-tier" data-field="toolTier"
           >
             {#each tiers as t (t.id)}
               <option value={t.id}>{t.label}</option>
@@ -609,7 +609,7 @@
               min="0"
               max="100"
               step="0.5"
-              bind:value={resistanceDraft}
+              bind:value={resistanceDraft} data-field="resistance"
               onchange={commitResistance}
             />
             {#each fieldErrors('resistance') as err}
@@ -652,7 +652,7 @@
             id="block-custom-tags"
             class="input ltr mono"
             placeholder="logs, my_group"
-            bind:value={customTagsDraft}
+            bind:value={customTagsDraft} data-field="tags"
             onblur={commitCustomTags}
           />
         </div>
@@ -661,7 +661,7 @@
           <input
             id="block-tab"
             class="input ltr mono"
-            bind:value={creativeTabDraft}
+            bind:value={creativeTabDraft} data-field="creativeTab"
             onblur={() => {
               if (block && creativeTabDraft.trim() !== block.creativeTab) {
                 setField({ field: 'creativeTab', value: creativeTabDraft.trim() });
