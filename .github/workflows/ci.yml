@@ -96,7 +96,16 @@ jobs:
         working-directory: golden/slice-mod
         run: |
           chmod +x gradlew
-          ./gradlew build --no-daemon --console=plain
+          for attempt in 1 2 3; do
+            if ./gradlew build --no-daemon --console=plain; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              exit 1
+            fi
+            echo "Gradle attempt $attempt failed (possible Maven Central rate limit); backing off..."
+            sleep $((attempt * 20))
+          done
           ls -l build/libs/*.jar
           jar tf build/libs/firecraft-1.0.0.jar | grep -q 'fabric.mod.json'
           jar tf build/libs/firecraft-1.0.0.jar | grep -q 'data/firecraft/recipe/ember_block_from_shards.json'
