@@ -938,6 +938,82 @@ impl SpawnGroup {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpawnDimension {
+    Overworld,
+    Nether,
+    End,
+}
+
+impl Default for SpawnDimension {
+    fn default() -> Self {
+        SpawnDimension::Overworld
+    }
+}
+impl SpawnDimension {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SpawnDimension::Overworld => "دنیای معمولی (Overworld)",
+            SpawnDimension::Nether => "دوزخ (Nether)",
+            SpawnDimension::End => "پایان (End)",
+        }
+    }
+    pub fn selector_java(self) -> &'static str {
+        match self {
+            SpawnDimension::Overworld => "foundInOverworld()",
+            SpawnDimension::Nether => "foundInTheNether()",
+            SpawnDimension::End => "foundInTheEnd()",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpawnTime {
+    Any,
+    Day,
+    Night,
+}
+
+impl Default for SpawnTime {
+    fn default() -> Self {
+        SpawnTime::Any
+    }
+}
+impl SpawnTime {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SpawnTime::Any => "هر ساعت",
+            SpawnTime::Day => "فقط روز",
+            SpawnTime::Night => "فقط شب",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SpawnLight {
+    Any,
+    Bright,
+    Dark,
+}
+
+impl Default for SpawnLight {
+    fn default() -> Self {
+        SpawnLight::Any
+    }
+}
+impl SpawnLight {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SpawnLight::Any => "هر نور",
+            SpawnLight::Bright => "روشن (نور ۸+)",
+            SpawnLight::Dark => "تاریک (نور کمتر از ۸)",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MobSpawn {
@@ -946,6 +1022,12 @@ pub struct MobSpawn {
     pub min_group: u32,
     pub max_group: u32,
     pub biomes: Vec<String>,
+    #[serde(default)]
+    pub dimension: SpawnDimension,
+    #[serde(default)]
+    pub time: SpawnTime,
+    #[serde(default)]
+    pub light: SpawnLight,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
