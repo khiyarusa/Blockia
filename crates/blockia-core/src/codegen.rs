@@ -1935,7 +1935,7 @@ mod tests {
                 "src/main/resources/assets/fireguard/models/item/{path}.json"
             )));
             let model: serde_json::Value = serde_json::from_slice(
-                &files
+                files
                     .get(&format!(
                         "src/main/resources/assets/fireguard/models/item/{path}.json"
                     ))
