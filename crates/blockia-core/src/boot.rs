@@ -541,14 +541,23 @@ pub fn run_boot_test(
                 2
             };
             for predicate in checks.iter().take(check_count) {
-                let response = send_command(
-                    &mut stdin,
-                    &rx,
-                    &mut log_lines,
-                    &format!("execute if items entity {selector} {predicate}"),
-                    Duration::from_secs(10),
-                )
-                .unwrap_or_default();
+                let mut response = String::new();
+                for attempt in 0..15 {
+                    response = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("execute if items entity {selector} {predicate}"),
+                        Duration::from_secs(10),
+                    )
+                    .unwrap_or_default();
+                    if !response.contains("No entity was found") {
+                        break;
+                    }
+                    if attempt < 14 {
+                        thread::sleep(Duration::from_millis(200));
+                    }
+                }
                 if !response.contains("Test passed") {
                     components_ok = false;
                     failures.push(format!(
