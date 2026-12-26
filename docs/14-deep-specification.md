@@ -537,6 +537,12 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - ImportAsset (provenance required), ExportJar, BootTest, PublishMod (confirmation-gated)
 - ApplyTemplate (one transaction), ImportProject, MigrateProject
 - Agent-only: OpenScreen, FocusObject, AskUser, ProposeTransaction
+- Stage 09 agent v1 typed tool gateway: `create_item`, `set_item_properties`,
+  `set_block_properties`, `paint_texture`, `add_recipe`, `set_recipe_cell`,
+  `delete_object` (confirm), `run_validation`, `export_jar` (confirm),
+  `boot_test`, `read_log_tail`, `open_screen`, `focus_object`, `ask_user`,
+  `propose_transaction` (confirm). Keys live in the OS keyring only; per-session
+  cost cap + instant stop; cursor, checklist and tool log are visible.
 All commands share: actor, transaction id, Persian label, inverse patch,
 audit-log entry. Agent access is the same list through typed tools with
 confirmation gates for destructive/broad operations (docs/07).

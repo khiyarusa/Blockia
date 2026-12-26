@@ -381,10 +381,7 @@ pub fn recipe_json(project: &ModProject, recipe: &RecipeNode) -> Result<serde_js
                             } else {
                                 let next = char::from(b'A' + symbols.len() as u8);
                                 symbols.insert(item_id.clone(), next);
-                                key.insert(
-                                    next.to_string(),
-                                    serde_json::json!({ "item": item_id }),
-                                );
+                                key.insert(next.to_string(), serde_json::json!(item_id));
                                 next
                             };
                             row.push(symbol);
@@ -412,7 +409,7 @@ pub fn recipe_json(project: &ModProject, recipe: &RecipeNode) -> Result<serde_js
             let mut ingredients = Vec::new();
             for cell in &recipe.grid {
                 if let Some(id) = grid_item_id(project, cell)? {
-                    ingredients.push(serde_json::json!({ "item": id }));
+                    ingredients.push(serde_json::json!(id));
                 }
             }
             if ingredients.is_empty() {
@@ -450,7 +447,7 @@ pub fn recipe_json(project: &ModProject, recipe: &RecipeNode) -> Result<serde_js
                 "type".to_string(),
                 serde_json::json!("minecraft:stonecutting"),
             );
-            obj.insert("ingredient".to_string(), serde_json::json!({ "item": id }));
+            obj.insert("ingredient".to_string(), serde_json::json!(id));
             obj.insert("result".to_string(), result_obj);
             Ok(serde_json::Value::Object(obj))
         }
@@ -480,7 +477,7 @@ pub fn recipe_json(project: &ModProject, recipe: &RecipeNode) -> Result<serde_js
             obj.insert("category".to_string(), serde_json::json!("misc"));
             obj.insert("cookingtime".to_string(), serde_json::json!(cookingtime));
             obj.insert("experience".to_string(), serde_json::json!(0.1));
-            obj.insert("ingredient".to_string(), serde_json::json!({ "item": id }));
+            obj.insert("ingredient".to_string(), serde_json::json!(id));
             obj.insert("result".to_string(), result_obj);
             Ok(serde_json::Value::Object(obj))
         }
@@ -764,6 +761,9 @@ fn items_java(project: &ModProject) -> String {
             if item.fire_resistant {
                 p.push_str(".fireResistant()");
             }
+            p.push_str(&format!(
+                ".setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))"
+            ));
             p
         };
         body.push_str(&format!(
@@ -774,7 +774,7 @@ fn items_java(project: &ModProject) -> String {
         let path = block_path(block);
         let field = upper_snake(&path);
         body.push_str(&format!(
-            "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModBlocks.{field}, new Item.Properties()));\n"
+            "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModBlocks.{field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))));\n"
         ));
     }
     let mut extra_imports = String::new();
@@ -789,6 +789,8 @@ fn items_java(project: &ModProject) -> String {
         "package {pkg}.registry;\n\n\
 import net.minecraft.core.Registry;\n\
 import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.core.registries.Registries;\n\
+import net.minecraft.resources.ResourceKey;\n\
 import net.minecraft.world.item.Item;\n\
 {extra_imports}import {pkg}.{main};\n\n\
 public final class ModItems {{\n\
@@ -812,6 +814,7 @@ fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
     let pkg = java_package(mod_id);
     let path = block_path(block);
     let class = pascal_case(&path);
+    let main = main_class(mod_id);
     let mut props = format!(
         "BlockBehaviour.Properties.of().strength({}f, {}f).sound({}).mapColor({})",
         block.hardness,
@@ -822,6 +825,9 @@ fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
     if block.light > 0 {
         props.push_str(&format!(".lightLevel(state -> {})", block.light));
     }
+    props.push_str(&format!(
+        ".setId(ResourceKey.create(Registries.BLOCK, {main}.id(\"{path}\")))"
+    ));
     // Keep shape in the generated comment so the intent is documented until
     // the block-family stage expands subclasses.
     let shape = match block.shape {
@@ -834,10 +840,13 @@ fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
     };
     format!(
         "package {pkg}.block;\n\n\
+import net.minecraft.core.registries.Registries;\n\
+import net.minecraft.resources.ResourceKey;\n\
 import net.minecraft.world.level.block.Block;\n\
 import net.minecraft.world.level.block.sounds.BlockSoundSets;\n\
 import net.minecraft.world.level.block.state.BlockBehaviour;\n\
-import net.minecraft.world.level.material.MapColor;\n\n\
+import net.minecraft.world.level.material.MapColor;\n\
+import {pkg}.{main};\n\n\
 /**\n\
  * Registered block `{id}` (shape: {shape}).\n\
  */\n\
@@ -1336,7 +1345,7 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(files.get(path).unwrap()).unwrap();
         assert_eq!(json["type"], "minecraft:crafting_shaped");
         assert_eq!(json["pattern"], serde_json::json!(["AA", "AA"]));
-        assert_eq!(json["key"]["A"]["item"], "firecraft:ember_shard");
+        assert_eq!(json["key"]["A"], "firecraft:ember_shard");
         assert_eq!(json["result"]["id"], "firecraft:ember_block");
         assert_eq!(json["result"]["count"], 1);
         assert_eq!(json["group"], "ember");

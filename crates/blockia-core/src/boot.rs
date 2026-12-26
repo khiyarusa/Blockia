@@ -1,0 +1,619 @@
+//! Headless Fabric server boot test (docs/09). Downloads the official Fabric
+//! installer/server artifacts into a cache (never into the repo), stages a
+//! fresh temporary world, runs the exported mod jar on a real Fabric server,
+//! sends console commands to assert registered ids + recipes, and archives the
+//! full log.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::api::BootView;
+use crate::ir::{ModProject, Node};
+
+const INSTALLER_URL: &str =
+    "https://maven.fabricmc.net/net/fabricmc/fabric-installer/2.0.1/fabric-installer-2.0.1.jar";
+const FABRIC_API_FILE: &str = "fabric-api-0.170.1+26.4.1.jar";
+const FABRIC_API_URL: &str = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.170.1+26.4.1/fabric-api-0.170.1+26.4.1.jar";
+
+pub struct LogScan {
+    pub done_seen: bool,
+    pub mod_loaded: bool,
+    pub recipe_error: bool,
+    pub fatal_errors: Vec<String>,
+}
+
+/// Pure log assertion scanner (unit-tested; real boot writes the full log).
+pub fn scan_log_text(lines: &[String], mod_id: &str) -> LogScan {
+    let mut scan = LogScan {
+        done_seen: false,
+        mod_loaded: false,
+        recipe_error: false,
+        fatal_errors: Vec::new(),
+    };
+    let loaded_marker = format!("Loaded {mod_id} ");
+    let mod_line = format!("- {mod_id} ");
+    for line in lines {
+        if line.contains("Done (") {
+            scan.done_seen = true;
+        }
+        if line.contains(&loaded_marker) || line.trim_start().starts_with(&mod_line) {
+            scan.mod_loaded = true;
+        }
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("failed to parse") && lower.contains("recipe")
+            || lower.contains("errors in registry minecraft:recipe")
+            || lower.contains("failed to load registries")
+            || lower.contains("couldn't parse recipe")
+            || lower.contains("parsing error loading recipe")
+        {
+            scan.recipe_error = lower.contains("recipe") || lower.contains("registries");
+        }
+        if line.contains("Mixin apply failed")
+            || line.contains("Failed to start the minecraft server")
+            || line.contains("Could not execute entrypoint")
+        {
+            scan.fatal_errors.push(line.clone());
+        }
+    }
+    scan
+}
+
+fn cache_dir() -> PathBuf {
+    std::env::var_os("BLOCKIA_BOOT_CACHE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("blockia-boot-cache"))
+}
+
+fn run_capture(mut cmd: Command, timeout: Duration) -> Result<(bool, String), String> {
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("spawn failed: {e}"))?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let output = child
+                    .wait_with_output()
+                    .map_err(|e| format!("wait_with_output: {e}"))?;
+                let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+                text.push_str(&String::from_utf8_lossy(&output.stderr));
+                return Ok((status.success(), text));
+            }
+            Ok(None) => {
+                if Instant::now() > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("timeout".to_string());
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+            Err(e) => return Err(format!("try_wait: {e}")),
+        }
+    }
+}
+
+fn download(url: &str, dest: &Path) -> Result<(), String> {
+    if dest.is_file() && fs::metadata(dest).map(|m| m.len() > 0).unwrap_or(false) {
+        return Ok(());
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let tmp = dest.with_extension("download");
+    let mut cmd = Command::new("curl");
+    cmd.args([
+        "-fsSL",
+        "--retry",
+        "3",
+        "--retry-delay",
+        "5",
+        "-o",
+        &tmp.to_string_lossy(),
+        url,
+    ]);
+    let (ok, text) = run_capture(cmd, Duration::from_secs(180))?;
+    if !ok {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("download failed for {url}: {}", text.trim()));
+    }
+    fs::rename(&tmp, dest).map_err(|e| format!("rename {}: {e}", dest.display()))
+}
+
+struct BootCache {
+    installer: PathBuf,
+    fabric_api: PathBuf,
+    template: PathBuf,
+}
+
+fn ensure_cache() -> Result<BootCache, String> {
+    let cache = cache_dir();
+    fs::create_dir_all(&cache).map_err(|e| format!("mkdir cache: {e}"))?;
+    let installer = cache.join("fabric-installer-2.0.1.jar");
+    let fabric_api = cache.join(FABRIC_API_FILE);
+    download(INSTALLER_URL, &installer)?;
+    download(FABRIC_API_URL, &fabric_api)?;
+    let template = cache.join(format!(
+        "template-{}-{}",
+        crate::TARGET_MINECRAFT,
+        crate::TARGET_LOADER
+    ));
+    if !template.join("fabric-server-launch.jar").is_file() {
+        fs::create_dir_all(&template).map_err(|e| format!("mkdir template: {e}"))?;
+        let mut cmd = Command::new("java");
+        cmd.args([
+            "-jar",
+            &installer.to_string_lossy(),
+            "server",
+            "-mcversion",
+            crate::TARGET_MINECRAFT,
+            "-loader",
+            crate::TARGET_LOADER,
+            "-downloadMinecraft",
+            "-dir",
+            &template.to_string_lossy(),
+        ]);
+        let (ok, text) = run_capture(cmd, Duration::from_secs(420))?;
+        if !ok || !template.join("fabric-server-launch.jar").is_file() {
+            return Err(format!(
+                "Fabric installer failed: {}",
+                text.lines().rev().take(6).collect::<Vec<_>>().join(" | ")
+            ));
+        }
+    }
+    Ok(BootCache {
+        installer,
+        fabric_api,
+        template,
+    })
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(25565)
+}
+
+fn link_or_copy(src: &Path, dst: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(src, dst)
+            .map_err(|e| format!("symlink {} -> {}: {e}", dst.display(), src.display()))
+    }
+    #[cfg(not(unix))]
+    {
+        fs::copy(src, dst)
+            .map(|_| ())
+            .map_err(|e| format!("copy {} -> {}: {e}", dst.display(), src.display()))
+    }
+}
+
+fn find_jar(export_dir: &Path, mod_id: &str) -> Option<PathBuf> {
+    let libs = export_dir.join("build/libs");
+    let entries = fs::read_dir(libs).ok()?;
+    let mut jars: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            name.ends_with(".jar")
+                && !name.ends_with("-sources.jar")
+                && !name.ends_with("-dev.jar")
+                && !name.ends_with("-javadoc.jar")
+        })
+        .collect();
+    jars.sort();
+    jars.iter()
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with(&format!("{mod_id}-")))
+                .unwrap_or(false)
+        })
+        .cloned()
+        .or_else(|| jars.last().cloned())
+}
+
+fn failed(
+    message_fa: impl Into<String>,
+    log_lines: Vec<String>,
+    log_path: Option<String>,
+) -> BootView {
+    BootView {
+        state: "failed".to_string(),
+        message_fa: message_fa.into(),
+        log_lines,
+        log_path,
+        ..BootView::default()
+    }
+}
+
+fn send_command(
+    stdin: &mut impl Write,
+    rx: &mpsc::Receiver<String>,
+    log_lines: &mut Vec<String>,
+    command: &str,
+    timeout: Duration,
+) -> Option<String> {
+    if writeln!(stdin, "{command}").is_err() || stdin.flush().is_err() {
+        return None;
+    }
+    let deadline = Instant::now() + timeout;
+    let mut last_chat: Option<String> = None;
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(150)) {
+            Ok(line) => {
+                log_lines.push(line.clone());
+                if let Some(rest) = line.split("System chat: ").nth(1) {
+                    last_chat = Some(rest.trim().to_string());
+                    // Most console command responses arrive as system chat.
+                    if !rest.trim().is_empty() {
+                        return last_chat;
+                    }
+                } else if line.contains("Unknown or incomplete command")
+                    || line.contains("Unknown item")
+                    || line.contains("Unknown block")
+                {
+                    return Some(line);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    last_chat
+}
+
+fn sorted_ids(project: &ModProject, kind: &str) -> Vec<String> {
+    let mut ids: Vec<String> = project
+        .nodes
+        .values()
+        .filter_map(|n| match (kind, n) {
+            ("block", Node::Block(b)) => Some(b.id.clone()),
+            ("item", Node::Item(i)) => Some(i.id.clone()),
+            ("recipe", Node::Recipe(r)) => Some(r.id.clone()),
+            _ => None,
+        })
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Run the exported jar on a fresh headless Fabric server and assert that the
+/// server reaches Done, the mod loads, every registered id resolves, recipes
+/// load, and the server shuts down cleanly.
+pub fn run_boot_test(
+    project: &ModProject,
+    export_dir: &Path,
+    jar_override: Option<&Path>,
+    timeout_secs: u64,
+) -> BootView {
+    let started = Instant::now();
+    let mod_id = &project.meta.mod_id;
+    let jar = match jar_override {
+        Some(path) if path.is_file() => path.to_path_buf(),
+        _ => match find_jar(export_dir, mod_id) {
+            Some(path) => path,
+            None => {
+                return failed(
+                    "فایل jar پیدا نشد؛ اول با «بساز و jar بگیر» خروجی رو بساز.",
+                    Vec::new(),
+                    None,
+                );
+            }
+        },
+    };
+    let cache = match ensure_cache() {
+        Ok(cache) => cache,
+        Err(err) => {
+            return failed(
+                "دانلود ابزار سرور تست نشد. اینترنت رو چک کن و دوباره امتحان کن.",
+                vec![format!("boot cache error: {err}")],
+                None,
+            );
+        }
+    };
+    let _ = &cache.installer;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let work = std::env::temp_dir().join(format!("blockia-boot-{}-{stamp}", std::process::id()));
+    if let Err(e) = fs::create_dir_all(work.join("mods")) {
+        return failed(
+            "ساختن پوشهٔ تست سرور نشد.",
+            vec![format!("mkdir work: {e}")],
+            None,
+        );
+    }
+    let log_path = work.join("boot.log");
+    let log_path_string = log_path.display().to_string();
+
+    let stage_result = (|| -> Result<BootView, String> {
+        for name in ["server.jar", "libraries", "fabric-server-launch.jar"] {
+            let src = cache.template.join(name);
+            let dst = work.join(name);
+            if !src.exists() {
+                return Err(format!("missing cached server file {name}"));
+            }
+            link_or_copy(&src, &dst)?;
+        }
+        let jar_name = jar
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("mod.jar");
+        fs::copy(&jar, work.join("mods").join(jar_name))
+            .map_err(|e| format!("copy mod jar: {e}"))?;
+        fs::copy(&cache.fabric_api, work.join("mods").join("fabric-api.jar"))
+            .map_err(|e| format!("copy fabric api: {e}"))?;
+        fs::write(work.join("eula.txt"), "eula=true\n").map_err(|e| format!("write eula: {e}"))?;
+        let port = free_port();
+        let props = format!(
+            "online-mode=false\nserver-port={port}\nmax-players=1\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nlevel-seed=blockia\nlevel-name=world\nmotd=Blockia Boot Test\nenable-status=false\nsync-chunk-writes=false\n"
+        );
+        fs::write(work.join("server.properties"), props)
+            .map_err(|e| format!("write server.properties: {e}"))?;
+
+        let mut child = Command::new("java")
+            .args(["-Xmx1G", "-jar", "fabric-server-launch.jar", "nogui"])
+            .current_dir(&work)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("spawn java: {e}"))?;
+        let (tx, rx) = mpsc::channel::<String>();
+        if let Some(stdout) = child.stdout.take() {
+            let tx2 = tx.clone();
+            thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = tx2.send(line);
+                }
+            });
+        }
+        if let Some(stderr) = child.stderr.take() {
+            let tx2 = tx.clone();
+            thread::spawn(move || {
+                let reader = BufReader::new(stderr);
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = tx2.send(format!("[stderr] {line}"));
+                }
+            });
+        }
+        drop(tx);
+
+        let mut log_lines: Vec<String> = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(timeout_secs.max(30));
+        let mut done_seen = false;
+        while Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(line) => {
+                    let is_done = line.contains("Done (");
+                    log_lines.push(line);
+                    if is_done {
+                        done_seen = true;
+                        break;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        if !done_seen {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::write(&log_path, log_lines.join("\n"));
+            let mut view = failed(
+                "سرور تست تا رسیدن به مرحلهٔ Done بالا نیومد؛ لاگ رو نگاه کن.",
+                log_lines.iter().rev().take(80).rev().cloned().collect(),
+                Some(log_path_string.clone()),
+            );
+            view.duration_ms = started.elapsed().as_millis() as u64;
+            return Ok(view);
+        }
+
+        let mut stdin = child.stdin.take().ok_or("missing stdin")?;
+        let _ = send_command(
+            &mut stdin,
+            &rx,
+            &mut log_lines,
+            "forceload add 0 0",
+            Duration::from_secs(10),
+        );
+        thread::sleep(Duration::from_millis(700));
+        let blocks = sorted_ids(project, "block");
+        let items = sorted_ids(project, "item");
+        let recipes = sorted_ids(project, "recipe");
+        let mut registries_ok = true;
+        let mut recipe_commands_ok = true;
+        let mut failures: Vec<String> = Vec::new();
+        let mut coord = 0i32;
+        for id in &blocks {
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} {id}"),
+                Duration::from_secs(10),
+            )
+            .unwrap_or_default();
+            let ok = response.contains("Changed the block") || response.contains("Successfully");
+            if !ok {
+                registries_ok = false;
+                failures.push(format!("{id}: {}", response.trim()));
+            }
+        }
+        for id in &items {
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("summon item {x} 100 {z} {{Item:{{id:\"{id}\",count:1}}}}"),
+                Duration::from_secs(10),
+            )
+            .unwrap_or_default();
+            let ok = response.contains("Summoned");
+            if !ok {
+                registries_ok = false;
+                failures.push(format!("{id}: {}", response.trim()));
+            }
+        }
+        for id in &recipes {
+            let response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("recipe give @a {id}"),
+                Duration::from_secs(10),
+            )
+            .unwrap_or_default();
+            // A loaded recipe parses the id first and then reports no player;
+            // an unknown recipe reports "Can't find element".
+            let ok = !response.contains("Can't find element")
+                && !response.contains("Unknown")
+                && !response.is_empty();
+            if !ok {
+                recipe_commands_ok = false;
+                failures.push(format!("{id}: {}", response.trim()));
+            }
+        }
+        let _ = writeln!(stdin, "stop");
+        let _ = stdin.flush();
+        drop(stdin);
+
+        let exit_deadline = Instant::now() + Duration::from_secs(45);
+        let mut exit_ok = false;
+        loop {
+            while let Ok(line) = rx.try_recv() {
+                log_lines.push(line);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    exit_ok = status.success();
+                    break;
+                }
+                Ok(None) => {
+                    if Instant::now() > exit_deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(150));
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = fs::write(&log_path, log_lines.join("\n"));
+        let scan = scan_log_text(&log_lines, mod_id);
+        let clean_shutdown = exit_ok
+            && log_lines
+                .iter()
+                .any(|l| l.contains("Stopping server") || l.contains("Stopping the server"));
+        let recipe_ok = recipe_commands_ok && !scan.recipe_error && scan.fatal_errors.is_empty();
+        let mod_loaded = scan.mod_loaded;
+        let passed = scan.done_seen && mod_loaded && registries_ok && recipe_ok && clean_shutdown;
+        let mut message_fa = if passed {
+            format!(
+                "تست واقعی سرور درست بود: سرور بالا اومد، {} آیتم و {} بلوک شناخته شدن، {} دستور ساخت لود شد و سرور تمیز خاموش شد.",
+                crate::export::to_fa_digits(items.len()),
+                crate::export::to_fa_digits(blocks.len()),
+                crate::export::to_fa_digits(recipes.len())
+            )
+        } else {
+            let mut problems = Vec::new();
+            if !mod_loaded {
+                problems.push("مود لود نشد".to_string());
+            }
+            if !registries_ok {
+                problems.push("شناسه‌های ثبت‌شده پیدا نشدن".to_string());
+            }
+            if !recipe_ok {
+                problems.push("دستور ساخت درست لود نشد".to_string());
+            }
+            if !clean_shutdown {
+                problems.push("سرور تمیز خاموش نشد".to_string());
+            }
+            if problems.is_empty() {
+                format!("تست سرور کامل نشد: {}", failures.join("؛ "))
+            } else {
+                format!("تست سرور مشکل داشت: {}", problems.join("، "))
+            }
+        };
+        if !failures.is_empty() {
+            message_fa.push_str(&format!(" ({})", failures.join("; ")));
+        }
+        Ok(BootView {
+            state: if passed { "passed" } else { "failed" }.to_string(),
+            message_fa,
+            done_seen: scan.done_seen,
+            mod_loaded,
+            registries_ok,
+            recipe_ok,
+            clean_shutdown,
+            log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
+            log_path: Some(log_path_string.clone()),
+            duration_ms: started.elapsed().as_millis() as u64,
+        })
+    })();
+    stage_result.unwrap_or_else(|err| {
+        failed(
+            "اجرای سرور تست شروع نشد؛ جزئیات فنی توی لاگه.",
+            vec![format!("boot error: {err}")],
+            Some(log_path_string.clone()),
+        )
+    })
+}
+
+/// Project summary used by the boot test messages/tests.
+pub fn project_registry_counts(project: &ModProject) -> BTreeMap<&'static str, usize> {
+    let mut counts = BTreeMap::new();
+    counts.insert("item", sorted_ids(project, "item").len());
+    counts.insert("block", sorted_ids(project, "block").len());
+    counts.insert("recipe", sorted_ids(project, "recipe").len());
+    counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(|l| l.to_string()).collect()
+    }
+
+    #[test]
+    fn scan_detects_success_markers() {
+        let log = lines(
+            "Loading 3 mods:\n\t- firecraft 1.0.0\n[main/INFO]: Loaded firecraft 1.0.0\n[Server thread/INFO]: Done (2.6s)!\n",
+        );
+        let scan = scan_log_text(&log, "firecraft");
+        assert!(scan.done_seen);
+        assert!(scan.mod_loaded);
+        assert!(!scan.recipe_error);
+        assert!(scan.fatal_errors.is_empty());
+    }
+
+    #[test]
+    fn scan_detects_recipe_and_fatal_errors() {
+        let log = lines(
+            "> Errors in registry minecraft:recipe:\n>> Errors in element firecraft:thing:\n[main/ERROR]: Could not execute entrypoint stage 'main'\n",
+        );
+        let scan = scan_log_text(&log, "firecraft");
+        assert!(scan.recipe_error);
+        assert_eq!(scan.fatal_errors.len(), 1);
+        assert!(!scan.done_seen);
+        assert!(!scan.mod_loaded);
+    }
+}

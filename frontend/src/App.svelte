@@ -12,10 +12,11 @@
   import BlockPanel from './components/BlockPanel.svelte';
   import RecipePanel from './components/RecipePanel.svelte';
   import ExportPanel from './components/ExportPanel.svelte';
+  import AgentPanel from './components/AgentPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
   import { app, type ScreenName } from './lib/state.svelte';
-  import type { Node, TextureNode } from './lib/types';
+  import type { Node, TextureNode, AgentCursor } from './lib/types';
 
   const rail: { id: ScreenName; icon: string; label: string }[] = [
     { id: 'objects', icon: 'cube', label: 'شیءها' },
@@ -42,6 +43,7 @@
   let paletteOpen = $state(false);
   let paletteQuery = $state('');
   let mounted = $state(false);
+  let agentCursor = $state<AgentCursor | null>(null);
 
   const paletteActions: { label: string; hint: string; icon: string; run: () => void }[] = [
     { label: 'رفتن به شیءها', hint: 'فهرست آیتم‌ها و بلوک‌ها', icon: 'cube', run: () => app.open('objects') },
@@ -141,9 +143,19 @@
 
   onMount(() => {
     app.init().finally(() => {
+      mountSyncedCursor();
       mounted = true;
       (window as unknown as { __blockiaReady?: boolean }).__blockiaReady = true;
     });
+    const onCursor = (ev: Event) => {
+      const c = (ev as CustomEvent<AgentCursor | null>).detail;
+      agentCursor = c && c.visible ? c : null;
+    };
+    const mountSyncedCursor = () => {
+      const c = app.snapshot?.agent.cursor;
+      if (c && c.visible) agentCursor = c;
+    };
+    window.addEventListener('blockia:cursor', onCursor);
     window.addEventListener('keydown', onKeydown);
     const w = window as unknown as { __blockiaApp?: unknown };
     w.__blockiaApp = {
@@ -158,7 +170,10 @@
       run: (command: unknown) => app.runCommand(command as never),
       openPalette: () => (paletteOpen = true)
     };
-    return () => window.removeEventListener('keydown', onKeydown);
+    return () => {
+      window.removeEventListener('keydown', onKeydown);
+      window.removeEventListener('blockia:cursor', onCursor);
+    };
   });
 
   const selected = $derived(app.selectedNode());
@@ -342,6 +357,19 @@
           <p>از لیست سمت راست یه شیء رو انتخاب کن.</p>
         </div>
       {/if}
+      {#if agentCursor}
+        <div
+          class="agent-cursor"
+          style:left={`${agentCursor.x * 100}%`}
+          style:top={`${agentCursor.y * 100}%`}
+          data-testid="agent-cursor"
+          aria-hidden="true"
+        >
+          <span class="cursor-ring"></span>
+          <span class="cursor-dot"></span>
+          <span class="cursor-tag"><Icon name="agent" size={11} /> {agentCursor.labelFa}</span>
+        </div>
+      {/if}
       <div class="creator" aria-label="سازنده">
         <img src={logoUrl} alt="" width="12" height="12" />
         <span>ساختهٔ امین</span>
@@ -389,7 +417,7 @@
           {:else if app.screen === 'export'}
             <ExportPanel />
           {:else if app.screen === 'agent'}
-            <ComingSoon icon="agent" title="دستیار" text="دستیار با کلید خودت کار می‌کنه و هر تغییرش روی همون تاریخچه ثبت می‌شه." />
+            <AgentPanel />
           {/if}
         </div>
       </section>
@@ -1101,6 +1129,63 @@
     }
     .panel {
       width: min(310px, calc(100% - 24px));
+    }
+  }
+
+  .agent-cursor {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    z-index: 28;
+    pointer-events: none;
+    transition: left 0.75s cubic-bezier(0.22, 1, 0.36, 1), top 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .cursor-ring {
+    position: absolute;
+    left: -17px;
+    top: -17px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 18px var(--accent-glow);
+    animation: cursor-pulse 1.6s ease-out infinite;
+  }
+  .cursor-dot {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .cursor-tag {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: rgba(18, 13, 8, 0.92);
+    border: 1px solid rgba(255, 180, 84, 0.55);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+  @keyframes cursor-pulse {
+    0% {
+      transform: scale(0.65);
+      opacity: 0.95;
+    }
+    100% {
+      transform: scale(1.35);
+      opacity: 0;
     }
   }
 </style>

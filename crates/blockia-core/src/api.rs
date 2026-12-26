@@ -38,6 +38,27 @@ pub struct AgentView {
     pub cursor: Option<AgentCursor>,
     pub message: String,
     pub last_error: Option<String>,
+    pub tool_log: Vec<AgentToolLog>,
+    pub pending_proposal: Option<AgentProposal>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentToolLog {
+    pub tool: String,
+    pub label_fa: String,
+    pub ok: bool,
+    pub detail_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProposal {
+    pub action: String,
+    pub summary_fa: String,
+    pub label_fa: String,
+    pub build: bool,
+    pub commands: Vec<Command>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
@@ -219,6 +240,14 @@ pub struct AgentKeyRequest {
 pub struct AgentKeyResponse {
     pub ok: bool,
     pub message_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BootRunRequest {
+    pub dir: Option<String>,
+    pub jar: Option<String>,
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

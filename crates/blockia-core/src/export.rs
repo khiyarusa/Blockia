@@ -415,6 +415,32 @@ fn find_built_jar(dir: &Path, mod_id: &str) -> Option<PathBuf> {
 /// Run `./gradlew build` as a bounded subprocess; returns translated status
 /// and the raw log tail for the export panel.
 pub fn run_gradle_build(dir: &Path, mod_id: &str, timeout_secs: u64) -> BuildOutcome {
+    let mut last: Option<BuildOutcome> = None;
+    for attempt in 1..=3u64 {
+        let outcome = run_gradle_build_once(dir, mod_id, timeout_secs);
+        if outcome.ok {
+            return outcome;
+        }
+        let rate_limited = outcome.log_tail.iter().any(|l| {
+            l.contains("Received status code 429")
+                || l.contains("Could not resolve")
+                || l.contains("Could not GET")
+        });
+        if attempt == 3 || !rate_limited {
+            return outcome;
+        }
+        last = Some(outcome);
+        thread::sleep(Duration::from_secs(attempt * 15));
+    }
+    last.unwrap_or_else(|| BuildOutcome {
+        ok: false,
+        message_fa: "ساخت jar انجام نشد.".to_string(),
+        jar_path: None,
+        log_tail: Vec::new(),
+    })
+}
+
+fn run_gradle_build_once(dir: &Path, mod_id: &str, timeout_secs: u64) -> BuildOutcome {
     let gradlew = if cfg!(windows) {
         dir.join("gradlew.bat")
     } else {

@@ -8,7 +8,9 @@
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
 
+pub mod agent;
 pub mod api;
+pub mod boot;
 pub mod bridge;
 pub mod bus;
 pub mod codegen;
@@ -128,6 +130,7 @@ mod tests {
         api::AgentKeyResponse::export_all(&cfg).expect("export AgentKeyResponse");
         api::SimpleResponse::export_all(&cfg).expect("export SimpleResponse");
         api::ExportPreview::export_all(&cfg).expect("export ExportPreview");
+        api::BootRunRequest::export_all(&cfg).expect("export BootRunRequest");
         api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
     }
 

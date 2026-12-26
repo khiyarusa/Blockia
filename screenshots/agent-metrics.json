@@ -1,0 +1,16 @@
+{
+  "demoOk": true,
+  "cursorVisible": true,
+  "checklistCount": 3,
+  "toolLogCount": 3,
+  "undoOk": true,
+  "keySetOk": true,
+  "providerOk": true,
+  "providerCostCents": 0.15000000000000002,
+  "secretNotInSnapshot": true,
+  "secretNotInProject": true,
+  "secretNotInServerLog": true,
+  "stopOk": true,
+  "stopMs": 696,
+  "mockCalls": 3
+}

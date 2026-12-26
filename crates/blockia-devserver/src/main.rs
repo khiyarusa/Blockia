@@ -53,6 +53,7 @@ fn main() {
     let mut dist = PathBuf::from("frontend/dist");
     let mut demo = false;
     let mut project_dir: Option<PathBuf> = None;
+    let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
     let mut i = 1;
     while i < args.len() {
@@ -67,6 +68,9 @@ fn main() {
             }
             "--demo" => {
                 demo = true;
+            }
+            "--test-memory-keyring" => {
+                test_memory_keyring = true;
             }
             "--project-dir" if i + 1 < args.len() => {
                 project_dir = Some(PathBuf::from(&args[i + 1]));
@@ -85,6 +89,11 @@ fn main() {
     if let Some(dir) = project_dir {
         bridge.set_project_dir(dir);
     }
+    let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    bridge.set_stop_flag(stop_flag.clone());
+    if test_memory_keyring {
+        bridge.set_keyring(Arc::new(blockia_core::agent::MemoryKeyring::default()));
+    }
     let bridge = Arc::new(Mutex::new(bridge));
     let addr = format!("127.0.0.1:{port}");
     let server = Server::http(&addr).expect("bind devserver");
@@ -94,9 +103,14 @@ fn main() {
     );
 
     for request in server.incoming_requests() {
-        if let Err(err) = handle(request, &dist, &bridge) {
-            eprintln!("request error: {err}");
-        }
+        let dist = dist.clone();
+        let bridge = bridge.clone();
+        let stop_flag = stop_flag.clone();
+        std::thread::spawn(move || {
+            if let Err(err) = handle(request, &dist, &bridge, &stop_flag) {
+                eprintln!("request error: {err}");
+            }
+        });
     }
 }
 
@@ -104,6 +118,7 @@ fn handle(
     mut request: Request,
     dist: &Path,
     bridge: &Arc<Mutex<Bridge>>,
+    stop_flag: &Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let url = request.url().split('?').next().unwrap_or("/").to_string();
     let method = request.method().as_str().to_string();
@@ -112,6 +127,10 @@ fn handle(
         let mut body = String::new();
         if method == "POST" {
             request.as_reader().read_to_string(&mut body)?;
+        }
+        // Stop must be observable while the agent worker holds the bridge lock.
+        if method == "POST" && url == "/api/agent/stop" {
+            stop_flag.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         let (status, json) = {
             let mut guard = bridge.lock().map_err(|_| "bridge lock poisoned")?;

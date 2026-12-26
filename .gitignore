@@ -2,7 +2,9 @@ target/
 node_modules/
 dist/
 .gradle/
+golden/slice-mod/build/
 *.log
+!boot-logs/*.log
 .env
 .env.*
 !.env.example

@@ -2,9 +2,7 @@
   "category": "misc",
   "group": "ember",
   "key": {
-    "A": {
-      "item": "firecraft:ember_shard"
-    }
+    "A": "firecraft:ember_shard"
   },
   "pattern": [
     "AA",

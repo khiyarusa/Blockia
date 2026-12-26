@@ -9,6 +9,8 @@
   let loadingPreview = $state(false);
   let working = $state<'sources' | 'build' | 'confirm' | null>(null);
   let showLog = $state(false);
+  let showBootLog = $state(false);
+  let bootWorking = $state(false);
   let lastMessage = $state('');
   let lastOk = $state<boolean | null>(null);
 
@@ -19,6 +21,8 @@
   const errorsCount = $derived(app.snapshot?.validation.errors.length ?? 0);
   const warningsCount = $derived(app.snapshot?.validation.warnings.length ?? 0);
   const logTail = $derived(exp?.logTail ?? []);
+  const boot = $derived(app.snapshot?.boot ?? null);
+  const bootLog = $derived(boot?.logLines ?? []);
   const jarName = $derived(
     exp?.jarPath ? exp.jarPath.split(/[\\/]/).pop() ?? exp.jarPath : ''
   );
@@ -58,6 +62,27 @@
       app.notify('error', lastMessage, String(err));
     } finally {
       working = null;
+    }
+  }
+
+
+  async function runBoot() {
+    if (bootWorking) return;
+    bootWorking = true;
+    lastMessage = '';
+    lastOk = null;
+    try {
+      const res = await api.bootTest({ dir: null, jar: exp?.jarPath ?? null, timeoutSecs: 180 });
+      app.handleFocus(res.snapshot);
+      lastMessage = res.messageFa;
+      lastOk = res.ok;
+      app.notify(res.ok ? 'ok' : 'error', res.messageFa);
+    } catch (err) {
+      lastOk = false;
+      lastMessage = 'تست سرور شروع نشد؛ دوباره امتحان کن.';
+      app.notify('error', lastMessage, String(err));
+    } finally {
+      bootWorking = false;
     }
   }
 
@@ -264,6 +289,60 @@
       </div>
     {/if}
 
+    <div class="boot-card" data-testid="boot-card">
+      <div class="card-head">
+        <span class="card-title"><Icon name="check" size={13} /> تست سرور واقعی</span>
+        {#if boot?.state === 'passed'}
+          <span class="pill ok"><Icon name="check" size={11} /> قبول شد</span>
+        {:else if boot?.state === 'failed'}
+          <span class="pill danger">ناموفق</span>
+        {:else if boot?.state === 'running' || bootWorking}
+          <span class="pill warn"><span class="spin tiny"></span> در حال اجرا</span>
+        {:else}
+          <span class="pill">انجام نشده</span>
+        {/if}
+      </div>
+      <p class="hint">
+        jar رو می‌بره روی یه سرور Fabric واقعی و بدون صفحه بالا می‌آره تا مطمئن شیم سرور Done می‌ده، شناسه‌ها شناخته می‌شن، دستور ساخت لود می‌شه و تمیز خاموش می‌شه.
+      </p>
+      <button
+        class="btn small"
+        onclick={runBoot}
+        disabled={bootWorking || working !== null || errorsCount > 0 || !exp?.jarPath}
+        data-testid="boot-test"
+      >
+        {#if bootWorking}
+          <span class="spin tiny"></span>
+          در حال تست سرور…
+        {:else}
+          <Icon name="cube" size={13} />
+          تست سرور واقعی
+        {/if}
+      </button>
+      {#if boot && boot.state !== 'idle'}
+        <div class="boot-checks" data-testid="boot-checks">
+          <span class="pill" class:ok={boot.doneSeen} class:danger={!boot.doneSeen}>رسیدن به Done</span>
+          <span class="pill" class:ok={boot.modLoaded} class:danger={!boot.modLoaded}>لود مود</span>
+          <span class="pill" class:ok={boot.registriesOk} class:danger={!boot.registriesOk}>شناسه‌ها</span>
+          <span class="pill" class:ok={boot.recipeOk} class:danger={!boot.recipeOk}>دستور ساخت</span>
+          <span class="pill" class:ok={boot.cleanShutdown} class:danger={!boot.cleanShutdown}>خاموشی تمیز</span>
+        </div>
+        {#if boot.messageFa}
+          <p class="summary" data-testid="boot-message">{boot.messageFa}</p>
+        {/if}
+        {#if bootLog.length > 0}
+          <button class="expander" onclick={() => (showBootLog = !showBootLog)} aria-expanded={showBootLog}>
+            <Icon name="chevron" size={13} />
+            لاگ سرور تست
+            <span class="faint">{fa(bootLog.length)} خط</span>
+          </button>
+          {#if showBootLog}
+            <pre class="log ltr mono" data-testid="boot-log">{bootLog.slice(-30).join('\n')}</pre>
+          {/if}
+        {/if}
+      {/if}
+    </div>
+
     {#if lastMessage}
       <div class="notice" class:ok={lastOk === true} class:danger={lastOk === false} data-testid="export-message">
         <Icon name={lastOk ? 'check' : 'info'} size={13} />
@@ -292,7 +371,8 @@
   .diff-card,
   .confirm-card,
   .actions-card,
-  .build-card {
+  .build-card,
+  .boot-card {
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -372,6 +452,17 @@
     font-size: 8px;
     color: var(--faint);
     text-transform: uppercase;
+  }
+  .boot-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .boot-checks .pill.ok {
+    border-color: rgba(102, 224, 176, 0.35);
+  }
+  .boot-checks .pill.danger {
+    border-color: rgba(255, 107, 107, 0.35);
   }
   .path {
     flex: 1 1 auto;

@@ -12,15 +12,18 @@ use crate::command::Actor;
 use crate::project_io::{HistoryFile, save_manual};
 
 pub struct Bridge {
-    bus: CommandBus,
-    last_error: Option<crate::bus::BusError>,
-    focus: Option<FocusHint>,
-    focus_nonce: u64,
-    project_dir: PathBuf,
-    export: ExportView,
-    boot: BootView,
-    agent: AgentView,
-    saved_revision: u64,
+    pub(crate) bus: CommandBus,
+    pub(crate) last_error: Option<crate::bus::BusError>,
+    pub(crate) focus: Option<FocusHint>,
+    pub(crate) focus_nonce: u64,
+    pub(crate) project_dir: PathBuf,
+    pub(crate) export: ExportView,
+    pub(crate) boot: BootView,
+    pub(crate) agent: AgentView,
+    pub(crate) saved_revision: u64,
+    pub(crate) agent_keyring: std::sync::Arc<dyn crate::agent::AgentKeyring>,
+    pub(crate) agent_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) agent_base_url: String,
 }
 
 impl Bridge {
@@ -34,6 +37,12 @@ impl Bridge {
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
+        let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =
+            std::sync::Arc::new(crate::agent::OsKeyring);
+        let mut agent = default_agent_view();
+        agent.keyring_ok = keyring.available();
+        agent.available = true;
+        agent.key_present = keyring.get().ok().flatten().is_some();
         Self {
             bus: CommandBus::new(project),
             last_error: None,
@@ -42,9 +51,26 @@ impl Bridge {
             project_dir,
             export: ExportView::default(),
             boot: BootView::default(),
-            agent: default_agent_view(),
+            agent,
             saved_revision: 0,
+            agent_keyring: keyring,
+            agent_stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            agent_base_url: "https://api.openai.com/v1/chat/completions".to_string(),
         }
+    }
+
+    pub fn set_keyring(&mut self, keyring: std::sync::Arc<dyn crate::agent::AgentKeyring>) {
+        self.agent.keyring_ok = keyring.available();
+        self.agent.key_present = keyring.get().ok().flatten().is_some();
+        self.agent_keyring = keyring;
+    }
+
+    pub fn set_stop_flag(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.agent_stop = flag;
+    }
+
+    pub fn stop_flag(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        self.agent_stop.clone()
     }
 
     pub fn bus(&self) -> &CommandBus {
@@ -143,7 +169,7 @@ impl Bridge {
         }
     }
 
-    fn handle_export(&mut self, body: &str) -> (u16, serde_json::Value) {
+    pub(crate) fn handle_export(&mut self, body: &str) -> (u16, serde_json::Value) {
         let req: crate::api::ExportRequest = match serde_json::from_str(body) {
             Ok(r) => r,
             Err(e) => {
@@ -306,6 +332,7 @@ impl Bridge {
     pub fn handle(&mut self, method: &str, path: &str, body: &str) -> (u16, String) {
         let clean_path = path.split('?').next().unwrap_or(path);
         let (status, value) = match (method, clean_path) {
+            ("POST", p) if p.starts_with("/api/agent/") => self.handle_agent(p, body),
             ("GET", "/api/health") => (
                 200,
                 json!({
@@ -408,6 +435,43 @@ impl Bridge {
                 (200, serde_json::to_value(preview).unwrap())
             }
             ("POST", "/api/export") => self.handle_export(body),
+            ("POST", "/api/boot/run") => {
+                let req: BootRunRequest = serde_json::from_str(body).unwrap_or_default();
+                let dir = req
+                    .dir
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .or_else(|| self.export.last_export_dir.clone().map(PathBuf::from))
+                    .unwrap_or_else(|| self.default_export_dir());
+                let jar = req
+                    .jar
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .or_else(|| self.export.jar_path.clone().map(PathBuf::from));
+                self.boot = BootView {
+                    state: "running".to_string(),
+                    message_fa: "در حال بالا آوردن سرور تست Fabric…".to_string(),
+                    ..BootView::default()
+                };
+                let view = crate::boot::run_boot_test(
+                    self.bus.project(),
+                    &dir,
+                    jar.as_deref(),
+                    req.timeout_secs.unwrap_or(180),
+                );
+                let ok = view.state == "passed";
+                let message_fa = view.message_fa.clone();
+                self.boot = view;
+                (
+                    200,
+                    serde_json::to_value(SimpleResponse {
+                        ok,
+                        message_fa,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                )
+            }
             ("POST", "/api/project/save") => {
                 let history = HistoryFile {
                     history: self.bus.history().to_vec(),
@@ -572,6 +636,8 @@ fn default_agent_view() -> AgentView {
         cursor: None,
         message: "دستیار آماده‌ست؛ بدون کلید هم می‌تونی کارهای نمونه رو ببینی.".to_string(),
         last_error: None,
+        tool_log: Vec::new(),
+        pending_proposal: None,
     }
 }
 
