@@ -354,7 +354,6 @@ const scenarios = [
     select: 'firecraft:ember_shard',
     actions: [{ wait: 350 }]
   },
-,
   {
     name: 'stage19-tabs-1280x800',
     width: 1280,
