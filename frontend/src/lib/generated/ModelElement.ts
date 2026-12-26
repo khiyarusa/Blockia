@@ -4,4 +4,8 @@ export type ModelElement = { name: string, from: [number, number, number], to: [
 /**
  * Per-face UV rectangles keyed by north/east/south/west/up/down.
  */
-faces: { [key in string]: [number, number, number, number] }, };
+faces: { [key in string]: [number, number, number, number] }, 
+/**
+ * Optional bone name for entity box/bone models.
+ */
+bone?: string, };

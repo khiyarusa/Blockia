@@ -3,10 +3,11 @@
     pixels: number[] | null | undefined;
     size: number;
     display?: number;
+    displayHeight?: number;
     radius?: number;
     label?: string;
   }
-  let { pixels, size, display = 36, radius = 7, label }: Props = $props();
+  let { pixels, size, display = 36, displayHeight, radius = 7, label }: Props = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
 
   $effect(() => {
@@ -30,7 +31,7 @@
   bind:this={canvas}
   class="swatch"
   style:width={`${display}px`}
-  style:height={`${display}px`}
+  style:height={`${displayHeight ?? display}px`}
   style:border-radius={`${radius}px`}
   aria-label={label}
   role={label ? 'img' : undefined}

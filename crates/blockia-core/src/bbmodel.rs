@@ -36,6 +36,15 @@ pub struct BbElement {
     pub rotation: Option<[f32; 3]>,
     pub origin: Option<[f32; 3]>,
     pub faces: BbFaces,
+    /// Bone/group name resolved from the `.bbmodel` outliner (empty when none).
+    pub bone: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BbBone {
+    pub name: String,
+    pub pivot: [f32; 3],
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -43,6 +52,8 @@ pub struct BbModel {
     pub name: String,
     pub resolution: [u32; 2],
     pub elements: Vec<BbElement>,
+    pub bones: Vec<BbBone>,
+    pub entity: bool,
     pub notes: Vec<String>,
 }
 
@@ -105,6 +116,44 @@ pub fn validate_element(el: &BbElement) -> Result<(), String> {
     Ok(())
 }
 
+fn walk_outliner(
+    items: &[serde_json::Value],
+    parent: Option<&str>,
+    bones: &mut Vec<BbBone>,
+    assign: &mut std::collections::BTreeMap<String, String>,
+) {
+    for item in items {
+        if let Some(key) = item.as_str() {
+            if let Some(p) = parent {
+                assign.insert(key.to_string(), p.to_string());
+            }
+            continue;
+        }
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let raw_name = obj
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("bone")
+            .trim();
+        let name = if raw_name.is_empty() {
+            format!("bone_{}", bones.len() + 1)
+        } else {
+            raw_name.to_string()
+        };
+        let pivot = read_vec3(obj.get("origin")).unwrap_or([0.0, 0.0, 0.0]);
+        bones.push(BbBone {
+            name: name.clone(),
+            pivot,
+            parent: parent.map(str::to_string),
+        });
+        if let Some(children) = obj.get("children").and_then(|c| c.as_array()) {
+            walk_outliner(children, Some(&name), bones, assign);
+        }
+    }
+}
+
 /// Import JSON text from Blockbench `.bbmodel` into the box-model IR subset.
 pub fn import_bbmodel(text: &str) -> Result<BbModel, String> {
     if text.len() > MAX_BBMODEL_BYTES {
@@ -137,6 +186,19 @@ pub fn import_bbmodel(text: &str) -> Result<BbModel, String> {
             "مدل بیشتر از {MAX_ELEMENTS} جعبه داره؛ توی بلاکیا مدل‌ها ساده می‌مونن."
         ));
     }
+    let model_format = value
+        .get("meta")
+        .and_then(|m| m.get("model_format"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("java_block")
+        .to_string();
+    let mut bones = Vec::new();
+    let mut bone_assign: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
+    if let Some(outliner) = value.get("outliner").and_then(|o| o.as_array()) {
+        let flat: Vec<serde_json::Value> = outliner.clone();
+        walk_outliner(&flat, None, &mut bones, &mut bone_assign);
+    }
     let mut elements = Vec::new();
     for (idx, raw) in elements_json.iter().enumerate() {
         // Only cube elements are supported; meshes/locators are reported.
@@ -157,6 +219,13 @@ pub fn import_bbmodel(text: &str) -> Result<BbModel, String> {
             .unwrap_or("cube")
             .to_string();
         let faces = parse_faces(raw.get("faces"));
+        let uuid = raw.get("uuid").and_then(|v| v.as_str());
+        let bone = uuid
+            .and_then(|u| bone_assign.get(u))
+            .or_else(|| bone_assign.get(&name))
+            .or_else(|| bone_assign.get(&format!("cube_{idx}")))
+            .cloned()
+            .unwrap_or_default();
         let el = BbElement {
             name,
             from,
@@ -164,22 +233,24 @@ pub fn import_bbmodel(text: &str) -> Result<BbModel, String> {
             rotation,
             origin,
             faces,
+            bone,
         };
         validate_element(&el)?;
         elements.push(el);
     }
-    if let Some(outliner) = value.get("outliner").and_then(|o| o.as_array()) {
-        let groups = outliner.iter().filter(|v| v.is_object()).count();
-        if groups > 0 {
-            notes.push(format!(
-                "{groups} گروه/بون در فایل بود؛ بلاکیا فعلاً همهٔ جعبه‌ها رو تخت نگه می‌داره."
-            ));
-        }
+    if !bones.is_empty() {
+        notes.push(format!(
+            "{} استخوان/گروه از فایل خونده شد و جعبه‌ها بهشون وصل شدن.",
+            bones.len()
+        ));
     }
+    let entity = model_format.to_lowercase().contains("entity") || !bones.is_empty();
     Ok(BbModel {
         name,
         resolution,
         elements,
+        bones,
+        entity,
         notes,
     })
 }
@@ -281,13 +352,40 @@ pub fn export_bbmodel(model: &BbModel) -> Result<String, String> {
             obj
         })
         .collect();
-    let outliner: Vec<serde_json::Value> = (0..model.elements.len())
-        .map(|i| serde_json::json!(format!("cube_{i}")))
-        .collect();
+    let outliner: Vec<serde_json::Value> = if model.bones.is_empty() {
+        model
+            .elements
+            .iter()
+            .map(|el| serde_json::json!(el.name))
+            .collect()
+    } else {
+        fn bone_groups(model: &BbModel, parent: Option<&str>) -> Vec<serde_json::Value> {
+            let mut out = Vec::new();
+            for bone in &model.bones {
+                if bone.parent.as_deref() != parent {
+                    continue;
+                }
+                let mut children: Vec<serde_json::Value> = model
+                    .elements
+                    .iter()
+                    .filter(|el| el.bone == bone.name)
+                    .map(|el| serde_json::json!(el.name))
+                    .collect();
+                children.extend(bone_groups(model, Some(&bone.name)));
+                out.push(serde_json::json!({
+                    "name": bone.name,
+                    "origin": bone.pivot,
+                    "children": children
+                }));
+            }
+            out
+        }
+        bone_groups(model, None)
+    };
     let value = serde_json::json!({
         "meta": {
             "format_version": "4.10",
-            "model_format": "java_block",
+            "model_format": if model.entity { "modded_entity" } else { "java_block" },
             "model_identifier": model.name
         },
         "name": model.name,
@@ -339,6 +437,25 @@ mod tests {
         model.elements[0].origin = Some([4.0, 4.0, 4.0]);
         let err = export_bbmodel(&model).unwrap_err();
         assert!(err.contains("چرخش"));
+    }
+
+    #[test]
+    fn sample_entity_bbmodel_imports_bones_resolution_and_round_trips() {
+        const ENTITY: &str = include_str!("../../../fixtures/sample-entity.bbmodel");
+        let imported = import_bbmodel(ENTITY).expect("import entity sample");
+        assert_eq!(imported.resolution, [64, 32]);
+        assert!(imported.entity);
+        assert_eq!(imported.bones.len(), 3);
+        assert_eq!(imported.bones[0].name, "head");
+        assert_eq!(imported.bones[0].pivot, [0.0, 24.0, 0.0]);
+        assert_eq!(imported.elements.len(), 3);
+        assert_eq!(imported.elements[0].bone, "head");
+        assert_eq!(imported.elements[1].bone, "body");
+        assert_eq!(imported.elements[2].bone, "legs");
+        let exported = export_bbmodel(&imported).expect("export entity");
+        let reimported = import_bbmodel(&exported).expect("reimport entity");
+        assert_eq!(imported, reimported);
+        assert_eq!(export_bbmodel(&reimported).unwrap(), exported);
     }
 
     #[test]

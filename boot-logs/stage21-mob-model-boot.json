@@ -1,0 +1,15 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 95768,
+  "entityClassInJar": true,
+  "rendererClassInJar": true,
+  "entityTextureInJar": true,
+  "entityModelSkipped": true
+}

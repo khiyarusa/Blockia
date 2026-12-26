@@ -1463,6 +1463,7 @@ fn validate_model_element(
     el: &ModelElement,
     index: usize,
     model_uuid: &str,
+    resolution: Option<[u32; 2]>,
     report: &mut ValidationReport,
 ) {
     let field = |sub: &str| format!("elements[{index}].{sub}");
@@ -1569,6 +1570,27 @@ fn validate_model_element(
                 "UV باید بین ۰ تا ۶۴ باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه.",
                 &format!("element {index} face {face} uv {uv:?} invalid"),
             )),
+            Some(uv)
+                if resolution
+                    .map(|[w, h]| uv[2] > w as f32 || uv[3] > h as f32)
+                    .unwrap_or(false) =>
+            {
+                let [w, h] = resolution.unwrap();
+                report.push(issue(
+                    Severity::Error,
+                    "assets.model_uv_overflow",
+                    Some(model_uuid),
+                    &field(&format!("faces.{face}")),
+                    &format!(
+                        "UV ضلع {face} از اندازهٔ بافت مدل ({}×{}) بیرون زده؛ اندازهٔ بافت یا UV رو درست کن.",
+                        w, h
+                    ),
+                    &format!(
+                        "element {index} face {face} uv {:?} exceeds resolution {}x{}",
+                        uv, w, h
+                    ),
+                ));
+            }
             _ => {}
         }
     }
@@ -1690,8 +1712,72 @@ fn validate_model(project: &ModProject, model: &ModelNode, report: &mut Validati
             &format!("model has {} elements (>24)", model.elements.len()),
         ));
     }
+    for (i, bone) in model.bones.iter().enumerate() {
+        let name = bone.name.trim();
+        if name.is_empty() || name.chars().count() > 32 {
+            report.push(issue(
+                Severity::Error,
+                "model.bone_name",
+                Some(&model.uuid),
+                &format!("bones[{i}].name"),
+                "اسم استخوان باید بین ۱ تا ۳۲ کاراکتر باشه.",
+                "bone name empty or too long",
+            ));
+        } else if model
+            .bones
+            .iter()
+            .enumerate()
+            .any(|(j, other)| j < i && other.name.trim() == name)
+        {
+            report.push(issue(
+                Severity::Error,
+                "model.bone_name",
+                Some(&model.uuid),
+                &format!("bones[{i}].name"),
+                &format!("اسم استخوان «{name}» دو بار استفاده شده."),
+                &format!("duplicate bone name {name:?}"),
+            ));
+        }
+        if bone
+            .pivot
+            .iter()
+            .any(|v| !v.is_finite() || *v < -64.0 || *v > 64.0)
+        {
+            report.push(issue(
+                Severity::Error,
+                "model.bone_pivot",
+                Some(&model.uuid),
+                &format!("bones[{i}].pivot"),
+                "نقطهٔ لولای استخوان باید بین -۶۴ تا ۶۴ باشه.",
+                &format!("bone pivot {:?} outside -64..=64", bone.pivot),
+            ));
+        }
+        if let Some(parent) = &bone.parent {
+            if parent.trim() == name || !model.bones.iter().any(|b| b.name.trim() == parent.trim())
+            {
+                report.push(issue(
+                    Severity::Error,
+                    "model.bone_parent",
+                    Some(&model.uuid),
+                    &format!("bones[{i}].parent"),
+                    &format!("استخوان والد «{parent}» درست نیست."),
+                    &format!("invalid parent bone {parent:?}"),
+                ));
+            }
+        }
+    }
     for (i, el) in model.elements.iter().enumerate() {
-        validate_model_element(el, i, &model.uuid, report);
+        if !el.bone.trim().is_empty() && !model.bones.iter().any(|b| b.name == el.bone) {
+            report.push(issue(
+                Severity::Error,
+                "model.bone_missing",
+                Some(&model.uuid),
+                &format!("elements[{i}].bone"),
+                &format!("استخوان «{}» برای این جعبه توی مدل نیست.", el.bone),
+                &format!("element bone {:?} missing", el.bone),
+            ));
+        }
+        validate_model_element(el, i, &model.uuid, model.resolution, report);
     }
     validate_model_display("gui", &model.display.gui, &model.uuid, report);
     validate_model_display("hand", &model.display.hand, &model.uuid, report);
@@ -2589,6 +2675,18 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     model.id.clone(),
                     vec!["textureRef".into()],
                 ));
+            }
+            Node::Mob(mob) => {
+                let mut fields = Vec::new();
+                if mob.texture_ref.as_deref() == Some(node_uuid) {
+                    fields.push("textureRef".to_string());
+                }
+                if mob.model_ref.as_deref() == Some(node_uuid) {
+                    fields.push("modelRef".to_string());
+                }
+                if !fields.is_empty() {
+                    refs.push((mob.uuid.clone(), mob.id.clone(), fields));
+                }
             }
             Node::ArmorSet(armor) => {
                 let mut fields = Vec::new();
@@ -4019,6 +4117,198 @@ mod tests {
         );
         bus.undo().expect("undo create");
         assert!(bus.project().mobs().is_empty());
+    }
+
+    #[test]
+    fn golden_mob_model_project_is_clean_with_bones_and_resolution() {
+        let project = crate::fixture::mob_model_project();
+        let report = validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "mob model errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "mob model warnings: {:?}",
+            report.warnings
+        );
+        let model = project
+            .model_node(&crate::fixture::fixed_mob_model_uuid())
+            .unwrap();
+        assert!(model.entity);
+        assert_eq!(model.bones.len(), 3);
+        assert_eq!(model.resolution, Some([64, 32]));
+        assert_eq!(model.elements[0].bone, "head");
+    }
+
+    #[test]
+    fn import_bbmodel_creates_entity_model_and_rejects_bad_input() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let source = include_str!("../../../fixtures/sample-entity.bbmodel");
+        let mut bus = CommandBus::new(crate::fixture::slice_project());
+        let before = crate::ir::canonical_json(bus.project());
+        bus.apply(
+            Command::ImportBbModel {
+                id: "firecraft:imported_golem".to_string(),
+                name_fa: "گولم واردشده".to_string(),
+                name_en: "Imported Golem".to_string(),
+                source: source.to_string(),
+                texture_ref: Some(crate::fixture::fixed_texture_uuid()),
+            },
+            Actor::User,
+        )
+        .expect("import bbmodel");
+        let model = bus
+            .project()
+            .nodes
+            .values()
+            .find_map(|n| match n {
+                Node::Model(m) if m.id == "firecraft:imported_golem" => Some(m),
+                _ => None,
+            })
+            .expect("imported model");
+        assert!(model.entity);
+        assert_eq!(model.bones.len(), 3);
+        assert_eq!(model.resolution, Some([64, 32]));
+        assert_eq!(model.elements.len(), 3);
+        assert_eq!(model.elements[2].bone, "legs");
+        assert_eq!(model.parent, "minecraft:entity/entity");
+        let bad = bus
+            .apply(
+                Command::ImportBbModel {
+                    id: "firecraft:broken_import".to_string(),
+                    name_fa: "خراب".to_string(),
+                    name_en: "Broken".to_string(),
+                    source: "{\"elements\":[{\"name\":\"x\",\"from\":[0,0,0],\"to\":[99,1,1]}]}"
+                        .to_string(),
+                    texture_ref: None,
+                },
+                Actor::User,
+            )
+            .unwrap_err();
+        assert_eq!(bad.field.as_deref(), Some("source"));
+        assert!(bad.message_fa.contains("مختصات"));
+        let bad_uv = bus
+            .apply(
+                Command::ImportBbModel {
+                    id: "firecraft:broken_uv".to_string(),
+                    name_fa: "خراب".to_string(),
+                    name_en: "Broken".to_string(),
+                    source: r#"{"meta":{"model_format":"modded_entity"},"resolution":{"width":16,"height":16},"elements":[{"name":"big","type":"cube","from":[0,0,0],"to":[4,4,4],"faces":{"north":{"uv":[10,10,20,20]}}}]}"#.to_string(),
+                    texture_ref: None,
+                },
+                Actor::User,
+            )
+            .unwrap_err();
+        assert!(bad_uv.message_fa.contains("16×16") || bad_uv.message_fa.contains("بافت"));
+        bus.undo().expect("undo import");
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn entity_model_bones_resolution_and_uv_overflow_point_at_exact_fields() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, ModelFieldUpdate};
+        use crate::ir::ModelBone;
+        let project = crate::fixture::mob_model_project();
+        let model_uuid = crate::fixture::fixed_mob_model_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        let dup = bus
+            .apply(
+                Command::SetModelField {
+                    uuid: model_uuid.clone(),
+                    update: ModelFieldUpdate::Bones(vec![
+                        ModelBone {
+                            name: "head".to_string(),
+                            pivot: [0.0, 24.0, 0.0],
+                            parent: None,
+                        },
+                        ModelBone {
+                            name: "head".to_string(),
+                            pivot: [0.0, 12.0, 0.0],
+                            parent: None,
+                        },
+                    ]),
+                },
+                Actor::User,
+            )
+            .unwrap_err();
+        assert_eq!(dup.field.as_deref(), Some("bones[1].name"));
+        let missing_parent = bus
+            .apply(
+                Command::SetModelField {
+                    uuid: model_uuid.clone(),
+                    update: ModelFieldUpdate::Bones(vec![ModelBone {
+                        name: "head".to_string(),
+                        pivot: [0.0, 24.0, 0.0],
+                        parent: Some("ghost".to_string()),
+                    }]),
+                },
+                Actor::User,
+            )
+            .unwrap_err();
+        assert_eq!(missing_parent.field.as_deref(), Some("bones[0].parent"));
+        let shrink = bus
+            .apply(
+                Command::SetModelField {
+                    uuid: model_uuid.clone(),
+                    update: ModelFieldUpdate::Resolution(Some([16, 16])),
+                },
+                Actor::User,
+            )
+            .unwrap_err();
+        assert!(shrink.field.as_deref().unwrap().starts_with("elements["));
+        assert!(shrink.message_fa.contains("16×16"));
+        bus.apply(
+            Command::SetModelField {
+                uuid: model_uuid.clone(),
+                update: ModelFieldUpdate::Resolution(Some([64, 32])),
+            },
+            Actor::User,
+        )
+        .expect("same resolution ok");
+        bus.apply(
+            Command::SetModelField {
+                uuid: model_uuid.clone(),
+                update: ModelFieldUpdate::Bones(vec![
+                    ModelBone {
+                        name: "head".to_string(),
+                        pivot: [0.0, 25.0, 0.0],
+                        parent: Some("body".to_string()),
+                    },
+                    ModelBone {
+                        name: "body".to_string(),
+                        pivot: [0.0, 12.0, 0.0],
+                        parent: None,
+                    },
+                    ModelBone {
+                        name: "legs".to_string(),
+                        pivot: [0.0, 12.0, 0.0],
+                        parent: Some("body".to_string()),
+                    },
+                ]),
+            },
+            Actor::User,
+        )
+        .expect("edit bone pivot");
+        let mut corrupt = bus.project().clone();
+        if let Some(Node::Model(model)) = corrupt.nodes.get_mut(&model_uuid) {
+            model.resolution = Some([16, 16]);
+        }
+        let report = validate_project(&corrupt);
+        assert!(report.errors.iter().any(|e| {
+            e.code == "assets.model_uv_overflow"
+                && e.node_uuid.as_deref() == Some(model_uuid.as_str())
+                && e.field.starts_with("elements[")
+                && e.message_fa.contains("16×16")
+        }));
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }
 
     #[test]

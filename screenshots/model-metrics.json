@@ -24,6 +24,10 @@
   "createUndoOk": true,
   "visual": {
     "selectedKind": "model",
-    "elements": 2
+    "elements": 2,
+    "entityModel": false,
+    "bones": 0,
+    "idleOffset": 0,
+    "headYaw": 0
   }
 }

@@ -604,6 +604,8 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `numeric.mob_spawn_weight`, `numeric.mob_spawn_group`,
   `numeric.mob_drop_count`, `numeric.mob_drop_chance`.
 - Mob-specific: `mob.sound_invalid`, `mob.spawn_no_biome`.
+- Entity models: `model.bone_name`, `model.bone_pivot`, `model.bone_parent`,
+  `model.bone_missing`, `assets.model_uv_overflow`.
 - Assets: `assets.texture_size`, `assets.texture_pixels`,
   `assets.palette_color`.
 - Data schemas: `data.recipe_grid`, `data.recipe_empty`,
@@ -671,3 +673,25 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - Boot test `boot-logs/stage20-mob-boot.json` asserts entity registration,
   `summon` by id, `max_health` attribute value, spawn-egg item registration and
   jar contents on real headless Fabric 26.4.1.
+
+## Stage 21 — mob model and UV editor
+
+- `ModelBone` IR + entity model fields on `ModelNode` (`entity`, `bones`,
+  `resolution`) and `ModelElement.bone`; serde skips defaults so existing
+  item/block golden models stay byte-identical.
+- `ImportBbModel` typed command parses Blockbench `.bbmodel` text in Rust
+  (size cap, cube bounds/rotation/UV checks, outliner groups -> bones, element
+  bone assignment, resolution detection) and creates an entity model with
+  inverse delete; `SetModelField` gains `Bones` and `Resolution` with Persian
+  exact-field validation (bone names/pivots/parents/cycles, referenced bones,
+  resolution 1–256, UV overflow inside resolution).
+- Validation adds `model.bone_*`, `assets.model_uv_overflow`, and mob
+  `textureRef`/`modelRef` referrer checks; `ModelPanel.svelte` shows entity
+  bones (add/edit pivot/parent/remove), box-to-bone selector, resolution
+  inputs, all-box UV guide overlay aligned to resolution, and a real
+  `.bbmodel` file import with Persian errors; MobPanel opens the bound model.
+- `Preview3D` resolves a mob's bound entity model, lights it and animates a
+  deterministic idle bob/head sway (`getModelVisual().entityModel/bones/idleOffset`).
+- Entity models are skipped from item/block model JSON export; boot test
+  `boot-logs/stage21-mob-model-boot.json` verifies export/build/boot with the
+  entity model bound to the mob on real headless Fabric 26.4.1.

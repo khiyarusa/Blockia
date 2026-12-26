@@ -730,10 +730,89 @@ pub fn model_project() -> ModProject {
                 scale: [0.5, 0.5, 0.5],
             },
         },
+        entity: false,
+        bones: Vec::new(),
+        resolution: None,
     };
     project.nodes.insert(model.uuid.clone(), Node::Model(model));
     if let Some(Node::Item(item)) = project.nodes.get_mut(&fixed_item_uuid()) {
         item.model_ref = Some(model_uuid);
+    }
+    project
+}
+
+pub fn fixed_mob_model_uuid() -> String {
+    "e2111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 21 fixture: the stage 20 mob bound to an entity box/bone model with
+/// 64x32 texture resolution, head/body/legs bones and UV guides.
+pub fn mob_model_project() -> ModProject {
+    use crate::ir::{ModelBone, ModelDisplay, ModelElement, ModelNode};
+    let mut project = mob_project();
+    let model_uuid = fixed_mob_model_uuid();
+    let make_box = |name: &str, bone: &str, from: [f32; 3], to: [f32; 3], uv: [f32; 4]| {
+        let mut el = ModelElement::default_cube(name, from, to);
+        el.bone = bone.to_string();
+        for rect in el.faces.values_mut() {
+            *rect = uv;
+        }
+        el
+    };
+    let model = ModelNode {
+        uuid: model_uuid.clone(),
+        id: "firecraft:ember_golem_model".to_string(),
+        name_fa: "مدل گولم اخگر".to_string(),
+        name_en: "Ember Golem Model".to_string(),
+        parent: "minecraft:entity/entity".to_string(),
+        texture_ref: Some(fixed_texture_uuid()),
+        elements: vec![
+            make_box(
+                "head",
+                "head",
+                [-4.0, 24.0, -4.0],
+                [4.0, 32.0, 4.0],
+                [0.0, 0.0, 8.0, 8.0],
+            ),
+            make_box(
+                "body",
+                "body",
+                [-6.0, 12.0, -4.0],
+                [6.0, 24.0, 4.0],
+                [16.0, 16.0, 28.0, 28.0],
+            ),
+            make_box(
+                "legs",
+                "legs",
+                [-5.0, 0.0, -3.0],
+                [5.0, 12.0, 3.0],
+                [0.0, 16.0, 10.0, 28.0],
+            ),
+        ],
+        display: ModelDisplay::default(),
+        entity: true,
+        bones: vec![
+            ModelBone {
+                name: "head".to_string(),
+                pivot: [0.0, 24.0, 0.0],
+                parent: Some("body".to_string()),
+            },
+            ModelBone {
+                name: "body".to_string(),
+                pivot: [0.0, 12.0, 0.0],
+                parent: None,
+            },
+            ModelBone {
+                name: "legs".to_string(),
+                pivot: [0.0, 12.0, 0.0],
+                parent: Some("body".to_string()),
+            },
+        ],
+        resolution: Some([64, 32]),
+    };
+    project.nodes.insert(model.uuid.clone(), Node::Model(model));
+    if let Some(Node::Mob(mob)) = project.nodes.get_mut(&fixed_mob_uuid()) {
+        mob.model_ref = Some(model_uuid);
     }
     project
 }

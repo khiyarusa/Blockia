@@ -164,6 +164,10 @@ pub enum ModelFieldUpdate {
     RemoveElement {
         index: usize,
     },
+    /// Replace the entity bone/group list (validated on the bus).
+    Bones(Vec<crate::ir::ModelBone>),
+    /// Set/clear the model texture resolution used for entity UV guides.
+    Resolution(Option<[u32; 2]>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -385,6 +389,15 @@ pub enum Command {
         name_fa: String,
         name_en: String,
         parent: Option<String>,
+        texture_ref: Option<String>,
+    },
+    /// Import a Blockbench `.bbmodel` JSON text into a new model node
+    /// (entity models keep their outliner bones + resolution).
+    ImportBbModel {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        source: String,
         texture_ref: Option<String>,
     },
     AddModelElement {
@@ -827,6 +840,19 @@ impl Command {
                     "inverse removes model",
                 ],
             },
+            Command::ImportBbModel { .. } => CommandSpec {
+                name_en: "ImportBbModel",
+                label_fa: "مدل .bbmodel وارد شد",
+                requires: vec![
+                    "valid unique model id",
+                    "valid .bbmodel JSON under size cap",
+                    "boxes/UV/bones valid",
+                ],
+                ensures: vec![
+                    "model node created with imported boxes and bones",
+                    "inverse deletes imported model",
+                ],
+            },
             Command::AddModelElement { .. } => CommandSpec {
                 name_en: "AddModelElement",
                 label_fa: "جعبه به مدل اضافه شد",
@@ -1252,6 +1278,23 @@ impl Command {
                 };
                 format!("مدل «{name}» ساخته شد")
             }
+            Command::ImportBbModel {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("مدل «{name}» از .bbmodel وارد شد")
+            }
             Command::AddModelElement { model_uuid, .. } => {
                 let name = project
                     .model_node(model_uuid)
@@ -1279,6 +1322,8 @@ impl Command {
                     ModelFieldUpdate::Display { .. } => "نمایش",
                     ModelFieldUpdate::SetElement { .. } => "جعبه",
                     ModelFieldUpdate::RemoveElement { .. } => "حذف جعبه",
+                    ModelFieldUpdate::Bones(_) => "استخوان‌ها",
+                    ModelFieldUpdate::Resolution(_) => "اندازهٔ بافت",
                 };
                 format!("{field} مدل «{name}» عوض شد")
             }

@@ -30,6 +30,12 @@
   let currentMaterial: THREE.MeshStandardMaterial | null = null;
   let currentExtraMaterials: THREE.MeshStandardMaterial[] = [];
   let currentArmorTextures: THREE.DataTexture[] = [];
+  let entityIdleRoot: THREE.Group | null = null;
+  let entityIdleHead: THREE.Group | null = null;
+  let entityModelActive = false;
+  let entityBoneCount = 0;
+  let entityIdleOffset = 0;
+  let entityHeadYaw = 0;
   let raf = 0;
   let resizeObserver: ResizeObserver | null = null;
   let disposed = false;
@@ -86,6 +92,13 @@
       target = node.result ? app.snapshot.project.nodes[node.result] ?? null : null;
     } else if (node.kind === 'lang_entry') {
       target = app.sortedNodes().find((n) => n.kind === 'item' || n.kind === 'block') ?? null;
+    } else if (node.kind === 'mob' && node.modelRef) {
+      const model = app.snapshot.project.nodes[node.modelRef];
+      if (model && model.kind === 'model') {
+        const texUuid = model.textureRef ?? node.textureRef;
+        const t = texUuid ? app.snapshot.project.nodes[texUuid] : null;
+        return { node: model, texture: t && t.kind === 'texture' ? t : null };
+      }
     }
     if (!target) return { node: null, texture: null };
     if (target.kind === 'texture') return { node: target, texture: target };
@@ -159,6 +172,12 @@
     currentArmorTextures = [];
     armorPieceCount = 0;
     modelElementCount = 0;
+    entityIdleRoot = null;
+    entityIdleHead = null;
+    entityModelActive = false;
+    entityBoneCount = 0;
+    entityIdleOffset = 0;
+    entityHeadYaw = 0;
     mesh = null;
     currentMaterial = null;
     currentExtraMaterials = [];
@@ -253,7 +272,7 @@
           : node?.kind === 'armor_set'
             ? `${node.defense.join(',')}:${node.textures.join(',')}:${node.toughness}:${node.knockbackResistance}:${node.equipSound}`
             : node?.kind === 'model'
-              ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}`
+              ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}:${node.entity ?? false}:${JSON.stringify(node.bones ?? [])}:${JSON.stringify(node.resolution ?? null)}`
               : node?.kind === 'mob'
                 ? `${node.width}:${node.height}:${node.behavior}:${node.textureRef}`
                 : '';
@@ -301,6 +320,20 @@
       });
       const group = new THREE.Group();
       modelElementCount = 0;
+      entityModelActive = Boolean(node.entity);
+      entityBoneCount = node.bones?.length ?? 0;
+      const boneGroups = new Map<string, THREE.Group>();
+      if (entityModelActive) {
+        for (const bone of node.bones ?? []) {
+          const bg = new THREE.Group();
+          bg.position.set(bone.pivot[0] / 16 - 0.5, bone.pivot[1] / 16 - 0.5, bone.pivot[2] / 16 - 0.5);
+          group.add(bg);
+          boneGroups.set(bone.name, bg);
+        }
+        group.scale.setScalar(0.72);
+        entityIdleRoot = group;
+        entityIdleHead = boneGroups.get('head') ?? null;
+      }
       for (const el of node.elements) {
         const size = new THREE.Vector3(
           Math.max(0.02, (el.to[0] - el.from[0]) / 16),
@@ -313,7 +346,10 @@
           (el.from[2] + el.to[2]) / 32 - 0.5
         );
         const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
-        let meshPos = mid;
+        const parentBone = el.bone ? boneGroups.get(el.bone) ?? null : null;
+        const parentGroup = parentBone ?? group;
+        const parentOffset = parentBone ? parentBone.position : new THREE.Vector3();
+        let meshPos = mid.clone().sub(parentOffset);
         if (el.rotation && (el.rotation[0] || el.rotation[1] || el.rotation[2])) {
           const origin = el.origin ?? [8, 8, 8];
           const pivot = new THREE.Vector3(
@@ -322,7 +358,7 @@
             origin[2] / 16 - 0.5
           );
           geo.translate(mid.x - pivot.x, mid.y - pivot.y, mid.z - pivot.z);
-          meshPos = pivot;
+          meshPos = pivot.clone().sub(parentOffset);
           const piece = new THREE.Mesh(geo, mat);
           piece.position.copy(meshPos);
           piece.rotation.set(
@@ -332,13 +368,13 @@
           );
           piece.castShadow = true;
           piece.receiveShadow = true;
-          group.add(piece);
+          parentGroup.add(piece);
         } else {
           const piece = new THREE.Mesh(geo, mat);
           piece.position.copy(meshPos);
           piece.castShadow = true;
           piece.receiveShadow = true;
-          group.add(piece);
+          parentGroup.add(piece);
         }
         modelElementCount += 1;
       }
@@ -755,7 +791,11 @@
       }),
       getModelVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
-        elements: modelElementCount
+        elements: modelElementCount,
+        entityModel: entityModelActive,
+        bones: entityBoneCount,
+        idleOffset: Number(entityIdleOffset.toFixed(4)),
+        headYaw: Number(entityHeadYaw.toFixed(4))
       })
     };
     (window as unknown as { __blockiaPreview?: unknown }).__blockiaPreview = previewApi;
@@ -832,6 +872,16 @@
           arr[i * 3] = dustBase[i * 3] + Math.sin(elapsed * 0.25 + i * 1.7) * 0.08;
         }
         pos.needsUpdate = true;
+      }
+      if (entityIdleRoot) {
+        const bob = Math.sin(elapsed * 2.1) * 0.035;
+        entityIdleRoot.position.y = bob;
+        entityIdleOffset = bob;
+        if (entityIdleHead) {
+          entityHeadYaw = Math.sin(elapsed * 1.5) * 0.16;
+          entityIdleHead.rotation.y = entityHeadYaw;
+          entityIdleHead.rotation.x = Math.sin(elapsed * 0.9) * 0.045;
+        }
       }
       if (pedestalRing) {
         const mat = pedestalRing.material as THREE.MeshBasicMaterial;

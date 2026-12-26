@@ -526,7 +526,16 @@
                 <option value={m.uuid}>{m.nameFa || m.nameEn || m.id}</option>
               {/each}
             </select>
-            <span class="hint">مدل جعبه‌ای هم می‌تونی به موجود وصل کنی؛ ویرایش کامل مدل موجود توی مرحلهٔ بعد میاد.</span>
+            <span class="hint">مدل جعبه‌ای هم می‌تونی به موجود وصل کنی؛ اگه مدل وصل باشه توی پیش‌نمایش با تکون ایستا دیده می‌شه.</span>
+            {#if mob.modelRef}
+              <button
+                class="btn small"
+                onclick={() => app.open('model')}
+                data-testid="mob-open-model"
+              >
+                <Icon name="model" size={13} /> ویرایش مدل و استخوان‌های موجود
+              </button>
+            {/if}
           </div>
           <div class="three-col">
             <div class="field">

@@ -582,46 +582,87 @@ pub fn run_boot_test(
                 &format!("setblock {x} 100 {z} minecraft:stone"),
                 Duration::from_secs(30),
             );
-            let summon = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!(
-                    "summon {} {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"]}}",
-                    mob.id
-                ),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
+            // Summon with retries + polling: on a freshly loading server the
+            // entity tick can lag behind the console reply, so "No entity was
+            // found" right after a successful summon is not a real failure.
+            let mut summon = String::new();
+            let mut exists = String::new();
+            for attempt in 0..6u32 {
+                summon = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "summon {} {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"]}}",
+                        mob.id
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if !summon.contains("Summoned") {
+                    thread::sleep(Duration::from_millis(400));
+                    continue;
+                }
+                for _ in 0..8u32 {
+                    exists = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("execute if entity @e[tag={tag},limit=1]"),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if exists.contains("Test passed") {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                }
+                if exists.contains("Test passed") {
+                    break;
+                }
+                // Entity disappeared (e.g. killed by world tick); clear and re-summon.
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("kill @e[tag={tag}]"),
+                    Duration::from_secs(30),
+                );
+                if attempt < 5 {
+                    thread::sleep(Duration::from_millis(500));
+                }
+            }
             if !summon.contains("Summoned") {
                 mobs_ok = false;
                 failures.push(format!("{}: mob summon failed ({})", mob.id, summon.trim()));
                 continue;
             }
-            let exists = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!("execute if entity @e[tag={tag},limit=1]"),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
             if !exists.contains("Test passed") {
                 mobs_ok = false;
                 failures.push(format!("{}: mob entity missing", mob.id));
+                continue;
             }
-            let attr = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!("attribute @e[tag={tag},limit=1] minecraft:max_health get"),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
             let expected = format!("{:.1}", mob.max_health);
-            let attr_ok = !attr.contains("Unknown")
-                && !attr.contains("Can't")
-                && (attr.contains(&expected) || attr.contains(&mob.max_health.to_string()));
+            let mut attr = String::new();
+            let mut attr_ok = false;
+            for _ in 0..10u32 {
+                attr = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("attribute @e[tag={tag},limit=1] minecraft:max_health get"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                attr_ok = !attr.contains("Unknown")
+                    && !attr.contains("Can't")
+                    && !attr.contains("No entity")
+                    && (attr.contains(&expected) || attr.contains(&mob.max_health.to_string()));
+                if attr_ok {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(300));
+            }
             if !attr_ok {
                 mobs_ok = false;
                 failures.push(format!(

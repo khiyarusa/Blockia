@@ -15,6 +15,7 @@ export type * from './generated/ArmorSetNode';
 export type * from './generated/ArmorFieldUpdate';
 export type * from './generated/ModelNode';
 export type * from './generated/ModelElement';
+export type * from './generated/ModelBone';
 export type * from './generated/ModelFieldUpdate';
 export type * from './generated/ModelDisplay';
 export type * from './generated/DisplayTransform';

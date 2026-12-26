@@ -3,6 +3,7 @@
   import { app } from '../lib/state.svelte';
   import type {
     DisplayTransform,
+    ModelBone,
     ModelElement,
     ModelFieldUpdate,
     ModelNode,
@@ -35,6 +36,8 @@
   let selectedElement = $state(0);
   let activeFace = $state('north');
   let activeDisplay = $state<'gui' | 'hand' | 'ground'>('gui');
+  let importBusy = $state(false);
+  let importError = $state<string | null>(null);
 
   const model = $derived.by<ModelNode | null>(() => {
     if (!app.snapshot) return null;
@@ -72,6 +75,17 @@
   const currentTransform = $derived<DisplayTransform | null>(
     model ? model.display[activeDisplay] : null
   );
+  const isEntity = $derived(Boolean(model && (model.entity || (model.bones?.length ?? 0) > 0)));
+  const atlasW = $derived(
+    model?.resolution?.[0] ??
+      (model?.entity ? Math.max(16, texNode?.size ?? 16) : Math.max(16, texNode?.size ?? 16))
+  );
+  const atlasH = $derived(
+    model?.resolution?.[1] ??
+      (model?.entity ? Math.max(16, texNode?.size ?? 16) : Math.max(16, texNode?.size ?? 16))
+  );
+  const atlasDisplayW = 176;
+  const atlasDisplayH = $derived(Math.max(40, Math.round((atlasDisplayW * atlasH) / Math.max(1, atlasW))));
 
   function fa(n: number): string {
     return Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
@@ -234,6 +248,108 @@
     await setField({ field: 'display', value: { target: activeDisplay, transform } });
   }
 
+  async function importBbmodel(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !model) return;
+    importBusy = true;
+    importError = null;
+    try {
+      const source = await file.text();
+      const modId = app.snapshot?.project.meta.modId ?? 'mod';
+      let base = file.name.replace(/\.bbmodel$/i, '').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
+      if (!base) base = 'bbmodel_import';
+      let id = `${modId}:${base}`;
+      const existing = new Set(app.sortedNodes().filter((n) => n.kind === 'model').map((n) => n.id));
+      let n = 2;
+      while (existing.has(id)) {
+        id = `${modId}:${base}_${n}`;
+        n += 1;
+      }
+      const outcome = await app.runCommand({
+        cmd: 'ImportBbModel',
+        id,
+        nameFa: `مدل ${base}`,
+        nameEn: base,
+        source,
+        textureRef: model.textureRef
+      });
+      if (!outcome) {
+        importError = app.errorField?.message ?? 'وارد کردن فایل .bbmodel نشد.';
+        return;
+      }
+      const uuid = outcome.createdNodes?.[0];
+      if (uuid) {
+        app.select(uuid);
+        app.open('model');
+      }
+    } catch (err) {
+      importError = 'خواندن فایل .bbmodel نشد؛ دوباره امتحان کن.';
+      void err;
+    } finally {
+      importBusy = false;
+      input.value = '';
+    }
+  }
+
+  function addBone() {
+    if (!model) return;
+    const bones = [...(model.bones ?? [])];
+    let n = bones.length + 1;
+    let name = `bone_${n}`;
+    const names = new Set(bones.map((b) => b.name));
+    while (names.has(name)) {
+      n += 1;
+      name = `bone_${n}`;
+    }
+    bones.push({ name, pivot: [0, 8, 0], parent: bones.length ? bones[bones.length - 1].name : null });
+    void setField({ field: 'bones', value: bones });
+  }
+
+  function patchBone(index: number, patch: Partial<ModelBone>) {
+    if (!model) return;
+    const bones = (model.bones ?? []).map((b) => ({ ...b, pivot: [...b.pivot] as [number, number, number] }));
+    if (!bones[index]) return;
+    Object.assign(bones[index], patch);
+    void setField({ field: 'bones', value: bones });
+  }
+
+  function removeBone(index: number) {
+    if (!model) return;
+    const bones = (model.bones ?? []).filter((_, i) => i !== index).map((b) => ({ ...b }));
+    void setField({ field: 'bones', value: bones });
+  }
+
+  function setBonePivot(index: number, axis: number, e: Event) {
+    if (!model) return;
+    const bone = model.bones?.[index];
+    if (!bone) return;
+    const base = bone.pivot[axis];
+    const v = readNum(e, base);
+    if (v === base) return;
+    const pivot: [number, number, number] = [...bone.pivot] as [number, number, number];
+    pivot[axis] = v;
+    patchBone(index, { pivot });
+  }
+
+  function setElementBone(e: Event) {
+    if (!model || !element) return;
+    const bone = (e.currentTarget as HTMLSelectElement).value;
+    if (bone === (element.bone ?? '')) return;
+    void patchElement(selectedElement, (draft) => {
+      draft.bone = bone;
+    });
+  }
+
+  function setResolution(axis: 0 | 1, e: Event) {
+    if (!model) return;
+    const raw = Math.round(readNum(e, axis === 0 ? atlasW : atlasH));
+    const next: [number, number] = [axis === 0 ? raw : atlasW, axis === 1 ? raw : atlasH];
+    const cur = model.resolution ?? [atlasW, atlasH];
+    if (cur[0] === next[0] && cur[1] === next[1]) return;
+    void setField({ field: 'resolution', value: next });
+  }
+
   function presetHint(parent: string): string {
     return PRESETS.find((p) => p.id === parent)?.hint ?? 'والد دلخواه';
   }
@@ -258,9 +374,135 @@
         <div class="grow">
           <h3>{model.nameFa || model.nameEn}</h3>
           <div class="ltr mono faint tiny">{model.id}</div>
+          {#if isEntity}
+            <div class="faint tiny">ویرایشگر مدل و استخوان موجود — جعبه‌ها به استخوان‌ها وصل می‌شن و راهنمای UV روی بافت می‌شینه.</div>
+          {/if}
         </div>
+        <label class="btn small" class:disabled={importBusy}>
+          <Icon name="export" size={13} />
+          وارد کردن .bbmodel
+          <input
+            type="file"
+            accept=".bbmodel,application/json"
+            class="sr-file"
+            onchange={importBbmodel}
+            disabled={importBusy}
+            data-testid="model-import-file"
+          />
+        </label>
       </div>
+      {#if importError}
+        <div class="field-error" data-testid="model-import-error"><Icon name="warning" size={12} /> {importError}</div>
+      {/if}
     </header>
+
+    {#if app.errorField}
+      <div class="field-error" data-testid="model-command-error">
+        <Icon name="warning" size={12} /> {app.errorField.message}
+      </div>
+    {/if}
+
+    {#if isEntity}
+      <section class="entity-card" data-testid="model-entity-section">
+        <div class="section-row">
+          <div>
+            <div class="section-title">استخوان‌ها (بون‌ها)</div>
+            <span class="hint">هر استخوان یه نقطهٔ لولا داره و جعبه‌ها بهش وصل می‌شن؛ حالت ایستا توی پیش‌نمایش زنده تکون می‌خوره.</span>
+          </div>
+          <button class="btn small primary" onclick={addBone} disabled={app.busy} data-testid="model-add-bone">
+            <Icon name="plus" size={13} /> استخوان
+          </button>
+        </div>
+        {#if (model.bones ?? []).length === 0}
+          <div class="empty-members"><Icon name="info" size={13} /> هنوز استخوانی نداری؛ یه استخوان اضافه کن.</div>
+        {:else}
+          <div class="bone-list">
+            {#each model.bones ?? [] as bone, i (i)}
+              <div class="bone-row" data-testid={`model-bone-${i}`}>
+                <input
+                  class="input ltr"
+                  value={bone.name}
+                  onchange={(e) => patchBone(i, { name: e.currentTarget.value.trim() })}
+                  data-testid={`model-bone-name-${i}`}
+                  aria-label="اسم استخوان"
+                />
+                <div class="vec3">
+                  {#each [0, 1, 2] as axis}
+                    <input
+                      class="input ltr"
+                      type="number"
+                      step="1"
+                      value={bone.pivot[axis]}
+                      onchange={(e) => setBonePivot(i, axis, e)}
+                      data-testid={`model-bone-pivot-${i}-${axis}`}
+                      aria-label={`pivot ${axis}`}
+                    />
+                  {/each}
+                </div>
+                <select
+                  class="select"
+                  value={bone.parent ?? ''}
+                  onchange={(e) => patchBone(i, { parent: e.currentTarget.value || null })}
+                  data-testid={`model-bone-parent-${i}`}
+                  aria-label="استخوان والد"
+                >
+                  <option value="">بدون والد</option>
+                  {#each model.bones ?? [] as other, j (j)}
+                    {#if j !== i}
+                      <option value={other.name}>{other.name}</option>
+                    {/if}
+                  {/each}
+                </select>
+                <button class="icon-btn small" onclick={() => removeBone(i)} aria-label="حذف استخوان" data-testid={`model-bone-remove-${i}`}>
+                  <Icon name="trash" size={12} />
+                </button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#each errorsMatching('bones') as err}
+          <div class="field-error"><Icon name="warning" size={12} /> {err.messageFa}</div>
+        {/each}
+        {#each localMessagesFor('bones') as msg}
+          <div class="field-error"><Icon name="warning" size={12} /> {msg}</div>
+        {/each}
+
+        <div class="resolution-row">
+          <div class="field">
+            <label for="model-res-w">اندازهٔ بافت (رزولوشن) <span class="faint">عرض × ارتفاع</span></label>
+            <div class="pair">
+              <input
+                id="model-res-w"
+                class="input ltr"
+                type="number"
+                min="1"
+                max="256"
+                value={atlasW}
+                onchange={(e) => setResolution(0, e)}
+                data-testid="model-res-w"
+              />
+              <input
+                class="input ltr"
+                type="number"
+                min="1"
+                max="256"
+                value={atlasH}
+                onchange={(e) => setResolution(1, e)}
+                data-testid="model-res-h"
+                aria-label="ارتفاع رزولوشن"
+              />
+            </div>
+            <span class="hint" data-testid="model-resolution">اندازهٔ فعلی: {atlasW.toLocaleString('fa-IR')}×{atlasH.toLocaleString('fa-IR')} — UVها باید داخلش جا بشن.</span>
+            {#each errorsMatching('resolution') as err}
+              <div class="field-error"><Icon name="warning" size={12} /> {err.messageFa}</div>
+            {/each}
+            {#each localMessagesFor('resolution') as msg}
+              <div class="field-error"><Icon name="warning" size={12} /> {msg}</div>
+            {/each}
+          </div>
+        </div>
+      </section>
+    {/if}
 
     <div class="field">
       <label for="model-preset">قالب آمادهٔ مدل</label>
@@ -330,6 +572,17 @@
     {#if element}
       <div class="box-editor" data-testid="model-element-editor">
         <div class="section-title">مختصات جعبهٔ {element.name}</div>
+        {#if isEntity}
+          <div class="field">
+            <label for="model-element-bone">استخوان این جعبه</label>
+            <select id="model-element-bone" class="select" value={element.bone ?? ''} onchange={setElementBone} data-testid="model-element-bone">
+              <option value="">بدون استخوان</option>
+              {#each model.bones ?? [] as bone (bone.name)}
+                <option value={bone.name}>{bone.name}</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
         <div class="two-col">
           {#each ['from', 'to'] as key}
             <div class="field" class:has-error={errorsMatching(`elements[${selectedElement}].${key}`).length > 0 || localError(`elements[${selectedElement}].${key}`)}>
@@ -421,13 +674,48 @@
               >{f.label}</button>
             {/each}
           </div>
-          <div class="atlas-wrap" data-testid="model-atlas">
+          <div
+            class="atlas-wrap"
+            data-testid="model-atlas"
+            data-res-w={atlasW}
+            data-res-h={atlasH}
+            style={`width:${atlasDisplayW}px;height:${atlasDisplayH}px`}
+          >
             {#if texNode}
-              <PixelSwatch pixels={texNode.pixels} size={texNode.size} display={176} label="اطلس بافت" />
+              <PixelSwatch pixels={texNode.pixels} size={texNode.size} display={atlasDisplayW} displayHeight={atlasDisplayH} label="اطلس بافت" />
             {:else}
               <div class="atlas-empty"><Icon name="texture" size={26} /> بدون بافت</div>
             {/if}
-            <svg class="atlas-overlay" viewBox={`0 0 ${Math.max(16, texNode?.size ?? 16)} ${Math.max(16, texNode?.size ?? 16)}`} aria-label="کادر UV روی بافت">
+            <svg
+              class="atlas-overlay"
+              viewBox={`0 0 ${atlasW} ${atlasH}`}
+              preserveAspectRatio="none"
+              aria-label="کادر UV روی بافت"
+              data-testid="model-uv-guides"
+              data-view-w={atlasW}
+              data-view-h={atlasH}
+            >
+              {#if isEntity}
+                {#each model.elements as guideEl, gi (gi)}
+                  {@const guv = guideEl.faces[activeFace] ?? [0, 0, 0, 0]}
+                  <rect
+                    x={Math.min(guv[0], guv[2])}
+                    y={Math.min(guv[1], guv[3])}
+                    width={Math.abs(guv[2] - guv[0])}
+                    height={Math.abs(guv[3] - guv[1])}
+                    fill={selectedElement === gi ? 'rgba(126,180,255,0.18)' : 'rgba(113,224,178,0.10)'}
+                    stroke={selectedElement === gi ? '#9ecbff' : '#71e0b2'}
+                    stroke-width="0.4"
+                    stroke-dasharray="1 0.8"
+                    data-testid={`uv-guide-${gi}`}
+                    data-x={guv[0]}
+                    data-y={guv[1]}
+                    data-w={guv[2]}
+                    data-h={guv[3]}
+                    data-bone={guideEl.bone ?? ''}
+                  />
+                {/each}
+              {/if}
               <rect
                 x={Math.min(activeUv[0], activeUv[2])}
                 y={Math.min(activeUv[1], activeUv[3])}
@@ -440,6 +728,9 @@
               />
             </svg>
           </div>
+          {#if isEntity}
+            <div class="hint" data-testid="model-uv-guide-caption">راهنمای UV همهٔ جعبه‌ها روی بافت {atlasW.toLocaleString('fa-IR')}×{atlasH.toLocaleString('fa-IR')} — مربع‌های سبز/آبی.</div>
+          {/if}
           <div class="uv-inputs">
             {#each ['u شروع', 'v شروع', 'u پایان', 'v پایان'] as label, axis}
               <div class="field" class:has-error={fieldErrors(`elements[${selectedElement}].faces.${activeFace}`).length > 0}>
@@ -654,6 +945,62 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .sr-file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .entity-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px;
+    border-radius: 11px;
+    border: 1px solid rgba(113, 224, 178, 0.25);
+    background: rgba(113, 224, 178, 0.04);
+  }
+  .bone-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .bone-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.9fr) auto;
+    gap: 5px;
+    align-items: center;
+    padding: 5px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: rgba(5, 9, 15, 0.35);
+  }
+  .bone-row .input,
+  .bone-row .select {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+  .resolution-row .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    max-width: 160px;
+  }
+  .empty-members {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px;
+    border-radius: 9px;
+    border: 1px dashed var(--border);
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .btn.disabled {
+    opacity: 0.55;
+    pointer-events: none;
   }
   .atlas-wrap {
     position: relative;

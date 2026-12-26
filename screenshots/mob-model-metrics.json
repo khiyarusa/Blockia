@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "previewOk": true,
+  "idleOk": true,
+  "humanCopy": true,
+  "resolutionOk": true,
+  "uvGuidesOk": true,
+  "addBoneOk": true,
+  "addBoneUndoOk": true,
+  "boneEditOk": true,
+  "boneEditUndoOk": true,
+  "removeBoneOk": true,
+  "removeUndoOk": true,
+  "removeUndoAddOk": true,
+  "elementBoneOk": true,
+  "elementBoneUndoOk": true,
+  "resizeOk": true,
+  "resizeGuideOk": true,
+  "overflowRejectOk": true,
+  "resizeUndoOk": true,
+  "importOk": true,
+  "importUndoOk": true,
+  "badImportOk": true,
+  "rejectsOk": true,
+  "idleSample": {
+    "initial": -0.0169,
+    "later": 0.0179
+  }
+}

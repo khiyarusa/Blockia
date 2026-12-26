@@ -1899,6 +1899,9 @@ fn model_asset_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
     for node in project.nodes.values() {
         if let Node::Model(model) = node {
+            if model.entity {
+                continue;
+            }
             let path = registry_path(&model.id).unwrap_or(&model.id);
             files.insert(
                 format!("assets/{mod_id}/models/custom/{path}.json"),

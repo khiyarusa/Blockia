@@ -2902,8 +2902,107 @@ fn apply_step_inner(
                     [16.0, 16.0, 16.0],
                 )],
                 display: Default::default(),
+                entity: false,
+                bones: Vec::new(),
+                resolution: None,
             };
             let label_fa = format!("مدل «{}» ساخته شد", node.name_fa.clone());
+            project.nodes.insert(uuid.clone(), Node::Model(node));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::ImportBbModel {
+            id,
+            name_fa,
+            name_en,
+            source,
+            texture_ref,
+        } => {
+            unique_registry_id(project, "model", &id, None)?;
+            require_mod_namespace(project, &id, "مدل")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم برای مدل وارد کن.",
+                    Some("nameFa"),
+                    "imported model nameFa and nameEn are both empty",
+                ));
+            }
+            require_texture_ref(project, &texture_ref, &id)?;
+            let parsed = crate::bbmodel::import_bbmodel(&source).map_err(|msg| {
+                BusError::requires(msg, Some("source"), "bbmodel parse/validation failed")
+            })?;
+            if parsed.elements.is_empty() {
+                return Err(BusError::requires(
+                    "فایل .bbmodel هیچ جعبهٔ قابل‌استفاده‌ای نداشت؛ یه مدل با جعبه انتخاب کن.",
+                    Some("source"),
+                    "bbmodel has no cube elements",
+                ));
+            }
+            let bones: Vec<crate::ir::ModelBone> = parsed
+                .bones
+                .iter()
+                .map(|b| crate::ir::ModelBone {
+                    name: b.name.clone(),
+                    pivot: b.pivot,
+                    parent: b.parent.clone(),
+                })
+                .collect();
+            require_bones(&bones)?;
+            let mut elements = Vec::new();
+            for (i, bel) in parsed.elements.iter().enumerate() {
+                let mut faces = std::collections::BTreeMap::new();
+                for (face, f) in [
+                    ("north", &bel.faces.north),
+                    ("east", &bel.faces.east),
+                    ("south", &bel.faces.south),
+                    ("west", &bel.faces.west),
+                    ("up", &bel.faces.up),
+                    ("down", &bel.faces.down),
+                ] {
+                    faces.insert(face.to_string(), f.uv);
+                }
+                if !bel.bone.is_empty() && !bones.iter().any(|b| b.name == bel.bone) {
+                    return Err(BusError::requires(
+                        format!("جعبهٔ «{}» به استخوانی وصل شده که توی فایل نیست.", bel.name),
+                        Some(&format!("elements[{i}].bone")),
+                        format!("bbmodel element bone {} missing", bel.bone),
+                    ));
+                }
+                let el = ModelElement {
+                    name: bel.name.clone(),
+                    from: bel.from,
+                    to: bel.to,
+                    rotation: bel.rotation,
+                    origin: bel.origin,
+                    faces,
+                    bone: bel.bone.clone(),
+                };
+                require_model_element(&el, i, Some(parsed.resolution))?;
+                elements.push(el);
+            }
+            let uuid = create_uuid();
+            let node = ModelNode {
+                uuid: uuid.clone(),
+                id,
+                name_fa,
+                name_en,
+                parent: if parsed.entity {
+                    "minecraft:entity/entity".to_string()
+                } else {
+                    "minecraft:block/cube_all".to_string()
+                },
+                texture_ref,
+                elements,
+                display: Default::default(),
+                entity: parsed.entity,
+                bones,
+                resolution: Some(parsed.resolution),
+            };
+            let label_fa = format!("مدل «{}» از .bbmodel وارد شد", node.name_fa);
             project.nodes.insert(uuid.clone(), Node::Model(node));
             Ok(AppliedStep {
                 command: forward.clone(),
@@ -2934,7 +3033,7 @@ fn apply_step_inner(
                 }
             }
             let index = updated.elements.len();
-            require_model_element(&element, index)?;
+            require_model_element(&element, index, updated.resolution)?;
             updated.elements.push(element);
             let label_fa = format!("جعبهٔ تازه به مدل «{}» اضافه شد", existing.name_fa);
             project.nodes.insert(model_uuid, Node::Model(updated));
@@ -2972,7 +3071,11 @@ fn apply_step_inner(
                     format!("unknown face {face:?}"),
                 ));
             }
-            require_uv(&uv, &format!("elements[{index}].faces.{face}"))?;
+            require_uv_sized(
+                &uv,
+                &format!("elements[{index}].faces.{face}"),
+                existing.resolution,
+            )?;
             let mut updated = existing.clone();
             updated.elements[index].faces.insert(face.clone(), uv);
             let label_fa = format!("UV ضلع {face} مدل «{}» عوض شد", existing.name_fa);
@@ -3039,8 +3142,48 @@ fn apply_step_inner(
                             format!("element index {index} out of range"),
                         ));
                     }
-                    require_model_element(element, *index)?;
+                    require_model_element(element, *index, updated.resolution)?;
+                    if !element.bone.trim().is_empty()
+                        && !existing.bones.iter().any(|b| b.name == element.bone)
+                    {
+                        return Err(BusError::requires(
+                            "این استخوان توی مدل نیست؛ اول یه استخوان با همین اسم بساز.",
+                            Some(&format!("elements[{index}].bone")),
+                            format!("element bone {:?} missing", element.bone),
+                        ));
+                    }
                     updated.elements[*index] = element.clone();
+                }
+                ModelFieldUpdate::Bones(bones) => {
+                    require_bones(bones)?;
+                    for (i, el) in existing.elements.iter().enumerate() {
+                        if !el.bone.trim().is_empty() && !bones.iter().any(|b| b.name == el.bone) {
+                            return Err(BusError::requires(
+                                format!(
+                                    "جعبهٔ «{}» هنوز به استخوان «{}» وصله؛ اول وصلش رو عوض کن.",
+                                    el.name, el.bone
+                                ),
+                                Some(&format!("elements[{i}].bone")),
+                                format!("element {i} still references bone {}", el.bone),
+                            ));
+                        }
+                    }
+                    updated.bones = bones.clone();
+                }
+                ModelFieldUpdate::Resolution(size) => {
+                    if let Some([w, h]) = size {
+                        if *w == 0 || *h == 0 || *w > 256 || *h > 256 {
+                            return Err(BusError::requires(
+                                "اندازهٔ بافت مدل باید بین ۱ تا ۲۵۶ در ۱ تا ۲۵۶ باشه (مثل ۶۴×۳۲).",
+                                Some("resolution"),
+                                format!("model resolution {w}x{h} outside 1..=256"),
+                            ));
+                        }
+                    }
+                    for (i, el) in existing.elements.iter().enumerate() {
+                        require_model_element(el, i, *size)?;
+                    }
+                    updated.resolution = *size;
                 }
                 ModelFieldUpdate::RemoveElement { index } => {
                     if *index >= existing.elements.len() {
@@ -3502,16 +3645,107 @@ fn require_model_ref(
     Ok(())
 }
 
-fn require_uv(uv: &[f32; 4], field: &str) -> Result<(), BusError> {
-    if uv.iter().any(|v| !v.is_finite() || *v < 0.0 || *v > 64.0)
+fn require_uv_sized(uv: &[f32; 4], field: &str, size: Option<[u32; 2]>) -> Result<(), BusError> {
+    let (max_w, max_h) = size
+        .map(|[w, h]| (w as f32, h as f32))
+        .unwrap_or((64.0, 64.0));
+    if uv.iter().any(|v| !v.is_finite() || *v < 0.0)
         || uv[0] >= uv[2]
         || uv[1] >= uv[3]
+        || uv[2] > max_w
+        || uv[3] > max_h
     {
+        let msg = if size.is_some() {
+            format!(
+                "UV باید داخل اندازهٔ بافت مدل ({}×{}) باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه.",
+                max_w as u32, max_h as u32
+            )
+        } else {
+            "UV باید داخل محدودهٔ بافت باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه (۰ تا ۶۴).".to_string()
+        };
         return Err(BusError::requires(
-            "UV باید داخل محدودهٔ بافت باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه (۰ تا ۶۴).",
+            msg,
             Some(field),
             format!("invalid uv {uv:?} at {field}"),
         ));
+    }
+    Ok(())
+}
+
+fn require_bones(bones: &[crate::ir::ModelBone]) -> Result<(), BusError> {
+    if bones.len() > 32 {
+        return Err(BusError::requires(
+            "مدل موجود حداکثر ۳۲ استخوان می‌تونه داشته باشه.",
+            Some("bones"),
+            format!("too many bones: {}", bones.len()),
+        ));
+    }
+    for (i, bone) in bones.iter().enumerate() {
+        let name = bone.name.trim();
+        if name.is_empty() || name.chars().count() > 32 {
+            return Err(BusError::requires(
+                "اسم استخوان باید بین ۱ تا ۳۲ کاراکتر باشه.",
+                Some(&format!("bones[{i}].name")),
+                "bone name empty or too long",
+            ));
+        }
+        if bones
+            .iter()
+            .enumerate()
+            .any(|(j, other)| j < i && other.name.trim() == name)
+        {
+            return Err(BusError::requires(
+                format!("اسم استخوان «{name}» دو بار استفاده شده؛ یه اسم دیگه بذار."),
+                Some(&format!("bones[{i}].name")),
+                format!("duplicate bone name {name:?}"),
+            ));
+        }
+        if bone
+            .pivot
+            .iter()
+            .any(|v| !v.is_finite() || *v < -64.0 || *v > 64.0)
+        {
+            return Err(BusError::requires(
+                "نقطهٔ لولای استخوان باید بین -۶۴ تا ۶۴ باشه.",
+                Some(&format!("bones[{i}].pivot")),
+                format!("bone pivot {:?} outside -64..=64", bone.pivot),
+            ));
+        }
+        if let Some(parent) = &bone.parent {
+            if parent.trim() == name {
+                return Err(BusError::requires(
+                    "استخوان نمی‌تونه والد خودش باشه.",
+                    Some(&format!("bones[{i}].parent")),
+                    "bone is its own parent",
+                ));
+            }
+            if !bones.iter().any(|b| b.name.trim() == parent.trim()) {
+                return Err(BusError::requires(
+                    format!("استخوان والد «{parent}» توی لیست استخوان‌ها نیست."),
+                    Some(&format!("bones[{i}].parent")),
+                    format!("missing parent bone {parent:?}"),
+                ));
+            }
+        }
+    }
+    // Parent cycle check.
+    for i in 0..bones.len() {
+        let mut cur = bones[i].parent.as_deref();
+        let mut depth = 0usize;
+        while let Some(parent) = cur {
+            depth += 1;
+            if depth > bones.len() {
+                return Err(BusError::requires(
+                    "زنجیرهٔ والد استخوان‌ها حلقه شده؛ یه والد درست انتخاب کن.",
+                    Some(&format!("bones[{i}].parent")),
+                    "bone parent cycle",
+                ));
+            }
+            cur = bones
+                .iter()
+                .find(|b| b.name.trim() == parent.trim())
+                .and_then(|b| b.parent.as_deref());
+        }
     }
     Ok(())
 }
@@ -3555,7 +3789,11 @@ fn require_transform(t: &crate::ir::DisplayTransform, target: &str) -> Result<()
     Ok(())
 }
 
-fn require_model_element(el: &ModelElement, index: usize) -> Result<(), BusError> {
+fn require_model_element(
+    el: &ModelElement,
+    index: usize,
+    size: Option<[u32; 2]>,
+) -> Result<(), BusError> {
     for (i, v) in el.from.iter().enumerate() {
         if !v.is_finite() || *v < -16.0 || *v > 32.0 {
             return Err(BusError::requires(
@@ -3637,7 +3875,7 @@ fn require_model_element(el: &ModelElement, index: usize) -> Result<(), BusError
     }
     for face in crate::ir::MODEL_FACES {
         if let Some(uv) = el.faces.get(face) {
-            require_uv(uv, &format!("elements[{index}].faces.{face}"))?;
+            require_uv_sized(uv, &format!("elements[{index}].faces.{face}"), size)?;
         } else {
             return Err(BusError::requires(
                 format!("UV ضلع {face} جعبه تنظیم نشده."),

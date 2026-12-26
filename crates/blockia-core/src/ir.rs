@@ -548,6 +548,21 @@ impl ArmorSetNode {
     }
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// A named bone/group used by entity models (from `.bbmodel` outliner groups
+/// or created in the box/bone editor). Boxes attach by `bone` name.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelBone {
+    pub name: String,
+    pub pivot: [f32; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelElement {
@@ -558,6 +573,9 @@ pub struct ModelElement {
     pub origin: Option<[f32; 3]>,
     /// Per-face UV rectangles keyed by north/east/south/west/up/down.
     pub faces: BTreeMap<String, [f32; 4]>,
+    /// Optional bone name for entity box/bone models.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bone: String,
 }
 
 impl ModelElement {
@@ -573,6 +591,7 @@ impl ModelElement {
             rotation: None,
             origin: None,
             faces,
+            bone: String::new(),
         }
     }
 }
@@ -615,6 +634,15 @@ pub struct ModelNode {
     pub texture_ref: Option<NodeId>,
     pub elements: Vec<ModelElement>,
     pub display: ModelDisplay,
+    /// Entity box/bone model (mob model editor) rather than item/block JSON.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub entity: bool,
+    /// Bone/group list for entity models.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bones: Vec<ModelBone>,
+    /// Texture atlas resolution used by entity UV guides (e.g. 64x32).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<[u32; 2]>,
 }
 
 pub const MODEL_FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];

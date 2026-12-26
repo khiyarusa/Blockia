@@ -390,6 +390,32 @@ const scenarios = [
     select: 'firecraft:ember_golem',
     actions: [{ wait: 350 }]
   },
+  {
+    name: 'stage21-mob-model-1280x800',
+    width: 1280,
+    height: 800,
+    mobModel: true,
+    screen: 'model',
+    select: 'firecraft:ember_golem_model',
+    actions: [{ wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="model-entity-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage21-mob-model-1024x640',
+    width: 1024,
+    height: 640,
+    mobModel: true,
+    screen: 'model',
+    select: 'firecraft:ember_golem_model',
+    actions: [{ wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="model-entity-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
 
 ];
 
@@ -405,6 +431,7 @@ async function startServer(mode, port) {
   if (mode === 'tags') args.push('--tag-demo');
   if (mode === 'tabs') args.push('--tabs-demo');
   if (mode === 'mob') args.push('--mob-demo');
+  if (mode === 'mob-model') args.push('--mob-model-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -480,7 +507,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.tabs ? 'tabs' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.tabs ? 'tabs' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;
