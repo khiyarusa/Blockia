@@ -165,6 +165,8 @@ pub struct ItemNode {
     pub lore: Vec<String>,
     pub tooltip_color: Option<String>,
     pub texture_ref: Option<NodeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<NodeId>,
     pub creative_tab: String,
 }
 
@@ -187,6 +189,8 @@ pub struct BlockNode {
     pub loot_ref: Option<NodeId>,
     pub tags: Vec<String>,
     pub texture_ref: Option<NodeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<NodeId>,
     pub creative_tab: String,
 }
 
@@ -546,6 +550,91 @@ impl ArmorSetNode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct ModelElement {
+    pub name: String,
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub rotation: Option<[f32; 3]>,
+    pub origin: Option<[f32; 3]>,
+    /// Per-face UV rectangles keyed by north/east/south/west/up/down.
+    pub faces: BTreeMap<String, [f32; 4]>,
+}
+
+impl ModelElement {
+    pub fn default_cube(name: &str, from: [f32; 3], to: [f32; 3]) -> Self {
+        let mut faces = BTreeMap::new();
+        for face in ["north", "east", "south", "west", "up", "down"] {
+            faces.insert(face.to_string(), [0.0, 0.0, 4.0, 4.0]);
+        }
+        Self {
+            name: name.to_string(),
+            from,
+            to,
+            rotation: None,
+            origin: None,
+            faces,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayTransform {
+    pub rotation: [f32; 3],
+    pub translation: [f32; 3],
+    pub scale: [f32; 3],
+}
+
+impl Default for DisplayTransform {
+    fn default() -> Self {
+        Self {
+            rotation: [0.0, 0.0, 0.0],
+            translation: [0.0, 0.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDisplay {
+    pub gui: DisplayTransform,
+    pub hand: DisplayTransform,
+    pub ground: DisplayTransform,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    /// Parent model id, e.g. `minecraft:block/cross` or `minecraft:item/handheld`.
+    pub parent: String,
+    pub texture_ref: Option<NodeId>,
+    pub elements: Vec<ModelElement>,
+    pub display: ModelDisplay,
+}
+
+pub const MODEL_FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];
+
+impl ModelNode {
+    pub fn parent_preset_fa(&self) -> &'static str {
+        if self.parent.contains("item/") {
+            "دسته‌ای"
+        } else if self.parent.contains("cross") {
+            "گل و بوته"
+        } else if self.parent.contains("pane") {
+            "شیشه"
+        } else {
+            "مکعب"
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
     pub uuid: NodeId,
     pub key: String,
@@ -564,6 +653,7 @@ pub enum Node {
     FoodProfile(FoodProfileNode),
     ToolProfile(ToolProfileNode),
     ArmorSet(ArmorSetNode),
+    Model(ModelNode),
 }
 
 impl Node {
@@ -577,6 +667,7 @@ impl Node {
             Node::FoodProfile(n) => &n.uuid,
             Node::ToolProfile(n) => &n.uuid,
             Node::ArmorSet(n) => &n.uuid,
+            Node::Model(n) => &n.uuid,
         }
     }
 
@@ -590,6 +681,7 @@ impl Node {
             Node::FoodProfile(n) => &n.item_uuid,
             Node::ToolProfile(n) => &n.item_uuid,
             Node::ArmorSet(n) => &n.id,
+            Node::Model(n) => &n.id,
         }
     }
 
@@ -603,6 +695,7 @@ impl Node {
             Node::FoodProfile(_) => "food_profile",
             Node::ToolProfile(_) => "tool_profile",
             Node::ArmorSet(_) => "armor_set",
+            Node::Model(_) => "model",
         }
     }
 
@@ -616,6 +709,7 @@ impl Node {
             Node::FoodProfile(_) => "غذا",
             Node::ToolProfile(_) => "ابزار",
             Node::ArmorSet(_) => "زره کامل",
+            Node::Model(_) => "مدل",
         }
     }
 
@@ -641,6 +735,7 @@ impl Node {
             Node::FoodProfile(n) => format!("غذای {}", n.item_uuid),
             Node::ToolProfile(n) => format!("{} {}", n.tool_kind.label_fa(), n.item_uuid),
             Node::ArmorSet(n) => n.display_name(),
+            Node::Model(n) => n.name_fa.clone(),
         }
     }
 }
@@ -742,6 +837,13 @@ impl ModProject {
             Node::ToolProfile(t) if t.item_uuid == item_uuid => Some(t),
             _ => None,
         })
+    }
+
+    pub fn model_node(&self, uuid: &str) -> Option<&ModelNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Model(m)) => Some(m),
+            _ => None,
+        }
     }
 
     pub fn armor_set(&self, uuid: &str) -> Option<&ArmorSetNode> {

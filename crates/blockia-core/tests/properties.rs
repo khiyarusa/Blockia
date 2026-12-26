@@ -373,6 +373,7 @@ fn arb_project() -> impl Strategy<Value = ModProject> {
                         lore: extras.clone(),
                         tooltip_color: None,
                         texture_ref: None,
+                        model_ref: None,
                         creative_tab: mod_id.clone(),
                     }),
                 );
@@ -414,6 +415,7 @@ fn arb_project() -> impl Strategy<Value = ModProject> {
                         loot_ref: None,
                         tags: vec![],
                         texture_ref: None,
+                        model_ref: None,
                         creative_tab: mod_id.clone(),
                     }),
                 );

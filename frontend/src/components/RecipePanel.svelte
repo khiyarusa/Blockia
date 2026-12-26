@@ -90,7 +90,7 @@
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
-    if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'armor_set' || node.kind === 'model') return node.nameFa || node.nameEn || node.id;
     return node.id;
   }
 

@@ -155,6 +155,7 @@ pub fn make_variant(base: &BlockNode, spec: &VariantSpec, uuid: String) -> Block
         loot_ref: None,
         tags: base.tags.clone(),
         texture_ref: base.texture_ref.clone(),
+        model_ref: None,
         creative_tab: base.creative_tab.clone(),
     }
 }

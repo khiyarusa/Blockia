@@ -19,6 +19,7 @@
   let spin: THREE.Group | null = null;
   let mesh: THREE.Object3D | null = null;
   let armorPieceCount = 0;
+  let modelElementCount = 0;
   let pedestalRing: THREE.Mesh | null = null;
   let accentLight: THREE.PointLight | null = null;
   let dust: THREE.Points | null = null;
@@ -157,6 +158,7 @@
     for (const t of currentArmorTextures) t.dispose();
     currentArmorTextures = [];
     armorPieceCount = 0;
+    modelElementCount = 0;
     mesh = null;
     currentMaterial = null;
     currentExtraMaterials = [];
@@ -250,7 +252,9 @@
           ? `${node.glint}:${node.fireResistant}:${node.rarity}`
           : node?.kind === 'armor_set'
             ? `${node.defense.join(',')}:${node.textures.join(',')}:${node.toughness}:${node.knockbackResistance}:${node.equipSound}`
-            : '';
+            : node?.kind === 'model'
+              ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}`
+              : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -273,6 +277,77 @@
       return;
     }
     spin.visible = true;
+
+    if (node.kind === 'model') {
+      currentMeshKey = key;
+      const fallback = makeDataTexture(fallbackPixels(16), 16);
+      let dataTex = fallback;
+      const texNode = node.textureRef ? app.snapshot?.project.nodes[node.textureRef] : null;
+      if (texNode && texNode.kind === 'texture') {
+        currentDataTexture = makeDataTexture(texNode.pixels, texNode.size);
+        dataTex = currentDataTexture;
+        fallback.dispose();
+      } else {
+        currentDataTexture = fallback;
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        map: dataTex,
+        roughness: 0.55,
+        metalness: 0.18,
+        emissive: new THREE.Color(0xffb454),
+        emissiveIntensity: 0.08
+      });
+      const group = new THREE.Group();
+      modelElementCount = 0;
+      for (const el of node.elements) {
+        const size = new THREE.Vector3(
+          Math.max(0.02, (el.to[0] - el.from[0]) / 16),
+          Math.max(0.02, (el.to[1] - el.from[1]) / 16),
+          Math.max(0.02, (el.to[2] - el.from[2]) / 16)
+        );
+        const mid = new THREE.Vector3(
+          (el.from[0] + el.to[0]) / 32 - 0.5,
+          (el.from[1] + el.to[1]) / 32 - 0.5,
+          (el.from[2] + el.to[2]) / 32 - 0.5
+        );
+        const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+        let meshPos = mid;
+        if (el.rotation && (el.rotation[0] || el.rotation[1] || el.rotation[2])) {
+          const origin = el.origin ?? [8, 8, 8];
+          const pivot = new THREE.Vector3(
+            origin[0] / 16 - 0.5,
+            origin[1] / 16 - 0.5,
+            origin[2] / 16 - 0.5
+          );
+          geo.translate(mid.x - pivot.x, mid.y - pivot.y, mid.z - pivot.z);
+          meshPos = pivot;
+          const piece = new THREE.Mesh(geo, mat);
+          piece.position.copy(meshPos);
+          piece.rotation.set(
+            (el.rotation[0] * Math.PI) / 180,
+            (el.rotation[1] * Math.PI) / 180,
+            (el.rotation[2] * Math.PI) / 180
+          );
+          piece.castShadow = true;
+          piece.receiveShadow = true;
+          group.add(piece);
+        } else {
+          const piece = new THREE.Mesh(geo, mat);
+          piece.position.copy(meshPos);
+          piece.castShadow = true;
+          piece.receiveShadow = true;
+          group.add(piece);
+        }
+        modelElementCount += 1;
+      }
+      mesh = group;
+      spin.add(group);
+      if (accentLight) {
+        accentLight.intensity = 1.0;
+        accentLight.color.set(0xffb454);
+      }
+      return;
+    }
 
     if (node.kind === 'armor_set') {
       currentMeshKey = key;
@@ -632,6 +707,10 @@
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
         textures: currentArmorTextures.length
+      }),
+      getModelVisual: () => ({
+        selectedKind: app.selectedNode()?.kind ?? null,
+        elements: modelElementCount
       })
     };
     (window as unknown as { __blockiaPreview?: unknown }).__blockiaPreview = previewApi;

@@ -649,6 +649,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::FoodProfile(_) => "item",
         Node::ToolProfile(_) => "item",
         Node::ArmorSet(_) => "armor",
+        Node::Model(_) => "model",
     }
 }
 
@@ -662,6 +663,7 @@ fn describe_node(node: &Node) -> String {
         Node::FoodProfile(f) => format!("food:{}", f.item_uuid),
         Node::ToolProfile(t) => format!("tool:{}:{}", t.tool_kind.label_fa(), t.item_uuid),
         Node::ArmorSet(a) => format!("armor:{}", a.id),
+        Node::Model(m) => format!("model:{}", m.id),
     }
 }
 
@@ -1567,6 +1569,10 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "armor_set", "uuid": a.uuid, "id": a.id, "nameFa": a.name_fa,
                 "nameEn": a.name_en, "defense": a.defense, "toughness": a.toughness,
                 "knockbackResistance": a.knockback_resistance, "equipSound": a.equip_sound
+            }),
+            Node::Model(m) => json!({
+                "kind": "model", "uuid": m.uuid, "id": m.id, "nameFa": m.name_fa,
+                "parent": m.parent, "elements": m.elements.len()
             }),
         };
         nodes.push(value);

@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "initialOk": true,
+  "humanCopy": true,
+  "atlasOk": true,
+  "previewOk": true,
+  "activeFaceSouth": true,
+  "uvEditedOk": true,
+  "uvUndoOk": true,
+  "boundsRejected": true,
+  "multiAxisRejected": true,
+  "rotationOk": true,
+  "rotationUndoOk": true,
+  "addedOk": true,
+  "boundsEditOk": true,
+  "removedOk": true,
+  "removeUndoOk": true,
+  "addUndoOk": true,
+  "displayOk": true,
+  "displayUndoOk": true,
+  "presetOk": true,
+  "customOk": true,
+  "createOk": true,
+  "createUndoOk": true,
+  "visual": {
+    "selectedKind": "model",
+    "elements": 2
+  }
+}

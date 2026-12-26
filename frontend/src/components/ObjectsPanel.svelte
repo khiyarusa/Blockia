@@ -7,7 +7,7 @@
   import logoUrl from '../assets/brand/logo.svg';
 
   let query = $state('');
-  let filter = $state<'all' | 'item' | 'armor_set' | 'block' | 'texture' | 'recipe'>('all');
+  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -20,6 +20,7 @@
     { id: 'all', label: 'همه' },
     { id: 'item', label: 'آیتم‌ها' },
     { id: 'armor_set', label: 'زره‌ها' },
+    { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
     { id: 'texture', label: 'بافت‌ها' },
     { id: 'recipe', label: 'دستور ساخت' }
@@ -73,6 +74,7 @@
       return node.nameFa || node.nameEn || node.id;
     }
     if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'model') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -97,6 +99,8 @@
         return 'ابزار';
       case 'armor_set':
         return 'زره کامل';
+      case 'model':
+        return 'مدل';
     }
   }
 
@@ -107,6 +111,25 @@
     else if (node.kind === 'texture') app.open('painter');
     else if (node.kind === 'recipe') app.open('recipe');
     else if (node.kind === 'armor_set') app.open('armor');
+    else if (node.kind === 'model') app.open('model');
+  }
+
+  async function createQuickModel() {
+    const modId = app.snapshot?.project.meta.modId ?? 'mod';
+    const existing = app.sortedNodes().filter((n) => n.kind === 'model').length;
+    const id = `${modId}:box_model_${existing + 1}`;
+    const outcome = await app.runCommand({
+      cmd: 'CreateModel',
+      id,
+      nameFa: `مدل جعبه‌ای ${existing + 1}`,
+      nameEn: `Box Model ${existing + 1}`,
+      parent: 'minecraft:block/cube_all',
+      textureRef: null
+    });
+    if (outcome?.createdNodes?.[0]) {
+      app.select(outcome.createdNodes[0]);
+      app.open('model');
+    }
   }
 
   async function suggestArmorId() {
@@ -188,6 +211,10 @@
         <Icon name="armor" size={13} />
         زره کامل
       </button>
+      <button class="btn small" onclick={createQuickModel} data-testid="new-model" title="یک مدل جعبه‌ای تازه بساز">
+        <Icon name="model" size={13} />
+        مدل
+      </button>
     </div>
     {#if creatingArmor}
       <div class="armor-create" data-testid="armor-create-card">
@@ -253,6 +280,8 @@
               </div>
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
+            {:else if node.kind === 'model'}
+              <Icon name="model" size={22} />
             {:else}
               <Icon name={node.kind === 'block' ? 'block' : node.kind === 'lang_entry' ? 'book' : 'item'} size={22} />
             {/if}

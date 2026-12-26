@@ -40,7 +40,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Machine | slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine` |
 | TagSet | registry kind, members[], replace flag | visual picker | `CreateTagSet, ToggleTagMember` |
 | Texture | size, pixels/frames, palette, provenance | pixel painter | `PaintTexturePixels, GenerateTexture` |
-| Model | elements[] (from/to/rotation/uv/texture), display transforms, parent preset | box editor | `AddModelElement, SetElementUv` |
+| Model | elements[] (from/to/rotation allowed axis/angle, per-face UV, origin), display transforms (gui/hand/ground), parent preset, texture, item/block model binding | box editor + UV atlas | `CreateModel, AddModelElement, SetElementUv, SetModelField` |
 | Animation | keyframes per bone/part, easing, loop, length | timeline | `AddKeyframe, MoveKeyframe` |
 | LangEntry | key, fa text, en text | inline fields + table | `SetLangEntry` |
 | ConfigKey | type, default, range, fa/en label+comment, side (common/client) | form | `CreateConfigKey` |
@@ -452,7 +452,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Authoring: box editor; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
-- Commands: `AddModelElement, SetElementUv` — each with requires/ensures/inverse and Persian history
+- Commands: `CreateModel, AddModelElement, SetElementUv, SetModelField` — each with requires/ensures/inverse and Persian history
   label (docs/01, docs/09).
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the

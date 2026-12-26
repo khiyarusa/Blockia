@@ -11,8 +11,9 @@ use crate::command::{
     ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
-    ArmorPiece, ArmorSetNode, BlockNode, FoodEffect, FoodProfileNode, ItemNode, ModProject, Node,
-    Provenance, RecipeType, TextureNode, ToolProfileNode, registry_path, validate_registry_id,
+    ArmorPiece, ArmorSetNode, BlockNode, DisplayTransform, FoodEffect, FoodProfileNode, ItemNode,
+    ModProject, ModelElement, ModelNode, Node, Provenance, RecipeType, TextureNode,
+    ToolProfileNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
 
@@ -204,6 +205,27 @@ fn validate_item(project: &ModProject, item: &ItemNode, report: &mut ValidationR
             ));
         }
     }
+    if let Some(m) = &item.model_ref {
+        if !matches!(project.nodes.get(m), Some(Node::Model(_))) {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "reference.model_missing",
+                    Some(&item.uuid),
+                    "modelRef",
+                    "مدل انتخاب‌شده برای این آیتم پیدا نشد؛ دوباره انتخابش کن.",
+                    "item modelRef does not resolve to a Model node",
+                )
+                .with_fix(
+                    "مدل رو بردار",
+                    vec![Command::SetItemField {
+                        uuid: item.uuid.clone(),
+                        update: ItemFieldUpdate::ModelRef(None),
+                    }],
+                ),
+            );
+        }
+    }
     if let Some(color) = &item.tooltip_color {
         if !valid_hex_color(color) {
             report.push(
@@ -385,6 +407,27 @@ fn validate_block(project: &ModProject, block: &BlockNode, report: &mut Validati
                 "بافتِ این بلوک پیدا نشد. دوباره از توی بافت‌ها انتخابش کن.",
                 "block textureRef does not resolve to a Texture node",
             ));
+        }
+    }
+    if let Some(m) = &block.model_ref {
+        if !matches!(project.nodes.get(m), Some(Node::Model(_))) {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "reference.model_missing",
+                    Some(&block.uuid),
+                    "modelRef",
+                    "مدل انتخاب‌شده برای این بلوک پیدا نشد؛ دوباره انتخابش کن.",
+                    "block modelRef does not resolve to a Model node",
+                )
+                .with_fix(
+                    "مدل رو بردار",
+                    vec![Command::SetBlockField {
+                        uuid: block.uuid.clone(),
+                        update: BlockFieldUpdate::ModelRef(None),
+                    }],
+                ),
+            );
         }
     }
     if let Some(l) = &block.loot_ref {
@@ -1403,6 +1446,249 @@ fn validate_armor(project: &ModProject, armor: &ArmorSetNode, report: &mut Valid
     }
 }
 
+fn model_uv_ok(uv: &[f32; 4]) -> bool {
+    uv.iter().all(|v| v.is_finite() && (0.0..=64.0).contains(v)) && uv[0] < uv[2] && uv[1] < uv[3]
+}
+
+fn validate_model_element(
+    el: &ModelElement,
+    index: usize,
+    model_uuid: &str,
+    report: &mut ValidationReport,
+) {
+    let field = |sub: &str| format!("elements[{index}].{sub}");
+    for (i, v) in el.from.iter().enumerate() {
+        if !v.is_finite() || *v < -16.0 || *v > 32.0 {
+            report.push(issue(
+                Severity::Error,
+                "model.bounds",
+                Some(model_uuid),
+                &field(&format!("from[{i}]")),
+                "مختصات شروع جعبه باید بین -۱۶ تا ۳۲ باشه تا بازی مدل رو قبول کنه.",
+                &format!("model element {index} from[{i}] outside -16..=32"),
+            ));
+        }
+    }
+    for (i, v) in el.to.iter().enumerate() {
+        if !v.is_finite() || *v < -16.0 || *v > 32.0 {
+            report.push(issue(
+                Severity::Error,
+                "model.bounds",
+                Some(model_uuid),
+                &field(&format!("to[{i}]")),
+                "مختصات پایان جعبه باید بین -۱۶ تا ۳۲ باشه تا بازی مدل رو قبول کنه.",
+                &format!("model element {index} to[{i}] outside -16..=32"),
+            ));
+        }
+    }
+    if (0..3).any(|i| el.from[i] > el.to[i]) {
+        report.push(issue(
+            Severity::Error,
+            "model.bounds_order",
+            Some(model_uuid),
+            &field("to"),
+            "نقطهٔ شروع جعبه نباید از پایان بزرگ‌تر باشه؛ طول و عرض و ارتفاع باید مثبت باشن.",
+            &format!("model element {index} from > to"),
+        ));
+    }
+    if let Some(rot) = el.rotation {
+        let non_zero: Vec<f32> = rot.iter().copied().filter(|v| v.abs() > 0.001).collect();
+        if non_zero.len() > 1 {
+            report.push(issue(
+                Severity::Error,
+                "model.rotation_axis",
+                Some(model_uuid),
+                &field("rotation"),
+                "بازی فقط دور یک محور می‌چرخونه؛ فقط یکی از سه عدد چرخش رو غیرصفر بذار.",
+                &format!("element {index} rotates around multiple axes"),
+            ));
+        }
+        if non_zero
+            .iter()
+            .any(|a| ![-45.0, -22.5, 0.0, 22.5, 45.0].contains(a))
+        {
+            report.push(issue(
+                Severity::Error,
+                "model.rotation_angle",
+                Some(model_uuid),
+                &field("rotation"),
+                "زاویهٔ چرخش جعبه باید ۴۵، ۲۲٫۵، ۰ یا منفیش باشه (خود بازی بیشتر قبول نمی‌کنه).",
+                &format!("element {index} rotation not in allowed set"),
+            ));
+        }
+        if el.origin.is_none() {
+            report.push(issue(
+                Severity::Error,
+                "model.rotation_origin",
+                Some(model_uuid),
+                &field("origin"),
+                "برای جعبهٔ چرخیده نقطهٔ چرخش رو هم مشخص کن.",
+                &format!("element {index} rotation without origin"),
+            ));
+        }
+    }
+    if let Some(origin) = el.origin {
+        if origin
+            .iter()
+            .any(|v| !v.is_finite() || *v < -16.0 || *v > 32.0)
+        {
+            report.push(issue(
+                Severity::Error,
+                "model.origin",
+                Some(model_uuid),
+                &field("origin"),
+                "نقطهٔ چرخش جعبه باید بین -۱۶ تا ۳۲ باشه.",
+                &format!("element {index} origin outside -16..=32"),
+            ));
+        }
+    }
+    for face in crate::ir::MODEL_FACES {
+        match el.faces.get(face) {
+            None => report.push(issue(
+                Severity::Error,
+                "model.face_missing",
+                Some(model_uuid),
+                &field(&format!("faces.{face}")),
+                &format!("UV ضلع {face} جعبه تنظیم نشده."),
+                &format!("element {index} missing face {face}"),
+            )),
+            Some(uv) if !model_uv_ok(uv) => report.push(issue(
+                Severity::Error,
+                "model.uv",
+                Some(model_uuid),
+                &field(&format!("faces.{face}")),
+                "UV باید بین ۰ تا ۶۴ باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه.",
+                &format!("element {index} face {face} uv {uv:?} invalid"),
+            )),
+            _ => {}
+        }
+    }
+}
+
+fn validate_model_display(
+    target: &str,
+    t: &DisplayTransform,
+    model_uuid: &str,
+    report: &mut ValidationReport,
+) {
+    let prefix = format!("display.{target}");
+    if t.rotation
+        .iter()
+        .any(|v| !v.is_finite() || *v < -180.0 || *v > 180.0)
+    {
+        report.push(issue(
+            Severity::Error,
+            "model.display_rotation",
+            Some(model_uuid),
+            &format!("{prefix}.rotation"),
+            "چرخش نمایش باید بین -۱۸۰ تا ۱۸۰ درجه باشه.",
+            "display rotation outside -180..=180",
+        ));
+    }
+    if t.translation
+        .iter()
+        .any(|v| !v.is_finite() || *v < -80.0 || *v > 80.0)
+    {
+        report.push(issue(
+            Severity::Error,
+            "model.display_translation",
+            Some(model_uuid),
+            &format!("{prefix}.translation"),
+            "جابه‌جایی نمایش باید بین -۸۰ تا ۸۰ باشه.",
+            "display translation outside -80..=80",
+        ));
+    }
+    if t.scale
+        .iter()
+        .any(|v| !v.is_finite() || *v < 0.1 || *v > 4.0)
+    {
+        report.push(issue(
+            Severity::Error,
+            "model.display_scale",
+            Some(model_uuid),
+            &format!("{prefix}.scale"),
+            "اندازهٔ نمایش باید بین ۰٫۱ تا ۴ باشه (عدد ۱ یعنی اندازهٔ عادی).",
+            "display scale outside 0.1..=4",
+        ));
+    }
+}
+
+fn validate_model(project: &ModProject, model: &ModelNode, report: &mut ValidationReport) {
+    if model.name_fa.trim().is_empty() && model.name_en.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.name_missing",
+            Some(&model.uuid),
+            "nameFa",
+            "یه اسم برای مدل بنویس.",
+            "model nameFa and nameEn are both empty",
+        ));
+    }
+    if let Some((ns, _)) = model.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&model.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!("model namespace {ns:?} != mod id {:?}", project.meta.mod_id),
+            ));
+        }
+    }
+    if validate_registry_id(&model.parent).is_err() {
+        report.push(issue(
+            Severity::Error,
+            "model.parent",
+            Some(&model.uuid),
+            "parent",
+            "والد مدل باید شبیه minecraft:block/cube_all باشه.",
+            &format!("invalid model parent {:?}", model.parent),
+        ));
+    }
+    if let Some(t) = &model.texture_ref {
+        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+            report.push(issue(
+                Severity::Error,
+                "reference.model_texture",
+                Some(&model.uuid),
+                "textureRef",
+                "بافت مدل پیدا نشد؛ یکی از بافت‌های پروژه رو انتخاب کن.",
+                "model textureRef does not resolve to a Texture node",
+            ));
+        }
+    }
+    if model.elements.is_empty() {
+        report.push(issue(
+            Severity::Warning,
+            "model.empty",
+            Some(&model.uuid),
+            "elements",
+            "این مدل هنوز هیچ جعبه‌ای نداره؛ دست‌کم یه جعبه اضافه کن.",
+            "model has no elements",
+        ));
+    }
+    if model.elements.len() > 24 {
+        report.push(issue(
+            Severity::Warning,
+            "perf.model_elements",
+            Some(&model.uuid),
+            "elements",
+            "این مدل جعبه‌های زیادی داره؛ روی سیستم‌های ضعیف ممکنه کند بشه.",
+            &format!("model has {} elements (>24)", model.elements.len()),
+        ));
+    }
+    for (i, el) in model.elements.iter().enumerate() {
+        validate_model_element(el, i, &model.uuid, report);
+    }
+    validate_model_display("gui", &model.display.gui, &model.uuid, report);
+    validate_model_display("hand", &model.display.hand, &model.uuid, report);
+    validate_model_display("ground", &model.display.ground, &model.uuid, report);
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -1518,6 +1804,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::FoodProfile(food) => validate_food(project, food, &mut report),
             Node::ToolProfile(tool) => validate_tool(project, tool, &mut report),
             Node::ArmorSet(armor) => validate_armor(project, armor, &mut report),
+            Node::Model(model) => validate_model(project, model, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -1629,12 +1916,15 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
     for node in project.nodes.values() {
         match node {
             Node::Item(item) => {
+                let mut fields = Vec::new();
                 if item.texture_ref.as_deref() == Some(node_uuid) {
-                    refs.push((
-                        item.uuid.clone(),
-                        item.id.clone(),
-                        vec!["textureRef".into()],
-                    ));
+                    fields.push("textureRef".to_string());
+                }
+                if item.model_ref.as_deref() == Some(node_uuid) {
+                    fields.push("modelRef".to_string());
+                }
+                if !fields.is_empty() {
+                    refs.push((item.uuid.clone(), item.id.clone(), fields));
                 }
             }
             Node::Block(block) => {
@@ -1644,6 +1934,9 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                 }
                 if block.loot_ref.as_deref() == Some(node_uuid) {
                     fields.push("lootRef".to_string());
+                }
+                if block.model_ref.as_deref() == Some(node_uuid) {
+                    fields.push("modelRef".to_string());
                 }
                 if !fields.is_empty() {
                     refs.push((block.uuid.clone(), block.id.clone(), fields));
@@ -1675,6 +1968,13 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     tool.uuid.clone(),
                     format!("ابزار آیتم ({})", tool.tool_kind.label_fa()),
                     vec!["itemUuid".to_string()],
+                ));
+            }
+            Node::Model(model) if model.texture_ref.as_deref() == Some(node_uuid) => {
+                refs.push((
+                    model.uuid.clone(),
+                    model.id.clone(),
+                    vec!["textureRef".into()],
                 ));
             }
             Node::ArmorSet(armor) => {
@@ -1788,6 +2088,7 @@ mod tests {
                 lore: vec![],
                 tooltip_color: None,
                 texture_ref: Some(fixed_texture_uuid()),
+                model_ref: None,
                 creative_tab: "firecraft".to_string(),
             }),
         );
@@ -1811,6 +2112,7 @@ mod tests {
                 loot_ref: None,
                 tags: vec![],
                 texture_ref: None,
+                model_ref: None,
                 creative_tab: "firecraft".to_string(),
             }),
         );
@@ -2152,6 +2454,182 @@ mod tests {
         // Undo everything: exact canonical JSON restore.
         while bus.can_undo() {
             bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_model_project_is_clean() {
+        let project = crate::fixture::model_project();
+        let report = validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "model errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "model warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn model_bounds_rotation_uv_errors_point_at_exact_fields() {
+        let mut project = crate::fixture::model_project();
+        let uuid = crate::fixture::fixed_model_uuid();
+        if let Some(Node::Model(model)) = project.nodes.get_mut(&uuid) {
+            model.elements[0].from = [-30.0, 0.0, 0.0];
+            model.elements[0].to = [2.0, 99.0, 4.0];
+            model.elements[1].rotation = Some([0.0, 60.0, 30.0]);
+            model.elements[1].origin = None;
+            model.elements[1]
+                .faces
+                .insert("north".to_string(), [9.0, 0.0, 4.0, 4.0]);
+            model.display.gui.scale = [9.0, 1.0, 1.0];
+        }
+        let report = validate_project(&project);
+        for (code, field) in [
+            ("model.bounds", "elements[0].from[0]"),
+            ("model.bounds", "elements[0].to[1]"),
+            ("model.rotation_axis", "elements[1].rotation"),
+            ("model.rotation_angle", "elements[1].rotation"),
+            ("model.rotation_origin", "elements[1].origin"),
+            ("model.uv", "elements[1].faces.north"),
+            ("model.display_scale", "display.gui.scale"),
+        ] {
+            let issue = report
+                .errors
+                .iter()
+                .find(|e| e.code == code && e.field == field)
+                .unwrap_or_else(|| panic!("missing {code}/{field} in {:?}", report.errors));
+            assert_eq!(issue.node_uuid.as_deref(), Some(uuid.as_str()));
+            assert!(issue.message_fa.chars().any(|c| c >= '\u{0600}'));
+        }
+    }
+
+    #[test]
+    fn model_commands_undo_exactly_and_reject_bad_bounds() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::CreateModel {
+                id: "firecraft:lantern".to_string(),
+                name_fa: "فانوس".to_string(),
+                name_en: "Lantern".to_string(),
+                parent: None,
+                texture_ref: Some(fixed_texture_uuid()),
+            },
+            Actor::User,
+        )
+        .expect("create model");
+        let model_uuid = bus
+            .project()
+            .nodes
+            .values()
+            .find_map(|n| match n {
+                Node::Model(m) => Some(m.uuid.clone()),
+                _ => None,
+            })
+            .unwrap();
+        bus.apply(
+            Command::AddModelElement {
+                model_uuid: model_uuid.clone(),
+                from: [2.0, 2.0, 2.0],
+                to: [6.0, 6.0, 6.0],
+                uv: Some([0.0, 0.0, 4.0, 4.0]),
+            },
+            Actor::User,
+        )
+        .expect("add element");
+        bus.apply(
+            Command::SetElementUv {
+                model_uuid: model_uuid.clone(),
+                index: 1,
+                face: "north".to_string(),
+                uv: [0.0, 0.0, 8.0, 8.0],
+            },
+            Actor::User,
+        )
+        .expect("set uv");
+        let mut valid_el =
+            crate::ir::ModelElement::default_cube("cap", [4.0, 4.0, 4.0], [8.0, 8.0, 8.0]);
+        valid_el.rotation = Some([0.0, 22.5, 0.0]);
+        valid_el.origin = Some([6.0, 6.0, 6.0]);
+        bus.apply(
+            Command::SetModelField {
+                uuid: model_uuid.clone(),
+                update: crate::command::ModelFieldUpdate::SetElement {
+                    index: 0,
+                    element: valid_el,
+                },
+            },
+            Actor::User,
+        )
+        .expect("set element");
+        let mut bad_el =
+            crate::ir::ModelElement::default_cube("bad", [0.0, 0.0, 0.0], [4.0, 4.0, 4.0]);
+        bad_el.rotation = Some([0.0, 60.0, 0.0]);
+        bad_el.origin = Some([2.0, 2.0, 2.0]);
+        assert!(
+            bus.apply(
+                Command::SetModelField {
+                    uuid: model_uuid.clone(),
+                    update: crate::command::ModelFieldUpdate::SetElement {
+                        index: 0,
+                        element: bad_el,
+                    },
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        assert!(
+            bus.apply(
+                Command::AddModelElement {
+                    model_uuid: model_uuid.clone(),
+                    from: [-20.0, 0.0, 0.0],
+                    to: [4.0, 4.0, 4.0],
+                    uv: None,
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        assert!(
+            bus.apply(
+                Command::SetElementUv {
+                    model_uuid: model_uuid.clone(),
+                    index: 0,
+                    face: "diagonal".to_string(),
+                    uv: [0.0, 0.0, 4.0, 4.0],
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        bus.apply(
+            Command::SetItemField {
+                uuid: fixed_item_uuid(),
+                update: ItemFieldUpdate::ModelRef(Some(model_uuid.clone())),
+            },
+            Actor::User,
+        )
+        .expect("bind model");
+        assert!(
+            bus.apply(
+                Command::DeleteNode {
+                    uuid: model_uuid.clone(),
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        while bus.can_undo() {
+            bus.undo().expect("undo model work");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }
@@ -2548,6 +3026,7 @@ mod tests {
                     lore: vec![],
                     tooltip_color: None,
                     texture_ref: Some(fixed_texture_uuid()),
+                    model_ref: None,
                     creative_tab: "firecraft".to_string(),
                 }),
             );

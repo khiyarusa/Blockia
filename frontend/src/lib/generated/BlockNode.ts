@@ -3,4 +3,4 @@ import type { BlockShape } from "./BlockShape";
 import type { BlockTool } from "./BlockTool";
 import type { ToolTier } from "./ToolTier";
 
-export type BlockNode = { uuid: string, id: string, nameFa: string, nameEn: string, hardness: number, resistance: number, tool: BlockTool, toolTier: ToolTier, light: number, soundGroup: string, mapColor: string, shape: BlockShape, blockstateProps: { [key in string]: string }, lootRef: string | null, tags: Array<string>, textureRef: string | null, creativeTab: string, };
+export type BlockNode = { uuid: string, id: string, nameFa: string, nameEn: string, hardness: number, resistance: number, tool: BlockTool, toolTier: ToolTier, light: number, soundGroup: string, mapColor: string, shape: BlockShape, blockstateProps: { [key in string]: string }, lootRef: string | null, tags: Array<string>, textureRef: string | null, modelRef?: string | null, creativeTab: string, };

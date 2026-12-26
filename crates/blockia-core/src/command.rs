@@ -63,6 +63,7 @@ pub enum ItemFieldUpdate {
     Lore(Vec<String>),
     TooltipColor(Option<String>),
     TextureRef(Option<String>),
+    ModelRef(Option<String>),
     CreativeTab(String),
 }
 
@@ -83,6 +84,7 @@ pub enum BlockFieldUpdate {
     LootRef(Option<String>),
     Tags(Vec<String>),
     TextureRef(Option<String>),
+    ModelRef(Option<String>),
     CreativeTab(String),
 }
 
@@ -127,6 +129,24 @@ pub enum ArmorFieldUpdate {
     Layer2(Option<String>),
     TrimNote(String),
     CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ModelFieldUpdate {
+    Parent(String),
+    TextureRef(Option<String>),
+    Display {
+        target: String,
+        transform: crate::ir::DisplayTransform,
+    },
+    SetElement {
+        index: usize,
+        element: crate::ir::ModelElement,
+    },
+    RemoveElement {
+        index: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -262,6 +282,33 @@ pub enum Command {
     /// Internal inverse patch: restore an armor set verbatim.
     RestoreArmorState {
         armor: crate::ir::ArmorSetNode,
+    },
+    CreateModel {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        parent: Option<String>,
+        texture_ref: Option<String>,
+    },
+    AddModelElement {
+        model_uuid: String,
+        from: [f32; 3],
+        to: [f32; 3],
+        uv: Option<[f32; 4]>,
+    },
+    SetElementUv {
+        model_uuid: String,
+        index: usize,
+        face: String,
+        uv: [f32; 4],
+    },
+    SetModelField {
+        uuid: String,
+        update: ModelFieldUpdate,
+    },
+    /// Internal inverse patch: restore a model verbatim.
+    RestoreModelState {
+        model: crate::ir::ModelNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -560,6 +607,51 @@ impl Command {
                 requires: vec!["armor set exists", "snapshot valid"],
                 ensures: vec!["armor set restored verbatim"],
             },
+            Command::CreateModel { .. } => CommandSpec {
+                name_en: "CreateModel",
+                label_fa: "مدل ساخته شد",
+                requires: vec![
+                    "valid unique model id",
+                    "parent model id valid",
+                    "texture ref resolves when set",
+                ],
+                ensures: vec![
+                    "model node exists with one default cube",
+                    "inverse removes model",
+                ],
+            },
+            Command::AddModelElement { .. } => CommandSpec {
+                name_en: "AddModelElement",
+                label_fa: "جعبه به مدل اضافه شد",
+                requires: vec!["model exists", "element bounds valid in model limits"],
+                ensures: vec!["element appended", "inverse restores previous elements"],
+            },
+            Command::SetElementUv { .. } => CommandSpec {
+                name_en: "SetElementUv",
+                label_fa: "UV ضلع عوض شد",
+                requires: vec![
+                    "model exists",
+                    "element index exists",
+                    "known face",
+                    "uv in 0..=64",
+                ],
+                ensures: vec!["face uv updated", "inverse restores previous uv"],
+            },
+            Command::SetModelField { .. } => CommandSpec {
+                name_en: "SetModelField",
+                label_fa: "تنظیم مدل عوض شد",
+                requires: vec![
+                    "model exists",
+                    "field value valid (bounds, rotation, transform, refs)",
+                ],
+                ensures: vec!["model field updated", "inverse restores previous state"],
+            },
+            Command::RestoreModelState { .. } => CommandSpec {
+                name_en: "RestoreModelState",
+                label_fa: "مدل برگشت",
+                requires: vec!["model exists"],
+                ensures: vec!["model restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -602,6 +694,7 @@ impl Command {
                     ItemFieldUpdate::Lore(_) => "توضیح آیتم",
                     ItemFieldUpdate::TooltipColor(_) => "رنگ اسم",
                     ItemFieldUpdate::TextureRef(_) => "بافت",
+                    ItemFieldUpdate::ModelRef(_) => "مدل",
                     ItemFieldUpdate::CreativeTab(_) => "تب خلاقیت",
                 };
                 format!("{field} آیتم «{name}» عوض شد")
@@ -636,6 +729,7 @@ impl Command {
                     BlockFieldUpdate::LootRef(_) => "لوت",
                     BlockFieldUpdate::Tags(_) => "تگ‌ها",
                     BlockFieldUpdate::TextureRef(_) => "بافت",
+                    BlockFieldUpdate::ModelRef(_) => "مدل",
                     BlockFieldUpdate::CreativeTab(_) => "تب خلاقیت",
                 };
                 format!("{field} بلوک «{name}» عوض شد")
@@ -807,6 +901,49 @@ impl Command {
             }
             Command::RestoreArmorState { armor } => {
                 format!("زرهٔ «{}» برگشت", armor.display_name())
+            }
+            Command::CreateModel {
+                name_fa, name_en, ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    name_en
+                } else {
+                    name_fa
+                };
+                format!("مدل «{name}» ساخته شد")
+            }
+            Command::AddModelElement { model_uuid, .. } => {
+                let name = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("جعبهٔ تازه به مدل «{name}» اضافه شد")
+            }
+            Command::SetElementUv {
+                model_uuid, face, ..
+            } => {
+                let name = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("UV ضلع {face} مدل «{name}» عوض شد")
+            }
+            Command::SetModelField { uuid, update } => {
+                let name = project
+                    .model_node(uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                let field = match update {
+                    ModelFieldUpdate::Parent(_) => "والد",
+                    ModelFieldUpdate::TextureRef(_) => "بافت",
+                    ModelFieldUpdate::Display { .. } => "نمایش",
+                    ModelFieldUpdate::SetElement { .. } => "جعبه",
+                    ModelFieldUpdate::RemoveElement { .. } => "حذف جعبه",
+                };
+                format!("{field} مدل «{name}» عوض شد")
+            }
+            Command::RestoreModelState { model } => {
+                format!("مدل «{}» برگشت", model.name_fa)
             }
             Command::DeleteNode { uuid } => {
                 let name = project

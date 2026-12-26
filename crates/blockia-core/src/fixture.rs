@@ -4,9 +4,10 @@
 use std::collections::BTreeMap;
 
 use crate::ir::{
-    ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodAnimation, FoodEffect, FoodProfileNode,
-    ItemNode, LangEntryNode, ModProject, Node, ProjectMeta, Provenance, Rarity, RecipeNode,
-    RecipeType, TextureNode, ToolKind, ToolProfileNode, ToolTier,
+    ArmorSetNode, BlockNode, BlockShape, BlockTool, DisplayTransform, FoodAnimation, FoodEffect,
+    FoodProfileNode, ItemNode, LangEntryNode, ModProject, ModelDisplay, ModelElement, ModelNode,
+    Node, ProjectMeta, Provenance, Rarity, RecipeNode, RecipeType, TextureNode, ToolKind,
+    ToolProfileNode, ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -102,6 +103,7 @@ pub fn slice_project() -> ModProject {
         lore: vec!["از دل سنگ‌های گرم بیرون میاد.".to_string()],
         tooltip_color: Some("#ffb454".to_string()),
         texture_ref: Some(fixed_texture_uuid()),
+        model_ref: None,
         creative_tab: "firecraft".to_string(),
     };
     project.nodes.insert(item.uuid.clone(), Node::Item(item));
@@ -125,6 +127,7 @@ pub fn slice_project() -> ModProject {
         loot_ref: None,
         tags: vec![],
         texture_ref: Some(fixed_texture_uuid()),
+        model_ref: None,
         creative_tab: "firecraft".to_string(),
     };
     project.nodes.insert(block.uuid.clone(), Node::Block(block));
@@ -216,6 +219,7 @@ pub fn food_project() -> ModProject {
         lore: vec!["یه قاشق بخوری، تا آخر شب گرمتی.".to_string()],
         tooltip_color: Some("#ffb454".to_string()),
         texture_ref: Some(tex_uuid),
+        model_ref: None,
         creative_tab: "firekitchen".to_string(),
     };
     project.nodes.insert(item.uuid.clone(), Node::Item(item));
@@ -326,6 +330,7 @@ pub fn tools_project() -> ModProject {
         lore: vec!["با این خرده می‌شه ابزارها رو توی سندان تعمیر کرد.".to_string()],
         tooltip_color: None,
         texture_ref: Some(tex_uuid.clone()),
+        model_ref: None,
         creative_tab: "fireforge".to_string(),
     };
     project.nodes.insert(shard.uuid.clone(), Node::Item(shard));
@@ -342,6 +347,7 @@ pub fn tools_project() -> ModProject {
         lore: Vec::new(),
         tooltip_color: None,
         texture_ref: Some(tex_uuid.clone()),
+        model_ref: None,
         creative_tab: "fireforge".to_string(),
     };
     let pickaxe_uuid = fixed_tools_pickaxe_uuid();
@@ -589,6 +595,62 @@ pub fn family_project() -> ModProject {
         let uuid = format!("d0000000-0000-4000-8000-{i:012}");
         let variant = crate::family::make_variant(&base, spec, uuid.clone());
         project.nodes.insert(uuid, Node::Block(variant));
+    }
+    project
+}
+
+pub fn fixed_model_uuid() -> String {
+    "e1111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Golden model mod: the slice item uses a custom two-box handheld model with
+/// per-face UV, rotation limits and display transforms (original geometry).
+pub fn model_project() -> ModProject {
+    let mut project = slice_project();
+    let model_uuid = fixed_model_uuid();
+    let mut body = ModelElement::default_cube("body", [4.0, 0.0, 4.0], [12.0, 10.0, 12.0]);
+    for uv in body.faces.values_mut() {
+        *uv = [0.0, 0.0, 8.0, 8.0];
+    }
+    let mut cap = ModelElement::default_cube("cap", [5.0, 10.0, 5.0], [11.0, 13.0, 11.0]);
+    cap.rotation = Some([0.0, 45.0, 0.0]);
+    cap.origin = Some([8.0, 10.0, 8.0]);
+    for (face, uv) in cap.faces.iter_mut() {
+        *uv = if face == "up" || face == "down" {
+            [0.0, 0.0, 6.0, 6.0]
+        } else {
+            [0.0, 0.0, 6.0, 3.0]
+        };
+    }
+    let model = ModelNode {
+        uuid: model_uuid.clone(),
+        id: "firecraft:ember_lantern_model".to_string(),
+        name_fa: "مدل فانوس اخگر".to_string(),
+        name_en: "Ember Lantern Model".to_string(),
+        parent: "minecraft:item/handheld".to_string(),
+        texture_ref: Some(fixed_texture_uuid()),
+        elements: vec![body, cap],
+        display: ModelDisplay {
+            gui: DisplayTransform {
+                rotation: [0.0, 45.0, 0.0],
+                translation: [0.0, 0.0, 0.0],
+                scale: [1.0, 1.0, 1.0],
+            },
+            hand: DisplayTransform {
+                rotation: [0.0, -90.0, 0.0],
+                translation: [0.0, 2.0, 0.0],
+                scale: [0.85, 0.85, 0.85],
+            },
+            ground: DisplayTransform {
+                rotation: [0.0, 0.0, 0.0],
+                translation: [0.0, 1.0, 0.0],
+                scale: [0.5, 0.5, 0.5],
+            },
+        },
+    };
+    project.nodes.insert(model.uuid.clone(), Node::Model(model));
+    if let Some(Node::Item(item)) = project.nodes.get_mut(&fixed_item_uuid()) {
+        item.model_ref = Some(model_uuid);
     }
     project
 }

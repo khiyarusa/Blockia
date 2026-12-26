@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ir::{
-    ArmorPiece, ArmorSetNode, BlockNode, BlockShape, BlockTool, ItemNode, ModProject, Node,
-    RecipeNode, RecipeType, ToolTier, registry_path,
+    ArmorPiece, ArmorSetNode, BlockNode, BlockShape, BlockTool, ItemNode, ModProject, ModelNode,
+    Node, RecipeNode, RecipeType, ToolTier, registry_path,
 };
 
 /// Effective block tags: custom tags + `mineable/<tool>` + tier need tag.
@@ -272,7 +272,15 @@ fn block_models(project: &ModProject, block: &BlockNode) -> BTreeMap<String, Vec
     let mut models: Vec<(&str, serde_json::Value)> = Vec::new();
     match block.shape {
         BlockShape::Cube | BlockShape::Pane | BlockShape::Custom => {
-            models.push(("", block_model_json(project, block)));
+            if let Some(model) = block
+                .model_ref
+                .as_deref()
+                .and_then(|u| project.model_node(u))
+            {
+                models.push(("", model_json(project, model)));
+            } else {
+                models.push(("", block_model_json(project, block)));
+            }
         }
         BlockShape::Slab => {
             models.push((
@@ -1673,11 +1681,125 @@ public final class ModBlocks {{\n\
     )
 }
 
+fn display_json(t: &crate::ir::DisplayTransform) -> serde_json::Value {
+    serde_json::json!({
+        "rotation": t.rotation,
+        "translation": t.translation,
+        "scale": t.scale
+    })
+}
+
+fn model_texture_key(model: &ModelNode) -> &'static str {
+    if model.parent.contains("item/") {
+        "layer0"
+    } else if model.parent.contains("cross") {
+        "cross"
+    } else if model.parent.contains("pane") {
+        "pane"
+    } else {
+        "all"
+    }
+}
+
+/// Deterministic Java model JSON for a Model node (stage 15).
+pub fn model_json(project: &ModProject, model: &ModelNode) -> serde_json::Value {
+    let mod_id = &project.meta.mod_id;
+    let key = model_texture_key(model);
+    let tex = texture_asset_path(project, &model.texture_ref, "block");
+    let mut elements = Vec::new();
+    for el in &model.elements {
+        let faces: serde_json::Map<String, serde_json::Value> = el
+            .faces
+            .iter()
+            .map(|(face, uv)| {
+                (
+                    face.clone(),
+                    serde_json::json!({ "uv": uv, "texture": format!("#{key}") }),
+                )
+            })
+            .collect();
+        let mut obj = serde_json::json!({
+            "name": el.name,
+            "from": el.from,
+            "to": el.to,
+            "faces": serde_json::Value::Object(faces)
+        });
+        if let Some(rot) = el.rotation {
+            let (axis, angle) = if rot[0].abs() > 0.001 {
+                ("x", rot[0])
+            } else if rot[1].abs() > 0.001 {
+                ("y", rot[1])
+            } else if rot[2].abs() > 0.001 {
+                ("z", rot[2])
+            } else {
+                ("y", 0.0)
+            };
+            let origin = el.origin.unwrap_or([8.0, 8.0, 8.0]);
+            obj["rotation"] = serde_json::json!({
+                "origin": origin,
+                "axis": axis,
+                "angle": angle
+            });
+        }
+        elements.push(obj);
+    }
+    let mut display = serde_json::Map::new();
+    display.insert("gui".to_string(), display_json(&model.display.gui));
+    display.insert(
+        "firstperson_righthand".to_string(),
+        display_json(&model.display.hand),
+    );
+    display.insert("ground".to_string(), display_json(&model.display.ground));
+    let mut textures = serde_json::Map::new();
+    textures.insert(
+        key.to_string(),
+        serde_json::json!(format!("{mod_id}:{tex}")),
+    );
+    if key == "pane" {
+        textures.insert(
+            "edge".to_string(),
+            serde_json::json!(format!("{mod_id}:{tex}")),
+        );
+    }
+    serde_json::json!({
+        "parent": model.parent,
+        "textures": serde_json::Value::Object(textures),
+        "display": serde_json::Value::Object(display),
+        "elements": elements
+    })
+}
+
+fn model_asset_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for node in project.nodes.values() {
+        if let Node::Model(model) = node {
+            let path = registry_path(&model.id).unwrap_or(&model.id);
+            files.insert(
+                format!("assets/{mod_id}/models/custom/{path}.json"),
+                pretty_json(&model_json(project, model)),
+            );
+        }
+    }
+    files
+}
+
 fn item_model_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
     let mod_id = &project.meta.mod_id;
     let mut files = BTreeMap::new();
     for item in sorted_items(project) {
         let path = item_path(item);
+        if let Some(model) = item
+            .model_ref
+            .as_deref()
+            .and_then(|u| project.model_node(u))
+        {
+            files.insert(
+                format!("assets/{mod_id}/models/item/{path}.json"),
+                pretty_json(&model_json(project, model)),
+            );
+            continue;
+        }
         let tex = texture_asset_path(project, &item.texture_ref, "item");
         let json = serde_json::json!({
             "parent": "minecraft:item/generated",
@@ -1961,6 +2083,7 @@ fn api_notes(project: &ModProject) -> String {
         _ => false,
     });
     let has_armor = !project.armor_sets().is_empty();
+    let has_model = project.nodes.values().any(|n| matches!(n, Node::Model(_)));
     if has_tool {
         for api in [
             "`net.minecraft.world.item.ToolMaterial` — custom tier durability, speed, enchantability, repair tag",
@@ -1971,6 +2094,12 @@ fn api_notes(project: &ModProject) -> String {
         ] {
             apis.push(api.to_string());
         }
+    }
+    if has_model {
+        apis.push(
+            "`assets/<mod>/models/` JSON — custom box elements, per-face UV, rotation and display transforms"
+                .to_string(),
+        );
     }
     if has_armor {
         for api in [
@@ -2082,6 +2211,9 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         files.insert(resource(path), bytes);
     }
     for (path, bytes) in armor_asset_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in model_asset_files(project) {
         files.insert(resource(path), bytes);
     }
     for armor in sorted_armor_sets(project) {
@@ -2293,6 +2425,81 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
             assert_eq!(&actual, bytes, "tools golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn model_project_matches_committed_golden_sources() {
+        let project = crate::fixture::model_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/model-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(&actual, bytes, "model golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn custom_model_json_contains_elements_rotation_uv_and_display() {
+        let project = crate::fixture::model_project();
+        let files = project_files(&project).unwrap();
+        let model_text = String::from_utf8(
+            files
+                .get("src/main/resources/assets/firecraft/models/custom/ember_lantern_model.json")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        let model: serde_json::Value = serde_json::from_str(&model_text).unwrap();
+        assert_eq!(model["parent"], "minecraft:item/handheld");
+        assert_eq!(model["textures"]["layer0"], "firecraft:block/ember_crystal");
+        assert_eq!(model["elements"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            model["elements"][0]["faces"]["north"]["uv"],
+            serde_json::json!([0.0, 0.0, 8.0, 8.0])
+        );
+        assert_eq!(model["elements"][1]["rotation"]["axis"], "y");
+        assert_eq!(model["elements"][1]["rotation"]["angle"], 45.0);
+        assert_eq!(
+            model["elements"][1]["rotation"]["origin"],
+            serde_json::json!([8.0, 10.0, 8.0])
+        );
+        assert_eq!(
+            model["display"]["gui"]["rotation"],
+            serde_json::json!([0.0, 45.0, 0.0])
+        );
+        let hand_scale = model["display"]["firstperson_righthand"]["scale"]
+            .as_array()
+            .unwrap();
+        assert!(
+            hand_scale
+                .iter()
+                .all(|v| (v.as_f64().unwrap() - 0.85).abs() < 0.001)
+        );
+        assert_eq!(
+            model["display"]["ground"]["scale"],
+            serde_json::json!([0.5, 0.5, 0.5])
+        );
+        // The item model uses the custom model (no missing-model fallback).
+        let item_model: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/assets/firecraft/models/item/ember_shard.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(item_model, model);
     }
 
     #[test]

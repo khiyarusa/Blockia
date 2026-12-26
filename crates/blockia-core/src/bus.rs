@@ -9,12 +9,12 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
-    PixelPatch, ToolFieldUpdate,
+    ModelFieldUpdate, PixelPatch, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
-    LangEntryNode, ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode,
-    ToolTier, canonical_json, registry_path, validate_registry_id,
+    LangEntryNode, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
+    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -435,6 +435,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "texture" => "بافت",
         "recipe" => "دستور ساخت",
         "armor_set" => "زره کامل",
+        "model" => "مدل",
         _ => "شیء",
     }
 }
@@ -556,6 +557,7 @@ fn apply_step_inner(
                 lore: Vec::new(),
                 tooltip_color: None,
                 texture_ref: None,
+                model_ref: None,
                 creative_tab: project.meta.mod_id.clone(),
             };
             let label_fa = format!("آیتم «{}» ساخته شد", node.display_name());
@@ -636,6 +638,10 @@ fn apply_step_inner(
                     require_texture_ref(project, v, &uuid)?;
                     updated.texture_ref = v.clone();
                 }
+                ItemFieldUpdate::ModelRef(v) => {
+                    require_model_ref(project, v, &uuid)?;
+                    updated.model_ref = v.clone();
+                }
                 ItemFieldUpdate::CreativeTab(v) => {
                     if v.trim().is_empty() {
                         return Err(BusError::requires(
@@ -713,6 +719,7 @@ fn apply_step_inner(
                 loot_ref: None,
                 tags: Vec::new(),
                 texture_ref,
+                model_ref: None,
                 creative_tab: project.meta.mod_id.clone(),
             };
             let label_fa = format!("بلوک «{}» ساخته شد", node.display_name());
@@ -817,6 +824,10 @@ fn apply_step_inner(
                 BlockFieldUpdate::TextureRef(v) => {
                     require_texture_ref(project, v, &uuid)?;
                     updated.texture_ref = v.clone();
+                }
+                BlockFieldUpdate::ModelRef(v) => {
+                    require_model_ref(project, v, &uuid)?;
+                    updated.model_ref = v.clone();
                 }
                 BlockFieldUpdate::CreativeTab(v) => {
                     if v.trim().is_empty() {
@@ -1494,6 +1505,7 @@ fn apply_step_inner(
                 Node::Texture(_) => "texture",
                 Node::Recipe(_) => "recipe",
                 Node::ArmorSet(_) => "armor",
+                Node::Model(_) => "model",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1513,6 +1525,7 @@ fn apply_step_inner(
                 Node::Texture(n) => n.id = new_id.clone(),
                 Node::Recipe(n) => n.id = new_id.clone(),
                 Node::ArmorSet(n) => n.id = new_id.clone(),
+                Node::Model(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
@@ -2209,6 +2222,239 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateModel {
+            id,
+            name_fa,
+            name_en,
+            parent,
+            texture_ref,
+        } => {
+            unique_registry_id(project, "model", &id, None)?;
+            require_mod_namespace(project, &id, "مدل")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم برای مدل بنویس.",
+                    Some("nameFa"),
+                    "model nameFa and nameEn are both empty",
+                ));
+            }
+            let parent = parent.unwrap_or_else(|| "minecraft:block/cube_all".to_string());
+            if validate_registry_id(&parent).is_err() {
+                return Err(BusError::requires(
+                    "والد مدل باید شبیه minecraft:block/cube_all باشه.",
+                    Some("parent"),
+                    format!("invalid model parent {parent:?}"),
+                ));
+            }
+            require_texture_ref(project, &texture_ref, &id)?;
+            let uuid = create_uuid();
+            let node = ModelNode {
+                uuid: uuid.clone(),
+                id,
+                name_fa,
+                name_en,
+                parent,
+                texture_ref,
+                elements: vec![ModelElement::default_cube(
+                    "box_1",
+                    [0.0, 0.0, 0.0],
+                    [16.0, 16.0, 16.0],
+                )],
+                display: Default::default(),
+            };
+            let label_fa = format!("مدل «{}» ساخته شد", node.name_fa.clone());
+            project.nodes.insert(uuid.clone(), Node::Model(node));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AddModelElement {
+            model_uuid,
+            from,
+            to,
+            uv,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            let mut updated = existing.clone();
+            let name = format!("box_{}", updated.elements.len() + 1);
+            let mut element = ModelElement::default_cube(&name, from, to);
+            if let Some(uv) = uv {
+                for face in crate::ir::MODEL_FACES {
+                    element.faces.insert(face.to_string(), uv);
+                }
+            }
+            let index = updated.elements.len();
+            require_model_element(&element, index)?;
+            updated.elements.push(element);
+            let label_fa = format!("جعبهٔ تازه به مدل «{}» اضافه شد", existing.name_fa);
+            project.nodes.insert(model_uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetElementUv {
+            model_uuid,
+            index,
+            face,
+            uv,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            if index >= existing.elements.len() {
+                return Err(BusError::requires(
+                    "این جعبه توی مدل نیست.",
+                    Some("index"),
+                    format!("element index {index} out of range"),
+                ));
+            }
+            if !crate::ir::MODEL_FACES.contains(&face.as_str()) {
+                return Err(BusError::requires(
+                    "ضلع مدل باید یکی از شش ضلع شمال/شرق/جنوب/غرب/بالا/پایین باشه.",
+                    Some("face"),
+                    format!("unknown face {face:?}"),
+                ));
+            }
+            require_uv(&uv, &format!("elements[{index}].faces.{face}"))?;
+            let mut updated = existing.clone();
+            updated.elements[index].faces.insert(face.clone(), uv);
+            let label_fa = format!("UV ضلع {face} مدل «{}» عوض شد", existing.name_fa);
+            project.nodes.insert(model_uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetModelField { uuid, update } => {
+            let Some(existing) = project.model_node(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("model {uuid} not found"),
+                ));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                ModelFieldUpdate::Parent(v) => {
+                    if validate_registry_id(v).is_err() {
+                        return Err(BusError::requires(
+                            "والد مدل باید شبیه minecraft:block/cube_all باشه.",
+                            Some("parent"),
+                            format!("invalid model parent {v:?}"),
+                        ));
+                    }
+                    updated.parent = v.clone();
+                }
+                ModelFieldUpdate::TextureRef(v) => {
+                    if let Some(t) = v {
+                        if !matches!(project.nodes.get(t), Some(Node::Texture(_))) {
+                            return Err(BusError::requires(
+                                "بافت انتخاب‌شده پیدا نشد.",
+                                Some("textureRef"),
+                                format!("texture ref {t} missing"),
+                            ));
+                        }
+                    }
+                    updated.texture_ref = v.clone();
+                }
+                ModelFieldUpdate::Display { target, transform } => {
+                    if !matches!(target.as_str(), "gui" | "hand" | "ground") {
+                        return Err(BusError::requires(
+                            "جای نمایش باید کیف، دست یا زمین باشه.",
+                            Some("display"),
+                            format!("unknown display target {target:?}"),
+                        ));
+                    }
+                    require_transform(transform, target)?;
+                    match target.as_str() {
+                        "gui" => updated.display.gui = transform.clone(),
+                        "hand" => updated.display.hand = transform.clone(),
+                        _ => updated.display.ground = transform.clone(),
+                    }
+                }
+                ModelFieldUpdate::SetElement { index, element } => {
+                    if *index >= existing.elements.len() {
+                        return Err(BusError::requires(
+                            "این جعبه توی مدل نیست.",
+                            Some("index"),
+                            format!("element index {index} out of range"),
+                        ));
+                    }
+                    require_model_element(element, *index)?;
+                    updated.elements[*index] = element.clone();
+                }
+                ModelFieldUpdate::RemoveElement { index } => {
+                    if *index >= existing.elements.len() {
+                        return Err(BusError::requires(
+                            "این جعبه توی مدل نیست.",
+                            Some("index"),
+                            format!("element index {index} out of range"),
+                        ));
+                    }
+                    if existing.elements.len() <= 1 {
+                        return Err(BusError::requires(
+                            "مدل باید حداقل یه جعبه داشته باشه؛ جعبهٔ آخری رو نمی‌شه برداشت.",
+                            Some("elements"),
+                            "cannot remove last model element",
+                        ));
+                    }
+                    updated.elements.remove(*index);
+                }
+            }
+            let label_fa = format!("تنظیم مدل «{}» عوض شد", existing.name_fa);
+            project.nodes.insert(uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreModelState { model } => {
+            let uuid = model.uuid.clone();
+            let Some(existing) = project.model_node(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("model {uuid} not found"),
+                ));
+            };
+            let label_fa = format!("مدل «{}» برگشت", existing.name_fa);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::Model(model.clone()));
+            if project.model_node(&uuid) != Some(&model) {
+                return Err(BusError::ensures(
+                    "برگرداندن مدل انجام نشد.",
+                    None,
+                    "restore model state postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::DeleteNode { uuid } => {
             let Some(existing) = project.nodes.get(&uuid).cloned() else {
                 return Err(BusError::requires(
@@ -2278,6 +2524,171 @@ fn apply_step_inner(
     }
 }
 
+fn require_model_ref(
+    project: &ModProject,
+    value: &Option<String>,
+    node_uuid: &str,
+) -> Result<(), BusError> {
+    if let Some(m) = value {
+        if !matches!(project.nodes.get(m), Some(Node::Model(_))) {
+            return Err(BusError::requires(
+                "مدل انتخاب‌شده پیدا نشد. یه مدل دیگه انتخاب کن.",
+                Some("modelRef"),
+                format!("model ref {m} missing"),
+            )
+            .with_node(node_uuid));
+        }
+    }
+    Ok(())
+}
+
+fn require_uv(uv: &[f32; 4], field: &str) -> Result<(), BusError> {
+    if uv.iter().any(|v| !v.is_finite() || *v < 0.0 || *v > 64.0)
+        || uv[0] >= uv[2]
+        || uv[1] >= uv[3]
+    {
+        return Err(BusError::requires(
+            "UV باید داخل محدودهٔ بافت باشه و نقطهٔ شروعش از پایان کوچک‌تر باشه (۰ تا ۶۴).",
+            Some(field),
+            format!("invalid uv {uv:?} at {field}"),
+        ));
+    }
+    Ok(())
+}
+
+fn require_transform(t: &crate::ir::DisplayTransform, target: &str) -> Result<(), BusError> {
+    for v in t
+        .rotation
+        .iter()
+        .chain(t.translation.iter())
+        .chain(t.scale.iter())
+    {
+        if !v.is_finite() {
+            return Err(BusError::requires(
+                "عددهای جای نمایش باید عدد واقعی باشن.",
+                Some(&format!("display.{target}")),
+                "non-finite display transform",
+            ));
+        }
+    }
+    if t.rotation.iter().any(|v| *v < -180.0 || *v > 180.0) {
+        return Err(BusError::requires(
+            "چرخش نمایش باید بین -۱۸۰ تا ۱۸۰ درجه باشه.",
+            Some(&format!("display.{target}.rotation")),
+            "display rotation outside -180..=180",
+        ));
+    }
+    if t.translation.iter().any(|v| *v < -80.0 || *v > 80.0) {
+        return Err(BusError::requires(
+            "جابه‌جایی نمایش باید بین -۸۰ تا ۸۰ باشه.",
+            Some(&format!("display.{target}.translation")),
+            "display translation outside -80..=80",
+        ));
+    }
+    if t.scale.iter().any(|v| *v < 0.1 || *v > 4.0) {
+        return Err(BusError::requires(
+            "اندازهٔ نمایش باید بین ۰٫۱ تا ۴ باشه.",
+            Some(&format!("display.{target}.scale")),
+            "display scale outside 0.1..=4",
+        ));
+    }
+    Ok(())
+}
+
+fn require_model_element(el: &ModelElement, index: usize) -> Result<(), BusError> {
+    for (i, v) in el.from.iter().enumerate() {
+        if !v.is_finite() || *v < -16.0 || *v > 32.0 {
+            return Err(BusError::requires(
+                "مختصات شروع جعبه باید بین -۱۶ تا ۳۲ باشه (مثل مدل‌های خود ماینکرفت).",
+                Some(&format!("elements[{index}].from")),
+                format!("element from[{i}]={v} outside -16..=32"),
+            ));
+        }
+    }
+    for (i, v) in el.to.iter().enumerate() {
+        if !v.is_finite() || *v < -16.0 || *v > 32.0 {
+            return Err(BusError::requires(
+                "مختصات پایان جعبه باید بین -۱۶ تا ۳۲ باشه (مثل مدل‌های خود ماینکرفت).",
+                Some(&format!("elements[{index}].to")),
+                format!("element to[{i}]={v} outside -16..=32"),
+            ));
+        }
+    }
+    for i in 0..3 {
+        if el.from[i] > el.to[i] {
+            return Err(BusError::requires(
+                "نقطهٔ شروع جعبه نباید از پایان بزرگ‌تر باشه؛ اندازهٔ جعبه باید مثبت باشه.",
+                Some(&format!("elements[{index}].to")),
+                format!("from[{i}] > to[{i}]"),
+            ));
+        }
+    }
+    if let Some(rot) = el.rotation {
+        let non_zero: Vec<(usize, f32)> = rot
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.abs() > 0.001)
+            .map(|(i, v)| (i, *v))
+            .collect();
+        if non_zero.len() > 1 {
+            return Err(BusError::requires(
+                "جاهای مدل ماینکرفت فقط دور یک محور می‌چرخه؛ فقط یکی از سه عدد چرخش رو غیرصفر بذار.",
+                Some(&format!("elements[{index}].rotation")),
+                format!("multiple rotation axes in {rot:?}"),
+            ));
+        }
+        for (_, angle) in non_zero {
+            if ![-45.0, -22.5, 0.0, 22.5, 45.0].contains(&angle) {
+                return Err(BusError::requires(
+                    "چرخش جعبه فقط می‌تونه ۴۵، ۲۲٫۵، ۰، منفی ۲۲٫۵ یا منفی ۴۵ درجه باشه.",
+                    Some(&format!("elements[{index}].rotation")),
+                    format!("rotation angle {angle} not in allowed set"),
+                ));
+            }
+        }
+        let Some(origin) = el.origin else {
+            return Err(BusError::requires(
+                "برای جعبهٔ چرخیده نقطهٔ چرخش (مرکز دوران) هم لازمه.",
+                Some(&format!("elements[{index}].origin")),
+                "rotation without origin",
+            ));
+        };
+        if origin
+            .iter()
+            .any(|v| !v.is_finite() || *v < -16.0 || *v > 32.0)
+        {
+            return Err(BusError::requires(
+                "نقطهٔ چرخش جعبه باید بین -۱۶ تا ۳۲ باشه.",
+                Some(&format!("elements[{index}].origin")),
+                format!("origin {origin:?} outside -16..=32"),
+            ));
+        }
+    } else if let Some(origin) = el.origin {
+        if origin
+            .iter()
+            .any(|v| !v.is_finite() || *v < -16.0 || *v > 32.0)
+        {
+            return Err(BusError::requires(
+                "نقطهٔ چرخش جعبه باید بین -۱۶ تا ۳۲ باشه.",
+                Some(&format!("elements[{index}].origin")),
+                format!("origin {origin:?} outside -16..=32"),
+            ));
+        }
+    }
+    for face in crate::ir::MODEL_FACES {
+        if let Some(uv) = el.faces.get(face) {
+            require_uv(uv, &format!("elements[{index}].faces.{face}"))?;
+        } else {
+            return Err(BusError::requires(
+                format!("UV ضلع {face} جعبه تنظیم نشده."),
+                Some(&format!("elements[{index}].faces.{face}")),
+                format!("missing face uv {face}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn armor_field_fa(update: &ArmorFieldUpdate) -> &'static str {
     match update {
         ArmorFieldUpdate::NameFa(_) => "اسم فارسی",
@@ -2332,6 +2743,7 @@ fn item_field_fa(update: &ItemFieldUpdate) -> &'static str {
         ItemFieldUpdate::Lore(_) => "توضیح آیتم",
         ItemFieldUpdate::TooltipColor(_) => "رنگ اسم",
         ItemFieldUpdate::TextureRef(_) => "بافت",
+        ItemFieldUpdate::ModelRef(_) => "مدل",
         ItemFieldUpdate::CreativeTab(_) => "تب خلاقیت",
     }
 }
@@ -2352,6 +2764,7 @@ fn block_field_fa(update: &BlockFieldUpdate) -> &'static str {
         BlockFieldUpdate::LootRef(_) => "لوت",
         BlockFieldUpdate::Tags(_) => "تگ‌ها",
         BlockFieldUpdate::TextureRef(_) => "بافت",
+        BlockFieldUpdate::ModelRef(_) => "مدل",
         BlockFieldUpdate::CreativeTab(_) => "تب خلاقیت",
     }
 }
@@ -2369,6 +2782,7 @@ fn item_inverse(old: &ItemNode, update: &ItemFieldUpdate) -> ItemFieldUpdate {
             ItemFieldUpdate::TooltipColor(old.tooltip_color.clone())
         }
         ItemFieldUpdate::TextureRef(_) => ItemFieldUpdate::TextureRef(old.texture_ref.clone()),
+        ItemFieldUpdate::ModelRef(_) => ItemFieldUpdate::ModelRef(old.model_ref.clone()),
         ItemFieldUpdate::CreativeTab(_) => ItemFieldUpdate::CreativeTab(old.creative_tab.clone()),
     }
 }
@@ -2391,6 +2805,7 @@ fn block_inverse(old: &BlockNode, update: &BlockFieldUpdate) -> BlockFieldUpdate
         BlockFieldUpdate::LootRef(_) => BlockFieldUpdate::LootRef(old.loot_ref.clone()),
         BlockFieldUpdate::Tags(_) => BlockFieldUpdate::Tags(old.tags.clone()),
         BlockFieldUpdate::TextureRef(_) => BlockFieldUpdate::TextureRef(old.texture_ref.clone()),
+        BlockFieldUpdate::ModelRef(_) => BlockFieldUpdate::ModelRef(old.model_ref.clone()),
         BlockFieldUpdate::CreativeTab(_) => BlockFieldUpdate::CreativeTab(old.creative_tab.clone()),
     }
 }
