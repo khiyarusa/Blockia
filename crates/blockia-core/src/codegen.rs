@@ -537,6 +537,24 @@ pub fn project_block_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
                     result.insert(path, bytes);
                 }
             }
+            if let Some(loot_uuid) = &block.loot_ref {
+                if let Some(Node::LootTable(table)) = project.nodes.get(loot_uuid) {
+                    let mut value = crate::loot::loot_table_json(table, &project.meta.mod_id);
+                    value["random_sequence"] = serde_json::json!(format!(
+                        "{}:blocks/{}",
+                        project.meta.mod_id,
+                        block_path(block)
+                    ));
+                    result.insert(
+                        format!(
+                            "data/{}/loot_table/blocks/{}.json",
+                            project.meta.mod_id,
+                            block_path(block)
+                        ),
+                        pretty_json(&value),
+                    );
+                }
+            }
         }
     }
     for (path, values) in tags {
@@ -2084,6 +2102,7 @@ fn api_notes(project: &ModProject) -> String {
     });
     let has_armor = !project.armor_sets().is_empty();
     let has_model = project.nodes.values().any(|n| matches!(n, Node::Model(_)));
+    let has_loot = !project.loot_tables().is_empty();
     if has_tool {
         for api in [
             "`net.minecraft.world.item.ToolMaterial` — custom tier durability, speed, enchantability, repair tag",
@@ -2094,6 +2113,12 @@ fn api_notes(project: &ModProject) -> String {
         ] {
             apis.push(api.to_string());
         }
+    }
+    if has_loot {
+        apis.push(
+            "`data/<mod>/loot_table/<context>/<id>.json` — pinned 26.4.1 loot pools, weighted item entries, condition/ modifier fields"
+                .to_string(),
+        );
     }
     if has_model {
         apis.push(
@@ -2139,7 +2164,26 @@ Mixins: none.\n",
     )
 }
 
-/// Complete deterministic Fabric mod project (all files, relative paths).
+fn loot_table_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for table in project.loot_tables() {
+        crate::loot::validate_pools(&table.pools)
+            .map_err(|(msg, _, _, detail)| format!("{}: {msg} ({detail})", table.id))?;
+        let path = registry_path(&table.id).unwrap_or(&table.id);
+        let value = crate::loot::loot_table_json(table, mod_id);
+        files.insert(
+            format!(
+                "data/{mod_id}/loot_table/{}/{path}.json",
+                table.context.folder()
+            ),
+            pretty_json(&value),
+        );
+    }
+    Ok(files)
+}
+
+/// Complete deterministic Fabric mod project (all files, relative paths)./// Complete deterministic Fabric mod project (all files, relative paths).
 /// Same IR + same pins always yields byte-identical output.
 pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mod_id = &project.meta.mod_id;
@@ -2228,6 +2272,9 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         );
     }
     for (path, bytes) in recipe_files(project)? {
+        files.insert(resource(path), bytes);
+    }
+    for (path, bytes) in loot_table_files(project)? {
         files.insert(resource(path), bytes);
     }
     for item in sorted_items(project) {
@@ -2425,6 +2472,61 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
             assert_eq!(&actual, bytes, "tools golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn loot_project_matches_committed_golden_sources() {
+        let project = crate::fixture::loot_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/loot-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing golden file {path}"));
+            assert_eq!(&actual, bytes, "loot golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn loot_table_generation_overrides_block_loot_with_weighted_schema() {
+        let project = crate::fixture::loot_project();
+        let files = project_files(&project).unwrap();
+        let block_loot: serde_json::Value = serde_json::from_slice(
+            files
+                .get("src/main/resources/data/firecraft/loot_table/blocks/ember_block.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(block_loot["type"], "minecraft:block");
+        assert_eq!(
+            block_loot["random_sequence"],
+            "firecraft:blocks/ember_block"
+        );
+        let entries = block_loot["pools"][0]["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["name"], "firecraft:ember_shard");
+        assert_eq!(entries[0]["weight"], 3);
+        assert_eq!(entries[1]["name"], "minecraft:coal");
+        assert_eq!(
+            entries[1]["condition"]["type"],
+            "minecraft:killed_by_player"
+        );
+        assert!(files.contains_key(
+            "src/main/resources/data/firecraft/loot_table/blocks/ember_block_loot.json"
+        ));
+        let apis = String::from_utf8(files.get("BLOCKIA-APIS.md").unwrap().clone()).unwrap();
+        assert!(apis.contains("loot_table"));
     }
 
     #[test]

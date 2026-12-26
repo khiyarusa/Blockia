@@ -16,6 +16,8 @@ import type { ExportRequest } from './generated/ExportRequest';
 import type { ExportResponse } from './generated/ExportResponse';
 import type { ExportPreview } from './generated/ExportPreview';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
+import type { LootSimRequest } from './generated/LootSimRequest';
+import type { LootSimResponse } from './generated/LootSimResponse';
 import type { TransactionLabels } from './generated/TransactionLabels';
 import type { Actor } from './generated/Actor';
 
@@ -70,6 +72,7 @@ export const api = {
   loadDemo: () => request<SimpleResponse>('POST', '/demo/load', {}),
   generateTexture: (req: GenerateTextureRequest) =>
     request<ActionResponse>('POST', '/texture/generate', req),
+  simulateLoot: (req: LootSimRequest) => request<LootSimResponse>('POST', '/loot/simulate', req),
   exportPreview: () => request<ExportPreview>('GET', '/export/preview'),
   exportProject: (req: ExportRequest) => request<ExportResponse>('POST', '/export', req),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),

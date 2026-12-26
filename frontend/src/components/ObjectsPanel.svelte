@@ -7,7 +7,7 @@
   import logoUrl from '../assets/brand/logo.svg';
 
   let query = $state('');
-  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe'>('all');
+  let filter = $state<'all' | 'item' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -23,7 +23,8 @@
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
     { id: 'texture', label: 'بافت‌ها' },
-    { id: 'recipe', label: 'دستور ساخت' }
+    { id: 'recipe', label: 'دستور ساخت' },
+    { id: 'loot_table', label: 'لوت‌ها' }
   ] as const;
 
   function faCount(n: number): string {
@@ -74,7 +75,7 @@
       return node.nameFa || node.nameEn || node.id;
     }
     if (node.kind === 'armor_set') return node.nameFa || node.nameEn || node.id;
-    if (node.kind === 'model') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -101,6 +102,8 @@
         return 'زره کامل';
       case 'model':
         return 'مدل';
+      case 'loot_table':
+        return 'جدول لوت';
     }
   }
 
@@ -112,6 +115,7 @@
     else if (node.kind === 'recipe') app.open('recipe');
     else if (node.kind === 'armor_set') app.open('armor');
     else if (node.kind === 'model') app.open('model');
+    else if (node.kind === 'loot_table') app.open('loot');
   }
 
   async function createQuickModel() {
@@ -282,6 +286,8 @@
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}
               <Icon name="model" size={22} />
+            {:else if node.kind === 'loot_table'}
+              <Icon name="loot" size={22} />
             {:else}
               <Icon name={node.kind === 'block' ? 'block' : node.kind === 'lang_entry' ? 'book' : 'item'} size={22} />
             {/if}

@@ -16,4 +16,8 @@ focus: FocusHint | null,
 /**
  * Derived effective tags per block uuid (Rust-computed, view only in UI).
  */
-blockTags: { [key in string]: Array<string> }, lastError: BusError | null, };
+blockTags: { [key in string]: Array<string> }, 
+/**
+ * Derived pinned-schema loot JSON per loot table uuid (view only in UI).
+ */
+lootJson: { [key in string]: string }, lastError: BusError | null, };

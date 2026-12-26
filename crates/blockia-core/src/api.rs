@@ -136,6 +136,8 @@ pub struct Snapshot {
     pub focus: Option<FocusHint>,
     /// Derived effective tags per block uuid (Rust-computed, view only in UI).
     pub block_tags: std::collections::BTreeMap<String, Vec<String>>,
+    /// Derived pinned-schema loot JSON per loot table uuid (view only in UI).
+    pub loot_json: std::collections::BTreeMap<String, String>,
     pub last_error: Option<BusError>,
 }
 
@@ -270,3 +272,40 @@ pub struct ExportPreview {
 
 /// Request shared by the Rust dev server; typed helpers keep serde local.
 pub fn _assert_ts(_: Option<(&Command, &ActionResponse, &Snapshot)>) {}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootSimRequest {
+    pub uuid: String,
+    pub seed: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootSimEntry {
+    pub item: String,
+    pub weight: u32,
+    pub chance_percent: f32,
+    pub min: u32,
+    pub max: u32,
+    pub fortune_bonus: bool,
+    pub silk_touch: bool,
+    pub killed_by_player: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootDrop {
+    pub item: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootSimResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub total_weight: u32,
+    pub entries: Vec<LootSimEntry>,
+    pub sample: Vec<LootDrop>,
+}

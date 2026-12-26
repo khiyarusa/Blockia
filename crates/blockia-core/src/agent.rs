@@ -650,6 +650,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::ToolProfile(_) => "item",
         Node::ArmorSet(_) => "armor",
         Node::Model(_) => "model",
+        Node::LootTable(_) => "loot",
     }
 }
 
@@ -664,6 +665,7 @@ fn describe_node(node: &Node) -> String {
         Node::ToolProfile(t) => format!("tool:{}:{}", t.tool_kind.label_fa(), t.item_uuid),
         Node::ArmorSet(a) => format!("armor:{}", a.id),
         Node::Model(m) => format!("model:{}", m.id),
+        Node::LootTable(t) => format!("loot:{}", t.id),
     }
 }
 
@@ -1573,6 +1575,10 @@ fn project_context(bridge: &Bridge) -> String {
             Node::Model(m) => json!({
                 "kind": "model", "uuid": m.uuid, "id": m.id, "nameFa": m.name_fa,
                 "parent": m.parent, "elements": m.elements.len()
+            }),
+            Node::LootTable(t) => json!({
+                "kind": "loot_table", "uuid": t.uuid, "id": t.id, "nameFa": t.name_fa,
+                "context": t.context, "pools": t.pools.len()
             }),
         };
         nodes.push(value);

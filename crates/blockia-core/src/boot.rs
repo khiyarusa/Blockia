@@ -26,6 +26,7 @@ pub struct LogScan {
     pub done_seen: bool,
     pub mod_loaded: bool,
     pub recipe_error: bool,
+    pub loot_error: bool,
     pub fatal_errors: Vec<String>,
 }
 
@@ -35,6 +36,7 @@ pub fn scan_log_text(lines: &[String], mod_id: &str) -> LogScan {
         done_seen: false,
         mod_loaded: false,
         recipe_error: false,
+        loot_error: false,
         fatal_errors: Vec::new(),
     };
     let loaded_marker = format!("Loaded {mod_id} ");
@@ -54,6 +56,14 @@ pub fn scan_log_text(lines: &[String], mod_id: &str) -> LogScan {
             || lower.contains("parsing error loading recipe")
         {
             scan.recipe_error = lower.contains("recipe") || lower.contains("registries");
+        }
+        if lower.contains("loot table")
+            && (lower.contains("failed")
+                || lower.contains("couldn't parse")
+                || lower.contains("parsing error")
+                || lower.contains("errors in registry"))
+        {
+            scan.loot_error = true;
         }
         if line.contains("Mixin apply failed")
             || line.contains("Failed to start the minecraft server")
@@ -758,7 +768,10 @@ pub fn run_boot_test(
             && log_lines
                 .iter()
                 .any(|l| l.contains("Stopping server") || l.contains("Stopping the server"));
-        let recipe_ok = recipe_commands_ok && !scan.recipe_error && scan.fatal_errors.is_empty();
+        let recipe_ok = recipe_commands_ok
+            && !scan.recipe_error
+            && !scan.loot_error
+            && scan.fatal_errors.is_empty();
         let mod_loaded = scan.mod_loaded;
         let passed = scan.done_seen
             && mod_loaded
@@ -848,6 +861,7 @@ mod tests {
         assert!(scan.done_seen);
         assert!(scan.mod_loaded);
         assert!(!scan.recipe_error);
+        assert!(!scan.loot_error);
         assert!(scan.fatal_errors.is_empty());
     }
 

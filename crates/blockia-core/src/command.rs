@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::ir::{
-    BlockShape, BlockTool, FoodAnimation, FoodEffect, Node, Provenance, Rarity, RecipeType,
-    ToolKind, ToolTier,
+    BlockShape, BlockTool, FoodAnimation, FoodEffect, LootContext, LootPool, Node, Provenance,
+    Rarity, RecipeType, ToolKind, ToolTier,
 };
 use ts_rs::TS;
 
@@ -129,6 +129,15 @@ pub enum ArmorFieldUpdate {
     Layer2(Option<String>),
     TrimNote(String),
     CreativeTab(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum LootFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Context(LootContext),
+    Pools(Vec<LootPool>),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -309,6 +318,35 @@ pub enum Command {
     /// Internal inverse patch: restore a model verbatim.
     RestoreModelState {
         model: crate::ir::ModelNode,
+    },
+    CreateLootTable {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        context: Option<LootContext>,
+    },
+    AddLootEntry {
+        table_uuid: String,
+        item: String,
+        weight: Option<u32>,
+        min: Option<u32>,
+        max: Option<u32>,
+        fortune_bonus: Option<bool>,
+        silk_touch: Option<bool>,
+        killed_by_player: Option<bool>,
+        pool_index: Option<usize>,
+    },
+    SetLootField {
+        uuid: String,
+        update: LootFieldUpdate,
+    },
+    SetLootRawJson {
+        uuid: String,
+        json: String,
+    },
+    /// Internal inverse patch: restore a loot table verbatim.
+    RestoreLootState {
+        table: crate::ir::LootTableNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -652,6 +690,50 @@ impl Command {
                 requires: vec!["model exists"],
                 ensures: vec!["model restored verbatim"],
             },
+            Command::CreateLootTable { .. } => CommandSpec {
+                name_en: "CreateLootTable",
+                label_fa: "جدول لوت ساخته شد",
+                requires: vec!["valid unique loot table id", "context known"],
+                ensures: vec![
+                    "loot table node exists with one default pool",
+                    "inverse removes it",
+                ],
+            },
+            Command::AddLootEntry { .. } => CommandSpec {
+                name_en: "AddLootEntry",
+                label_fa: "ورودی لوت اضافه شد",
+                requires: vec![
+                    "loot table exists",
+                    "pool index exists",
+                    "item id valid, weight 1..=1000, min<=max<=64",
+                ],
+                ensures: vec!["entry appended to pool", "inverse restores previous state"],
+            },
+            Command::SetLootField { .. } => CommandSpec {
+                name_en: "SetLootField",
+                label_fa: "تنظیم جدول لوت عوض شد",
+                requires: vec![
+                    "loot table exists",
+                    "pools/entries valid pinned schema ranges",
+                ],
+                ensures: vec!["loot field updated", "inverse restores previous state"],
+            },
+            Command::SetLootRawJson { .. } => CommandSpec {
+                name_en: "SetLootRawJson",
+                label_fa: "JSON لوت اعمال شد",
+                requires: vec![
+                    "loot table exists",
+                    "raw JSON is valid pinned schema subset",
+                    "unsupported constructs explained in Persian",
+                ],
+                ensures: vec!["cards updated from JSON", "inverse restores previous state"],
+            },
+            Command::RestoreLootState { .. } => CommandSpec {
+                name_en: "RestoreLootState",
+                label_fa: "جدول لوت برگشت",
+                requires: vec!["loot table exists"],
+                ensures: vec!["loot table restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -944,6 +1026,48 @@ impl Command {
             }
             Command::RestoreModelState { model } => {
                 format!("مدل «{}» برگشت", model.name_fa)
+            }
+            Command::CreateLootTable {
+                name_fa, name_en, ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    name_en
+                } else {
+                    name_fa
+                };
+                format!("جدول لوت «{name}» ساخته شد")
+            }
+            Command::AddLootEntry {
+                table_uuid, item, ..
+            } => {
+                let name = project
+                    .loot_table(table_uuid)
+                    .map(|t| t.name_fa.clone())
+                    .unwrap_or_default();
+                format!("ورودی «{item}» به جدول لوت «{name}» اضافه شد")
+            }
+            Command::SetLootField { uuid, update } => {
+                let name = project
+                    .loot_table(uuid)
+                    .map(|t| t.name_fa.clone())
+                    .unwrap_or_default();
+                let field = match update {
+                    LootFieldUpdate::NameFa(_) => "اسم فارسی",
+                    LootFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    LootFieldUpdate::Context(_) => "نوع لوت",
+                    LootFieldUpdate::Pools(_) => "استخرها و ورودی‌ها",
+                };
+                format!("{field} جدول لوت «{name}» عوض شد")
+            }
+            Command::SetLootRawJson { uuid, .. } => {
+                let name = project
+                    .loot_table(uuid)
+                    .map(|t| t.name_fa.clone())
+                    .unwrap_or_default();
+                format!("JSON جدول لوت «{name}» اعمال شد")
+            }
+            Command::RestoreLootState { table } => {
+                format!("جدول لوت «{}» برگشت", table.name_fa)
             }
             Command::DeleteNode { uuid } => {
                 let name = project

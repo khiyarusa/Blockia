@@ -20,6 +20,7 @@ pub mod export;
 pub mod family;
 pub mod fixture;
 pub mod ir;
+pub mod loot;
 pub mod project_io;
 pub mod suggest;
 pub mod texture;
@@ -124,6 +125,8 @@ mod tests {
         api::SuggestIdRequest::export_all(&cfg).expect("export SuggestIdRequest");
         api::SuggestIdResponse::export_all(&cfg).expect("export SuggestIdResponse");
         api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
+        api::LootSimRequest::export_all(&cfg).expect("export LootSimRequest");
+        api::LootSimResponse::export_all(&cfg).expect("export LootSimResponse");
         api::ExportRequest::export_all(&cfg).expect("export ExportRequest");
         api::ExportResponse::export_all(&cfg).expect("export ExportResponse");
         api::AgentRunRequest::export_all(&cfg).expect("export AgentRunRequest");
@@ -134,6 +137,8 @@ mod tests {
         api::ExportPreview::export_all(&cfg).expect("export ExportPreview");
         api::BootRunRequest::export_all(&cfg).expect("export BootRunRequest");
         api::GenerateTextureRequest::export_all(&cfg).expect("export GenerateTextureRequest");
+        api::LootSimRequest::export_all(&cfg).expect("export LootSimRequest");
+        api::LootSimResponse::export_all(&cfg).expect("export LootSimResponse");
     }
 
     #[test]

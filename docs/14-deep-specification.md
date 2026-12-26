@@ -21,7 +21,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | ToolProfile | kind (pickaxe/axe/shovel/hoe/sword/bow/crossbow), tier, mining speed, durability, enchantability, attack damage, attack speed, repair ingredient | form section | `AttachTool, SetToolField` |
 | ArmorSet | material, defense[4], toughness, knockback resist, equip sound, textures per piece, layered sheets, trim note | set form + preview on stand | `CreateArmorSet, SetArmorField` |
 | Recipe | type, pattern/grid or ingredients, result+count, cooking time/xp, group, unlock advancement | visual grid | `CreateRecipe, SetRecipeCell` |
-| LootTable | pools[], entries (item/tag/empty), weights, conditions, functions, context | visual cards | `CreateLootTable, AddLootEntry` |
+| LootTable | context (block/mob/chest/fishing), pools with rolls, item entries (weight, min/max count, fortune bonus, silk touch, killed-by-player), raw JSON round-trip | visual cards + chance % + deterministic preview | `CreateLootTable, AddLootEntry, SetLootField, SetLootRawJson` |
 | Mob | id, names, attributes, hitbox, model ref, animations, sounds, drops loot ref, spawn rules, presets (tame/breed/ride/boss) | form + model editor | `CreateMob, SetMobField` |
 | BehaviorGraph | ordered sentences: trigger, condition, action, cooldown, priority | sentence builder | `AddBehaviorSentence, ReorderBehavior` |
 | Biome | temperature, precipitation, colors, spawns[], features[], music/ambient | form + swatches | `CreateBiome` |
@@ -148,7 +148,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 - Authoring: visual cards; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
-- Commands: `CreateLootTable, AddLootEntry` — each with requires/ensures/inverse and Persian history
+- Commands: `CreateLootTable, AddLootEntry, SetLootField, SetLootRawJson` — each with requires/ensures/inverse and Persian history
   label (docs/01, docs/09).
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the

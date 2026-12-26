@@ -63,6 +63,11 @@
     );
   });
   const familyComplete = $derived(familySiblings.length >= 9);
+  const lootTables = $derived(
+    app
+      .sortedNodes()
+      .filter((n): n is Extract<typeof n, { kind: 'loot_table' }> => n.kind === 'loot_table')
+  );
 
   const tools: { id: BlockTool; label: string }[] = [
     { id: 'none', label: 'با دست هم کنده می‌شه' },
@@ -809,6 +814,23 @@
             bind:value={customTagsDraft} data-field="tags"
             onblur={commitCustomTags}
           />
+        </div>
+        <div class="field">
+          <label for="block-loot">جدول لوت این بلوک</label>
+          <select
+            id="block-loot"
+            class="select"
+            value={block.lootRef ?? ''}
+            onchange={(e) => setField({ field: 'lootRef', value: (e.currentTarget as HTMLSelectElement).value || null })}
+            data-testid="block-loot-ref"
+            data-field="lootRef"
+          >
+            <option value="">خودش یه دونه از خودش می‌ریزه</option>
+            {#each lootTables as lt (lt.uuid)}
+              <option value={lt.uuid}>{lt.nameFa || lt.nameEn || lt.id}</option>
+            {/each}
+          </select>
+          <span class="hint">اگه جدول لوت انتخاب کنی، موقع شکستن این بلوک طبق همون جدول می‌ریزه.</span>
         </div>
         <div class="field">
           <label for="block-tab">تب بخش خلاقیت</label>

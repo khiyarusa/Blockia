@@ -12,7 +12,7 @@ use crate::command::{
 };
 use crate::ir::{
     ArmorPiece, ArmorSetNode, BlockNode, DisplayTransform, FoodEffect, FoodProfileNode, ItemNode,
-    ModProject, ModelElement, ModelNode, Node, Provenance, RecipeType, TextureNode,
+    LootTableNode, ModProject, ModelElement, ModelNode, Node, Provenance, RecipeType, TextureNode,
     ToolProfileNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
@@ -431,15 +431,24 @@ fn validate_block(project: &ModProject, block: &BlockNode, report: &mut Validati
         }
     }
     if let Some(l) = &block.loot_ref {
-        if !project.nodes.contains_key(l) {
-            report.push(issue(
-                Severity::Error,
-                "reference.loot_missing",
-                Some(&block.uuid),
-                "lootRef",
-                "جدول لوتِ این بلوک پیدا نشد. دوباره انتخابش کن.",
-                "block lootRef does not resolve",
-            ));
+        if !matches!(project.nodes.get(l), Some(Node::LootTable(_))) {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "reference.loot_missing",
+                    Some(&block.uuid),
+                    "lootRef",
+                    "جدول لوتِ این بلوک پیدا نشد. دوباره انتخابش کن.",
+                    "block lootRef does not resolve to a LootTable node",
+                )
+                .with_fix(
+                    "جدول لوت رو بردار",
+                    vec![Command::SetBlockField {
+                        uuid: block.uuid.clone(),
+                        update: BlockFieldUpdate::LootRef(None),
+                    }],
+                ),
+            );
         }
     }
     for tag in &block.tags {
@@ -1689,6 +1698,143 @@ fn validate_model(project: &ModProject, model: &ModelNode, report: &mut Validati
     validate_model_display("ground", &model.display.ground, &model.uuid, report);
 }
 
+fn validate_loot_table(project: &ModProject, table: &LootTableNode, report: &mut ValidationReport) {
+    if table.name_fa.trim().is_empty() && table.name_en.trim().is_empty() {
+        report.push(issue(
+            Severity::Error,
+            "identity.name_missing",
+            Some(&table.uuid),
+            "nameFa",
+            "یه اسم برای جدول لوت بنویس.",
+            "loot table nameFa and nameEn are both empty",
+        ));
+    }
+    if let Some((ns, _)) = table.id.split_once(':') {
+        if ns != project.meta.mod_id {
+            report.push(issue(
+                Severity::Error,
+                "identity.namespace",
+                Some(&table.uuid),
+                "id",
+                &format!(
+                    "شناسه باید با اسم مود تو شروع بشه: «{}:…».",
+                    project.meta.mod_id
+                ),
+                &format!(
+                    "loot table namespace {ns:?} != mod id {:?}",
+                    project.meta.mod_id
+                ),
+            ));
+        }
+    }
+    if table.pools.is_empty() || table.pools.len() > 8 {
+        report.push(issue(
+            Severity::Error,
+            "loot.pools_range",
+            Some(&table.uuid),
+            "pools",
+            "جدول لوت باید بین ۱ تا ۸ استخر داشته باشه.",
+            &format!("loot pools count {} outside 1..=8", table.pools.len()),
+        ));
+    }
+    for (pi, pool) in table.pools.iter().enumerate() {
+        if pool.rolls_min == 0 || pool.rolls_max > 16 || pool.rolls_min > pool.rolls_max {
+            report.push(issue(
+                Severity::Error,
+                "loot.rolls_range",
+                Some(&table.uuid),
+                &format!("pools[{pi}].rollsMax"),
+                "تعداد دفعات قرعه باید بین ۱ تا ۱۶ باشه و کمینه از بیشینه بزرگ‌تر نباشه.",
+                &format!(
+                    "loot pool {pi} rolls {}..{} invalid",
+                    pool.rolls_min, pool.rolls_max
+                ),
+            ));
+        }
+        if pool.entries.is_empty() {
+            report.push(issue(
+                Severity::Warning,
+                "loot.pool_empty",
+                Some(&table.uuid),
+                &format!("pools[{pi}].entries"),
+                "این استخر هیچ ورودی‌ای نداره؛ موقع بازی چیزی نمی‌ریزه.",
+                &format!("loot pool {pi} has no entries"),
+            ));
+        }
+        if pool.entries.len() > 64 {
+            report.push(issue(
+                Severity::Error,
+                "loot.entries_count",
+                Some(&table.uuid),
+                &format!("pools[{pi}].entries"),
+                "هر استخر حداکثر ۶۴ ورودی می‌تونه داشته باشه.",
+                &format!("loot pool {pi} has {} entries", pool.entries.len()),
+            ));
+        }
+        for (ei, entry) in pool.entries.iter().enumerate() {
+            let base = format!("pools[{pi}].entries[{ei}]");
+            if validate_registry_id(&entry.item).is_err() {
+                report.push(issue(
+                    Severity::Error,
+                    "loot.item_id",
+                    Some(&table.uuid),
+                    &format!("{base}.item"),
+                    "شناسهٔ آیتم این ورودی لوت درست نیست؛ شکلش باید namespace:name باشه.",
+                    &format!("invalid loot item id {:?}", entry.item),
+                ));
+            } else if entry.item.starts_with(&format!("{}:", project.meta.mod_id)) {
+                let exists = project.item_by_id(&entry.item).is_some()
+                    || project.block_by_id(&entry.item).is_some();
+                if !exists {
+                    report.push(issue(
+                        Severity::Error,
+                        "loot.item_missing",
+                        Some(&table.uuid),
+                        &format!("{base}.item"),
+                        "این آیتم توی پروژه پیدا نشد؛ یکی از آیتم‌ها یا بلوک‌های خودت رو انتخاب کن.",
+                        &format!("loot item {} not found in project", entry.item),
+                    ));
+                }
+            }
+            if !(1..=1000).contains(&entry.weight) {
+                report.push(issue(
+                    Severity::Error,
+                    "numeric.loot_weight",
+                    Some(&table.uuid),
+                    &format!("{base}.weight"),
+                    "وزن ورودی لوت باید بین ۱ تا ۱۰۰۰ باشه؛ شانسش نسبت به بقیه حساب می‌شه.",
+                    &format!("loot weight {} outside 1..=1000", entry.weight),
+                ));
+            }
+            if entry.max > 64 || entry.min > entry.max {
+                report.push(issue(
+                    Severity::Error,
+                    "numeric.loot_count",
+                    Some(&table.uuid),
+                    &format!("{base}.min"),
+                    "تعداد لوت باید بین ۰ تا ۶۴ باشه و کمینه از بیشینه بزرگ‌تر نباشه.",
+                    &format!("loot min {} max {} invalid", entry.min, entry.max),
+                ));
+            }
+            if entry.fortune_bonus
+                && !matches!(
+                    table.context,
+                    crate::ir::LootContext::Block | crate::ir::LootContext::Mob
+                )
+            {
+                report.push(issue(
+                    Severity::Warning,
+                    "loot.fortune_context",
+                    Some(&table.uuid),
+                    &format!("{base}.fortuneBonus"),
+                    "فرچون بیشتر روی بلوک و موجود معنا داره؛ برای صندوق و ماهی‌گیری اثری نداره.",
+                    "fortune bonus on non-block/mob loot context",
+                ));
+            }
+        }
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -1805,6 +1951,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::ToolProfile(tool) => validate_tool(project, tool, &mut report),
             Node::ArmorSet(armor) => validate_armor(project, armor, &mut report),
             Node::Model(model) => validate_model(project, model, &mut report),
+            Node::LootTable(table) => validate_loot_table(project, table, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -2454,6 +2601,140 @@ mod tests {
         // Undo everything: exact canonical JSON restore.
         while bus.can_undo() {
             bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn golden_loot_project_is_clean() {
+        let project = crate::fixture::loot_project();
+        let report = validate_project(&project);
+        assert!(report.errors.is_empty(), "loot errors: {:?}", report.errors);
+        assert!(
+            report.warnings.is_empty(),
+            "loot warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn loot_entries_validate_ranges_and_undo_raw_roundtrip() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::CreateLootTable {
+                id: "firecraft:test_loot".to_string(),
+                name_fa: "لوت آزمایشی".to_string(),
+                name_en: "Test Loot".to_string(),
+                context: Some(crate::ir::LootContext::Chest),
+            },
+            Actor::User,
+        )
+        .expect("create loot table");
+        let table_uuid = bus
+            .project()
+            .loot_tables()
+            .iter()
+            .find(|t| t.id == "firecraft:test_loot")
+            .unwrap()
+            .uuid
+            .clone();
+        assert!(
+            bus.apply(
+                Command::AddLootEntry {
+                    table_uuid: table_uuid.clone(),
+                    item: "minecraft:diamond".into(),
+                    weight: Some(0),
+                    min: None,
+                    max: None,
+                    fortune_bonus: None,
+                    silk_touch: None,
+                    killed_by_player: None,
+                    pool_index: None,
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        assert!(
+            bus.apply(
+                Command::AddLootEntry {
+                    table_uuid: table_uuid.clone(),
+                    item: "minecraft:diamond".into(),
+                    weight: Some(5),
+                    min: Some(4),
+                    max: Some(2),
+                    fortune_bonus: None,
+                    silk_touch: None,
+                    killed_by_player: None,
+                    pool_index: None,
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        bus.apply(
+            Command::AddLootEntry {
+                table_uuid: table_uuid.clone(),
+                item: "minecraft:diamond".into(),
+                weight: Some(5),
+                min: Some(1),
+                max: Some(2),
+                fortune_bonus: Some(true),
+                silk_touch: None,
+                killed_by_player: None,
+                pool_index: None,
+            },
+            Actor::User,
+        )
+        .expect("add loot entry");
+        let raw = crate::loot::loot_table_json(
+            bus.project().loot_table(&table_uuid).unwrap(),
+            "firecraft",
+        )
+        .to_string();
+        bus.apply(
+            Command::SetLootRawJson {
+                uuid: table_uuid.clone(),
+                json: raw,
+            },
+            Actor::User,
+        )
+        .expect("raw roundtrip");
+        let table = bus.project().loot_table(&table_uuid).unwrap();
+        assert_eq!(table.context, crate::ir::LootContext::Chest);
+        assert_eq!(table.pools[0].entries[0].weight, 5);
+        assert!(table.pools[0].entries[0].fortune_bonus);
+        assert!(bus
+            .apply(
+                Command::SetLootRawJson {
+                    uuid: table_uuid.clone(),
+                    json: r#"{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:alternatives","children":[]}]}]}"#.to_string(),
+                },
+                Actor::User,
+            )
+            .is_err());
+        // Validation ranges (inject directly).
+        let mut broken = bus.project().clone();
+        if let Some(Node::LootTable(t)) = broken.nodes.get_mut(&table_uuid) {
+            t.pools[0].entries[0].weight = 0;
+            t.pools[0].entries[0].min = 9;
+            t.pools[0].entries[0].max = 2;
+        }
+        let report = validate_project(&broken);
+        assert!(report.errors.iter().any(|e| e.code == "numeric.loot_weight"
+            && e.field == "pools[0].entries[0].weight"));
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.loot_count" && e.field == "pools[0].entries[0].min")
+        );
+        while bus.can_undo() {
+            bus.undo().expect("undo loot");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }

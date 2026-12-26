@@ -57,6 +57,7 @@ fn main() {
     let mut armor_demo = false;
     let mut family_demo = false;
     let mut model_demo = false;
+    let mut loot_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -89,6 +90,9 @@ fn main() {
             "--model-demo" => {
                 model_demo = true;
             }
+            "--loot-demo" => {
+                loot_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -101,7 +105,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if model_demo {
+    let mut bridge = if loot_demo {
+        Bridge::new_loot_demo()
+    } else if model_demo {
         Bridge::new_model_demo()
     } else if family_demo {
         Bridge::new_family_demo()

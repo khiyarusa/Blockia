@@ -19,6 +19,7 @@
   import HungerBar from './components/HungerBar.svelte';
   import ArmorPanel from './components/ArmorPanel.svelte';
   import ModelPanel from './components/ModelPanel.svelte';
+  import LootPanel from './components/LootPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -26,6 +27,7 @@
     { id: 'objects', icon: 'cube', label: 'شیءها' },
     { id: 'painter', icon: 'texture', label: 'بافت‌ها' },
     { id: 'recipe', icon: 'recipe', label: 'دستور ساخت' },
+    { id: 'loot', icon: 'loot', label: 'جدول لوت' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -38,6 +40,7 @@
     item: { title: 'ساخت آیتم', icon: 'item' },
     armor: { title: 'زره کامل', icon: 'armor' },
     model: { title: 'ویرایش مدل جعبه‌ای', icon: 'model' },
+    loot: { title: 'جدول لوت', icon: 'loot' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -94,7 +97,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -121,6 +124,8 @@
         return 'زره کامل';
       case 'model':
         return 'مدل';
+      case 'loot_table':
+        return 'جدول لوت';
     }
   }
 
@@ -284,7 +289,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -454,6 +459,8 @@
             <ArmorPanel />
           {:else if app.screen === 'model'}
             <ModelPanel />
+          {:else if app.screen === 'loot'}
+            <LootPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

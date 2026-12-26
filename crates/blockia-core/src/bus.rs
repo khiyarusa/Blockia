@@ -9,12 +9,13 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate,
-    ModelFieldUpdate, PixelPatch, ToolFieldUpdate,
+    LootFieldUpdate, ModelFieldUpdate, PixelPatch, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode,
-    LangEntryNode, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
-    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, ModProject, ModelElement,
+    ModelNode, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolProfileNode, ToolTier,
+    canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -436,6 +437,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "recipe" => "دستور ساخت",
         "armor_set" => "زره کامل",
         "model" => "مدل",
+        "loot_table" => "جدول لوت",
         _ => "شیء",
     }
 }
@@ -801,11 +803,11 @@ fn apply_step_inner(
                 BlockFieldUpdate::BlockstateProps(v) => updated.blockstate_props = v.clone(),
                 BlockFieldUpdate::LootRef(v) => {
                     if let Some(l) = v {
-                        if !project.nodes.contains_key(l) {
+                        if !matches!(project.nodes.get(l), Some(Node::LootTable(_))) {
                             return Err(BusError::requires(
                                 "جدول لوت انتخاب‌شده پیدا نشد.",
                                 Some("lootRef"),
-                                format!("loot ref {l} missing"),
+                                format!("loot ref {l} missing or not a LootTable"),
                             ));
                         }
                     }
@@ -1506,6 +1508,7 @@ fn apply_step_inner(
                 Node::Recipe(_) => "recipe",
                 Node::ArmorSet(_) => "armor",
                 Node::Model(_) => "model",
+                Node::LootTable(_) => "loot",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -1526,6 +1529,7 @@ fn apply_step_inner(
                 Node::Recipe(n) => n.id = new_id.clone(),
                 Node::ArmorSet(n) => n.id = new_id.clone(),
                 Node::Model(n) => n.id = new_id.clone(),
+                Node::LootTable(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
@@ -2451,6 +2455,187 @@ fn apply_step_inner(
             Ok(AppliedStep {
                 command: forward.clone(),
                 inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::CreateLootTable {
+            id,
+            name_fa,
+            name_en,
+            context,
+        } => {
+            unique_registry_id(project, "loot_table", &id, None)?;
+            require_mod_namespace(project, &id, "جدول لوت")?;
+            if name_fa.trim().is_empty() && name_en.trim().is_empty() {
+                return Err(BusError::requires(
+                    "یه اسم برای جدول لوت بنویس.",
+                    Some("nameFa"),
+                    "loot table nameFa and nameEn are both empty",
+                ));
+            }
+            let uuid = create_uuid();
+            let node = LootTableNode {
+                uuid: uuid.clone(),
+                id,
+                name_fa,
+                name_en,
+                context: context.unwrap_or(LootContext::Block),
+                pools: vec![LootPool::default_pool()],
+            };
+            let label_fa = format!("جدول لوت «{}» ساخته شد", node.name_fa);
+            project.nodes.insert(uuid.clone(), Node::LootTable(node));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AddLootEntry {
+            table_uuid,
+            item,
+            weight,
+            min,
+            max,
+            fortune_bonus,
+            silk_touch,
+            killed_by_player,
+            pool_index,
+        } => {
+            let Some(existing) = project.loot_table(&table_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این جدول لوت پیدا نشد؛ شاید حذف شده.",
+                    Some("tableUuid"),
+                    format!("loot table {table_uuid} not found"),
+                ));
+            };
+            let pi = pool_index.unwrap_or(0);
+            if pi >= existing.pools.len() {
+                return Err(BusError::requires(
+                    "این استخر توی جدول لوت نیست.",
+                    Some("poolIndex"),
+                    format!("pool index {pi} out of range"),
+                ));
+            }
+            let entry = LootEntry {
+                item: item.clone(),
+                weight: weight.unwrap_or(1),
+                min: min.unwrap_or(1),
+                max: max.unwrap_or(1),
+                fortune_bonus: fortune_bonus.unwrap_or(false),
+                silk_touch: silk_touch.unwrap_or(false),
+                killed_by_player: killed_by_player.unwrap_or(false),
+            };
+            crate::loot::validate_loot_entry(&entry).map_err(|(msg, field, detail)| {
+                BusError::requires(msg, Some(field), format!("loot pool {pi}: {detail}"))
+            })?;
+            let mut updated = existing.clone();
+            updated.pools[pi].entries.push(entry);
+            crate::loot::validate_pools(&updated.pools)
+                .map_err(|(msg, field, _, detail)| BusError::requires(msg, Some(&field), detail))?;
+            let label_fa = format!("ورودی «{item}» به جدول لوت «{}» اضافه شد", existing.name_fa);
+            project.nodes.insert(table_uuid, Node::LootTable(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreLootState { table: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetLootField { uuid, update } => {
+            let Some(existing) = project.loot_table(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این جدول لوت پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("loot table {uuid} not found"),
+                ));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                LootFieldUpdate::NameFa(v) => {
+                    if v.trim().is_empty() && updated.name_en.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم جدول لوت نمی‌تونه خالی باشه.",
+                            Some("nameFa"),
+                            "loot nameFa empty while nameEn empty",
+                        ));
+                    }
+                    updated.name_fa = v.clone();
+                }
+                LootFieldUpdate::NameEn(v) => {
+                    if v.trim().is_empty() && updated.name_fa.trim().is_empty() {
+                        return Err(BusError::requires(
+                            "اسم انگلیسی جدول لوت نمی‌تونه خالی باشه.",
+                            Some("nameEn"),
+                            "loot nameEn empty while nameFa empty",
+                        ));
+                    }
+                    updated.name_en = v.clone();
+                }
+                LootFieldUpdate::Context(c) => updated.context = *c,
+                LootFieldUpdate::Pools(pools) => {
+                    crate::loot::validate_pools(pools).map_err(|(msg, field, _, detail)| {
+                        BusError::requires(msg, Some(&field), detail)
+                    })?;
+                    updated.pools = pools.clone();
+                }
+            }
+            let label_fa = format!("تنظیم جدول لوت «{}» عوض شد", existing.name_fa);
+            project.nodes.insert(uuid, Node::LootTable(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreLootState { table: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetLootRawJson { uuid, json } => {
+            let Some(existing) = project.loot_table(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این جدول لوت پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("loot table {uuid} not found"),
+                ));
+            };
+            let (context, pools) = crate::loot::parse_raw_loot_json(&json).map_err(|msg| {
+                BusError::requires(msg, Some("rawJson"), "raw loot JSON rejected")
+            })?;
+            let mut updated = existing.clone();
+            updated.context = context;
+            updated.pools = pools;
+            let label_fa = format!("JSON جدول لوت «{}» اعمال شد", existing.name_fa);
+            project.nodes.insert(uuid, Node::LootTable(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreLootState { table: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreLootState { table } => {
+            let uuid = table.uuid.clone();
+            let Some(existing) = project.loot_table(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این جدول لوت پیدا نشد؛ شاید حذف شده.",
+                    Some("uuid"),
+                    format!("loot table {uuid} not found"),
+                ));
+            };
+            let label_fa = format!("جدول لوت «{}» برگشت", existing.name_fa);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::LootTable(table.clone()));
+            if project.loot_table(&uuid) != Some(&table) {
+                return Err(BusError::ensures(
+                    "برگرداندن جدول لوت انجام نشد.",
+                    None,
+                    "restore loot state postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreLootState { table: existing },
                 label_fa,
                 label_en: spec.name_en.to_string(),
             })

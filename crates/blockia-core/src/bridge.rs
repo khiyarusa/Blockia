@@ -55,6 +55,10 @@ impl Bridge {
         Self::with_project(crate::fixture::model_project())
     }
 
+    pub fn new_loot_demo() -> Self {
+        Self::with_project(crate::fixture::loot_project())
+    }
+
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
         let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =
@@ -330,6 +334,17 @@ impl Bridge {
                 );
             }
         }
+        let mut loot_json = std::collections::BTreeMap::new();
+        for table in project.loot_tables() {
+            loot_json.insert(
+                table.uuid.clone(),
+                serde_json::to_string_pretty(&crate::loot::loot_table_json(
+                    table,
+                    &project.meta.mod_id,
+                ))
+                .unwrap_or_default(),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -345,6 +360,7 @@ impl Bridge {
             boot: self.boot.clone(),
             focus: self.focus.clone(),
             block_tags,
+            loot_json,
             last_error: self.last_error.clone(),
         }
     }
@@ -450,6 +466,66 @@ impl Bridge {
                     Err(e) => (400, json!({"error": e.to_string()})),
                 }
             }
+            ("POST", "/api/loot/simulate") => match serde_json::from_str::<LootSimRequest>(body) {
+                Ok(req) => {
+                    if let Some(table) = self.bus.project().loot_table(&req.uuid) {
+                        let (total_weight, chances, drops) =
+                            crate::loot::simulate(table, req.seed.unwrap_or(42));
+                        let mut entries = Vec::new();
+                        for (pi, pool) in table.pools.iter().enumerate() {
+                            for (ei, e) in pool.entries.iter().enumerate() {
+                                let pct = chances
+                                    .iter()
+                                    .find(|(p, i, _)| *p == pi && *i == ei)
+                                    .map(|(_, _, pct)| *pct)
+                                    .unwrap_or(0.0);
+                                entries.push(LootSimEntry {
+                                    item: e.item.clone(),
+                                    weight: e.weight,
+                                    chance_percent: pct,
+                                    min: e.min,
+                                    max: e.max,
+                                    fortune_bonus: e.fortune_bonus,
+                                    silk_touch: e.silk_touch,
+                                    killed_by_player: e.killed_by_player,
+                                });
+                            }
+                        }
+                        let sample: Vec<LootDrop> = drops
+                            .into_iter()
+                            .map(|(item, count)| LootDrop { item, count })
+                            .collect();
+                        (
+                            200,
+                            serde_json::to_value(LootSimResponse {
+                                ok: true,
+                                message_fa: format!(
+                                    "شبیه‌سازی قرعه با دانهٔ {} انجام شد؛ {} آیتم درآمد.",
+                                    req.seed.unwrap_or(42),
+                                    sample.len()
+                                ),
+                                total_weight,
+                                entries,
+                                sample,
+                            })
+                            .unwrap(),
+                        )
+                    } else {
+                        (
+                            200,
+                            serde_json::to_value(LootSimResponse {
+                                ok: false,
+                                message_fa: "این جدول لوت پیدا نشد.".to_string(),
+                                total_weight: 0,
+                                entries: vec![],
+                                sample: vec![],
+                            })
+                            .unwrap(),
+                        )
+                    }
+                }
+                Err(e) => (400, json!({"error": e.to_string()})),
+            },
             ("GET", "/api/export/preview") => {
                 let preview = self.export_preview();
                 (200, serde_json::to_value(preview).unwrap())

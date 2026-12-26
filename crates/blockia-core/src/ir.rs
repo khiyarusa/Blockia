@@ -633,6 +633,113 @@ impl ModelNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum LootContext {
+    Block,
+    Mob,
+    Chest,
+    Fishing,
+}
+
+impl LootContext {
+    pub fn type_id(self) -> &'static str {
+        match self {
+            LootContext::Block => "minecraft:block",
+            LootContext::Mob => "minecraft:entity",
+            LootContext::Chest => "minecraft:chest",
+            LootContext::Fishing => "minecraft:fishing",
+        }
+    }
+
+    pub fn folder(self) -> &'static str {
+        match self {
+            LootContext::Block => "blocks",
+            LootContext::Mob => "entities",
+            LootContext::Chest => "chests",
+            LootContext::Fishing => "gameplay/fishing",
+        }
+    }
+
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            LootContext::Block => "بلوک",
+            LootContext::Mob => "موجود",
+            LootContext::Chest => "صندوق",
+            LootContext::Fishing => "ماهی‌گیری",
+        }
+    }
+
+    pub fn from_type_id(id: &str) -> Option<Self> {
+        match id {
+            "minecraft:block" => Some(LootContext::Block),
+            "minecraft:entity" => Some(LootContext::Mob),
+            "minecraft:chest" => Some(LootContext::Chest),
+            "minecraft:fishing" => Some(LootContext::Fishing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootEntry {
+    pub item: String,
+    /// Relative weight among entries in the pool (1..=1000).
+    pub weight: u32,
+    pub min: u32,
+    pub max: u32,
+    /// Adds a fortune bonus (`apply_bonus` ore_drops) to the drop.
+    pub fortune_bonus: bool,
+    /// Requires silk touch (`tool/can_silk_touch`).
+    pub silk_touch: bool,
+    /// Only drops when killed by a player.
+    pub killed_by_player: bool,
+}
+
+impl LootEntry {
+    pub fn default_for(item: &str) -> Self {
+        Self {
+            item: item.to_string(),
+            weight: 1,
+            min: 1,
+            max: 1,
+            fortune_bonus: false,
+            silk_touch: false,
+            killed_by_player: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootPool {
+    pub rolls_min: u8,
+    pub rolls_max: u8,
+    pub entries: Vec<LootEntry>,
+}
+
+impl LootPool {
+    pub fn default_pool() -> Self {
+        Self {
+            rolls_min: 1,
+            rolls_max: 1,
+            entries: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LootTableNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub context: LootContext,
+    pub pools: Vec<LootPool>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -654,6 +761,7 @@ pub enum Node {
     ToolProfile(ToolProfileNode),
     ArmorSet(ArmorSetNode),
     Model(ModelNode),
+    LootTable(LootTableNode),
 }
 
 impl Node {
@@ -668,6 +776,7 @@ impl Node {
             Node::ToolProfile(n) => &n.uuid,
             Node::ArmorSet(n) => &n.uuid,
             Node::Model(n) => &n.uuid,
+            Node::LootTable(n) => &n.uuid,
         }
     }
 
@@ -682,6 +791,7 @@ impl Node {
             Node::ToolProfile(n) => &n.item_uuid,
             Node::ArmorSet(n) => &n.id,
             Node::Model(n) => &n.id,
+            Node::LootTable(n) => &n.id,
         }
     }
 
@@ -696,6 +806,7 @@ impl Node {
             Node::ToolProfile(_) => "tool_profile",
             Node::ArmorSet(_) => "armor_set",
             Node::Model(_) => "model",
+            Node::LootTable(_) => "loot_table",
         }
     }
 
@@ -710,6 +821,7 @@ impl Node {
             Node::ToolProfile(_) => "ابزار",
             Node::ArmorSet(_) => "زره کامل",
             Node::Model(_) => "مدل",
+            Node::LootTable(_) => "جدول لوت",
         }
     }
 
@@ -736,6 +848,7 @@ impl Node {
             Node::ToolProfile(n) => format!("{} {}", n.tool_kind.label_fa(), n.item_uuid),
             Node::ArmorSet(n) => n.display_name(),
             Node::Model(n) => n.name_fa.clone(),
+            Node::LootTable(n) => n.name_fa.clone(),
         }
     }
 }
@@ -837,6 +950,23 @@ impl ModProject {
             Node::ToolProfile(t) if t.item_uuid == item_uuid => Some(t),
             _ => None,
         })
+    }
+
+    pub fn loot_table(&self, uuid: &str) -> Option<&LootTableNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::LootTable(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn loot_tables(&self) -> Vec<&LootTableNode> {
+        self.nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::LootTable(t) => Some(t),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn model_node(&self, uuid: &str) -> Option<&ModelNode> {

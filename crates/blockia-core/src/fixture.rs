@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 
 use crate::ir::{
     ArmorSetNode, BlockNode, BlockShape, BlockTool, DisplayTransform, FoodAnimation, FoodEffect,
-    FoodProfileNode, ItemNode, LangEntryNode, ModProject, ModelDisplay, ModelElement, ModelNode,
-    Node, ProjectMeta, Provenance, Rarity, RecipeNode, RecipeType, TextureNode, ToolKind,
-    ToolProfileNode, ToolTier,
+    FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
+    ModProject, ModelDisplay, ModelElement, ModelNode, Node, ProjectMeta, Provenance, Rarity,
+    RecipeNode, RecipeType, TextureNode, ToolKind, ToolProfileNode, ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -651,6 +651,55 @@ pub fn model_project() -> ModProject {
     project.nodes.insert(model.uuid.clone(), Node::Model(model));
     if let Some(Node::Item(item)) = project.nodes.get_mut(&fixed_item_uuid()) {
         item.model_ref = Some(model_uuid);
+    }
+    project
+}
+
+pub fn fixed_loot_uuid() -> String {
+    "f1111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Golden loot mod: the ember block uses a custom weighted loot table with a
+/// fortune bonus entry and a killed-by-player condition.
+pub fn loot_project() -> ModProject {
+    let mut project = slice_project();
+    let loot_uuid = fixed_loot_uuid();
+    let table = LootTableNode {
+        uuid: loot_uuid.clone(),
+        id: "firecraft:ember_block_loot".to_string(),
+        name_fa: "لوت بلوک اخگر".to_string(),
+        name_en: "Ember Block Loot".to_string(),
+        context: LootContext::Block,
+        pools: vec![LootPool {
+            rolls_min: 1,
+            rolls_max: 1,
+            entries: vec![
+                LootEntry {
+                    item: "firecraft:ember_shard".to_string(),
+                    weight: 3,
+                    min: 1,
+                    max: 2,
+                    fortune_bonus: true,
+                    silk_touch: false,
+                    killed_by_player: false,
+                },
+                LootEntry {
+                    item: "minecraft:coal".to_string(),
+                    weight: 1,
+                    min: 1,
+                    max: 1,
+                    fortune_bonus: false,
+                    silk_touch: false,
+                    killed_by_player: true,
+                },
+            ],
+        }],
+    };
+    project
+        .nodes
+        .insert(loot_uuid.clone(), Node::LootTable(table));
+    if let Some(Node::Block(block)) = project.nodes.get_mut(&fixed_block_uuid()) {
+        block.loot_ref = Some(loot_uuid);
     }
     project
 }
