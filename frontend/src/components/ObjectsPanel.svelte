@@ -53,7 +53,9 @@
   });
 
   function nodeId(node: Node): string {
-    return node.kind === 'lang_entry' ? node.key : node.id;
+    if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return node.itemUuid;
+    return node.id;
   }
 
   function nodeName(node: Node): string {
@@ -61,6 +63,7 @@
       return node.nameFa || node.nameEn || node.id;
     }
     if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return 'غذا';
     return node.id;
   }
 
@@ -76,6 +79,8 @@
         return 'دستور ساخت';
       case 'lang_entry':
         return 'متن زبان';
+      case 'food_profile':
+        return 'غذا';
     }
   }
 

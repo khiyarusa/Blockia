@@ -227,6 +227,66 @@ impl RecipeNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FoodAnimation {
+    Eat,
+    Drink,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FoodEffect {
+    /// Vanilla effect id, e.g. `minecraft:regeneration`.
+    pub effect: String,
+    pub duration_ticks: u32,
+    pub amplifier: u8,
+    pub chance: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FoodProfileNode {
+    pub uuid: NodeId,
+    pub item_uuid: NodeId,
+    /// Hunger points restored, 0..=20 (shown as 10 drumstick icons).
+    pub hunger: u8,
+    /// Hidden saturation points, 0..=20 (visual bar in the form).
+    pub saturation: f32,
+    pub eat_ticks: u16,
+    pub always_edible: bool,
+    pub effects: Vec<FoodEffect>,
+    pub container_return: Option<String>,
+    pub animation: FoodAnimation,
+    pub sound: String,
+    pub consume_particles: bool,
+}
+
+impl FoodProfileNode {
+    pub fn default_for(item_uuid: &str) -> Self {
+        Self {
+            uuid: uuid::Uuid::new_v4().to_string(),
+            item_uuid: item_uuid.to_string(),
+            hunger: 6,
+            saturation: 6.0,
+            eat_ticks: 32,
+            always_edible: false,
+            effects: Vec::new(),
+            container_return: None,
+            animation: FoodAnimation::Eat,
+            sound: "generic_eat".to_string(),
+            consume_particles: true,
+        }
+    }
+
+    pub fn animation_fa(&self) -> &'static str {
+        match self.animation {
+            FoodAnimation::Eat => "خوردن",
+            FoodAnimation::Drink => "نوشیدن",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -244,6 +304,7 @@ pub enum Node {
     Texture(TextureNode),
     Recipe(RecipeNode),
     LangEntry(LangEntryNode),
+    FoodProfile(FoodProfileNode),
 }
 
 impl Node {
@@ -254,6 +315,7 @@ impl Node {
             Node::Texture(n) => &n.uuid,
             Node::Recipe(n) => &n.uuid,
             Node::LangEntry(n) => &n.uuid,
+            Node::FoodProfile(n) => &n.uuid,
         }
     }
 
@@ -264,6 +326,7 @@ impl Node {
             Node::Texture(n) => &n.id,
             Node::Recipe(n) => &n.id,
             Node::LangEntry(n) => &n.key,
+            Node::FoodProfile(n) => &n.item_uuid,
         }
     }
 
@@ -274,6 +337,7 @@ impl Node {
             Node::Texture(_) => "texture",
             Node::Recipe(_) => "recipe",
             Node::LangEntry(_) => "lang_entry",
+            Node::FoodProfile(_) => "food_profile",
         }
     }
 
@@ -284,6 +348,7 @@ impl Node {
             Node::Texture(_) => "بافت",
             Node::Recipe(_) => "دستور ساخت",
             Node::LangEntry(_) => "متن زبان",
+            Node::FoodProfile(_) => "غذا",
         }
     }
 
@@ -306,6 +371,7 @@ impl Node {
             Node::Texture(n) => n.id.clone(),
             Node::Recipe(n) => n.id.clone(),
             Node::LangEntry(n) => n.key.clone(),
+            Node::FoodProfile(n) => format!("غذای {}", n.item_uuid),
         }
     }
 }
@@ -379,6 +445,20 @@ impl ModProject {
             Some(Node::LangEntry(l)) => Some(l),
             _ => None,
         }
+    }
+
+    pub fn food_profile(&self, uuid: &str) -> Option<&FoodProfileNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::FoodProfile(f)) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn food_for_item(&self, item_uuid: &str) -> Option<&FoodProfileNode> {
+        self.nodes.values().find_map(|n| match n {
+            Node::FoodProfile(f) if f.item_uuid == item_uuid => Some(f),
+            _ => None,
+        })
     }
 
     /// Derived lang map: item/block names plus explicit LangEntry nodes.

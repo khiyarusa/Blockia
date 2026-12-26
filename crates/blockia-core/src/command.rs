@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ir::{BlockShape, BlockTool, Node, Provenance, Rarity, RecipeType, ToolTier};
+use crate::ir::{
+    BlockShape, BlockTool, FoodAnimation, FoodEffect, Node, Provenance, Rarity, RecipeType,
+    ToolTier,
+};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -84,6 +87,20 @@ pub enum BlockFieldUpdate {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum FoodFieldUpdate {
+    Hunger(u8),
+    Saturation(f32),
+    EatTicks(u16),
+    AlwaysEdible(bool),
+    Effects(Vec<FoodEffect>),
+    ContainerReturn(Option<String>),
+    Animation(FoodAnimation),
+    Sound(String),
+    ConsumeParticles(bool),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "cmd", rename_all_fields = "camelCase")]
 pub enum Command {
     CreateItem {
@@ -154,6 +171,22 @@ pub enum Command {
         key: String,
         fa: String,
         en: String,
+    },
+    /// Attach a FoodProfile node to an existing item (defaults are
+    /// beginner-friendly: 6 hunger, 6 saturation, 1.6s eat).
+    AttachFood {
+        item_uuid: String,
+        hunger: Option<u8>,
+        saturation: Option<f32>,
+        eat_ticks: Option<u16>,
+    },
+    SetFoodField {
+        uuid: String,
+        update: FoodFieldUpdate,
+    },
+    /// Internal inverse patch: restore a food profile verbatim.
+    RestoreFoodState {
+        food: crate::ir::FoodProfileNode,
     },
     RenameRegistryId {
         uuid: String,
@@ -328,6 +361,39 @@ impl Command {
                 ],
                 ensures: vec!["all references resolve", "lang keys rewritten"],
             },
+            Command::AttachFood { .. } => CommandSpec {
+                name_en: "AttachFood",
+                label_fa: "غذا به آیتم اضافه شد",
+                requires: vec![
+                    "item exists",
+                    "item has no food profile yet",
+                    "hunger 0..=20, saturation 0..=20, eat ticks 1..=200",
+                ],
+                ensures: vec![
+                    "food profile node exists linked to item",
+                    "inverse removes the profile exactly",
+                ],
+            },
+            Command::SetFoodField { .. } => CommandSpec {
+                name_en: "SetFoodField",
+                label_fa: "تنظیم غذای آیتم عوض شد",
+                requires: vec![
+                    "food profile exists",
+                    "field value in range",
+                    "effect id known, duration 20..=72000, amplifier 0..=4, chance 0..=1",
+                    "container item resolves when set",
+                ],
+                ensures: vec![
+                    "food field has new value",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::RestoreFoodState { .. } => CommandSpec {
+                name_en: "RestoreFoodState",
+                label_fa: "غذای آیتم برگشت",
+                requires: vec!["food profile exists"],
+                ensures: vec!["food profile restored verbatim"],
+            },
             Command::DeleteNode { .. } => CommandSpec {
                 name_en: "DeleteNode",
                 label_fa: "حذف شد",
@@ -462,6 +528,40 @@ impl Command {
                     .map(|n| n.registry_id().to_string())
                     .unwrap_or_default();
                 format!("شناسهٔ «{old}» شد «{new_id}»")
+            }
+            Command::AttachFood { item_uuid, .. } => {
+                let name = project
+                    .item(item_uuid)
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                format!("آیتم «{name}» غذا شد")
+            }
+            Command::SetFoodField { uuid, update } => {
+                let name = project
+                    .food_profile(uuid)
+                    .and_then(|f| project.item(&f.item_uuid))
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    FoodFieldUpdate::Hunger(_) => "گرسنگی",
+                    FoodFieldUpdate::Saturation(_) => "سیری",
+                    FoodFieldUpdate::EatTicks(_) => "مدت خوردن",
+                    FoodFieldUpdate::AlwaysEdible(_) => "همیشه قابل خوردن",
+                    FoodFieldUpdate::Effects(_) => "افکت‌ها",
+                    FoodFieldUpdate::ContainerReturn(_) => "ظرف باقی‌مانده",
+                    FoodFieldUpdate::Animation(_) => "حرکت خوردن",
+                    FoodFieldUpdate::Sound(_) => "صدای خوردن",
+                    FoodFieldUpdate::ConsumeParticles(_) => "ذره‌های خوردن",
+                };
+                format!("{field} غذای «{name}» عوض شد")
+            }
+            Command::RestoreFoodState { food } => {
+                let name = project
+                    .food_profile(&food.uuid)
+                    .and_then(|f| project.item(&f.item_uuid))
+                    .map(|i| i.display_name())
+                    .unwrap_or_default();
+                format!("غذای «{name}» برگشت")
             }
             Command::DeleteNode { uuid } => {
                 let name = project

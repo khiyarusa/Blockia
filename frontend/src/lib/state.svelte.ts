@@ -26,7 +26,9 @@ export interface ToastState {
 }
 
 export function registryId(node: Node): string {
-  return node.kind === 'lang_entry' ? node.key : node.id;
+  if (node.kind === 'lang_entry') return node.key;
+  if (node.kind === 'food_profile') return node.itemUuid;
+  return node.id;
 }
 
 class AppStore {
@@ -101,7 +103,9 @@ class AppStore {
   }
 
   sortedNodes(): Node[] {
-    const nodes = this.snapshot ? Object.values(this.snapshot.project.nodes) : [];
+    const nodes = this.snapshot
+      ? Object.values(this.snapshot.project.nodes).filter((n) => n.kind !== 'food_profile')
+      : [];
     const order: Record<string, number> = {
       item: 0,
       block: 1,

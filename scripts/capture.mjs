@@ -128,6 +128,32 @@ const scenarios = [
       { cmd: 'SetBlockField', uuid: '22222222-2222-4222-8222-222222222222', update: { field: 'mapColor', value: 'weirdcolor' } }
     ]
   },
+  {
+    name: 'stage11-food-1280x800',
+    width: 1280,
+    height: 800,
+    food: true,
+    screen: 'item',
+    select: 'firekitchen:ember_stew',
+    actions: [{ click: '[data-testid="food-advanced"]' }, { wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="food-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage11-food-1024x640',
+    width: 1024,
+    height: 640,
+    food: true,
+    screen: 'item',
+    select: 'firekitchen:ember_stew',
+    actions: [{ click: '[data-testid="food-advanced"]' }, { wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="food-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
   { name: 'stage05-painter-1280x800', width: 1280, height: 800, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   { name: 'stage05-painter-1024x640', width: 1024, height: 640, demo: true, screen: 'painter', select: 'firecraft:ember_shard' },
   {
@@ -169,6 +195,7 @@ const scenarios = [
 async function startServer(mode, port) {
   const args = ['--port', String(port), '--dist', resolve(root, 'frontend/dist')];
   if (mode === 'demo') args.push('--demo');
+  if (mode === 'food') args.push('--food-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -244,7 +271,8 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modes = [...new Set(selected.map((s) => (s.demo ? 'demo' : 'empty')))];
+  const modeOf = (s) => (s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;
   for (const mode of modes) servers.set(mode, await startServer(mode, port++));
@@ -253,7 +281,7 @@ async function run() {
   let failed = false;
 
   for (const sc of selected) {
-    const portForMode = 4310 + modes.indexOf(sc.demo ? 'demo' : 'empty');
+    const portForMode = 4310 + modes.indexOf(modeOf(sc));
     const context = await browser.newContext({
       viewport: { width: sc.width, height: sc.height },
       deviceScaleFactor: 1,
@@ -268,7 +296,7 @@ async function run() {
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
 
-    if (sc.demo) {
+    if (sc.demo && !sc.food) {
       await page.evaluate(async () => {
         await fetch('/api/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       });

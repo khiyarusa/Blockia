@@ -110,6 +110,7 @@ pub struct BootView {
     pub mod_loaded: bool,
     pub registries_ok: bool,
     pub recipe_ok: bool,
+    pub components_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,

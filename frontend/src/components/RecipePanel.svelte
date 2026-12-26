@@ -88,6 +88,7 @@
     if (node.kind === 'item' || node.kind === 'block') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'recipe') return node.id;
     if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return 'غذا';
     return node.id;
   }
 

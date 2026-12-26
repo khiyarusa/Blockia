@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use crate::ir::{
-    BlockNode, BlockShape, BlockTool, ItemNode, LangEntryNode, ModProject, Node, ProjectMeta,
-    Provenance, Rarity, RecipeNode, RecipeType, TextureNode, ToolTier,
+    BlockNode, BlockShape, BlockTool, FoodAnimation, FoodEffect, FoodProfileNode, ItemNode,
+    LangEntryNode, ModProject, Node, ProjectMeta, Provenance, Rarity, RecipeNode, RecipeType,
+    TextureNode, ToolTier,
 };
 
 pub fn ember_palette() -> Vec<String> {
@@ -162,4 +163,95 @@ pub fn slice_project() -> ModProject {
 /// Minimal empty bus for property tests.
 pub fn test_bus() -> crate::bus::CommandBus {
     crate::bus::CommandBus::new(ModProject::empty_slice())
+}
+
+pub fn fixed_food_item_uuid() -> String {
+    "a1111111-1111-4111-8111-111111111111".to_string()
+}
+
+pub fn fixed_food_texture_uuid() -> String {
+    "a2222222-2222-4222-8222-222222222222".to_string()
+}
+
+pub fn fixed_food_profile_uuid() -> String {
+    "a3333333-3333-4333-8333-333333333333".to_string()
+}
+
+/// Golden food mod: one stew item with a FoodProfile (hunger, saturation,
+/// effects with chance/duration, container return bowl). No Mojang assets.
+pub fn food_project() -> ModProject {
+    let mut meta = ProjectMeta::new("firekitchen", "آشپزخانهٔ آتش", "Firekitchen");
+    meta.description_fa = "غذاهای گرم و خوشمزه برای شب‌های سرد.".to_string();
+    meta.description_en = "Warm, tasty food for cold nights.".to_string();
+    let mut project = ModProject::new(meta);
+    let tex_uuid = fixed_food_texture_uuid();
+    let texture = TextureNode {
+        uuid: tex_uuid.clone(),
+        id: "firekitchen:item/ember_stew".to_string(),
+        size: 16,
+        pixels: ember_pixels(16),
+        palette: ember_palette(),
+        provenance: Provenance {
+            source: "procedural".to_string(),
+            author: "سازندهٔ خودکار بلاکیا".to_string(),
+            license: "CC0-1.0".to_string(),
+            url: None,
+            date: "2026-12-26".to_string(),
+            note: "بافت اصلی برای فیکسچر غذای طلایی".to_string(),
+        },
+    };
+    project
+        .nodes
+        .insert(texture.uuid.clone(), Node::Texture(texture));
+    let item_uuid = fixed_food_item_uuid();
+    let item = ItemNode {
+        uuid: item_uuid.clone(),
+        id: "firekitchen:ember_stew".to_string(),
+        name_fa: "خورش اخگر".to_string(),
+        name_en: "Ember Stew".to_string(),
+        max_stack: 16,
+        rarity: Rarity::Uncommon,
+        glint: false,
+        fire_resistant: false,
+        lore: vec!["یه قاشق بخوری، تا آخر شب گرمتی.".to_string()],
+        tooltip_color: Some("#ffb454".to_string()),
+        texture_ref: Some(tex_uuid),
+        creative_tab: "firekitchen".to_string(),
+    };
+    project.nodes.insert(item.uuid.clone(), Node::Item(item));
+    let profile = FoodProfileNode {
+        uuid: fixed_food_profile_uuid(),
+        item_uuid: item_uuid.clone(),
+        hunger: 6,
+        saturation: 12.0,
+        eat_ticks: 32,
+        always_edible: false,
+        effects: vec![
+            FoodEffect {
+                effect: "minecraft:regeneration".to_string(),
+                duration_ticks: 100,
+                amplifier: 0,
+                chance: 0.5,
+            },
+            FoodEffect {
+                effect: "minecraft:fire_resistance".to_string(),
+                duration_ticks: 200,
+                amplifier: 0,
+                chance: 1.0,
+            },
+        ],
+        container_return: Some("minecraft:bowl".to_string()),
+        animation: FoodAnimation::Eat,
+        sound: "generic_eat".to_string(),
+        consume_particles: true,
+    };
+    project
+        .nodes
+        .insert(profile.uuid.clone(), Node::FoodProfile(profile));
+    project
+}
+
+/// Backwards-compatible alias used by tests/screens.
+pub fn slice_project_with_food() -> ModProject {
+    food_project()
 }

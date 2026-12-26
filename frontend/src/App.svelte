@@ -16,7 +16,8 @@
   import ValidationPanel from './components/ValidationPanel.svelte';
   import PixelSwatch from './components/PixelSwatch.svelte';
   import Preview3D from './components/Preview3D.svelte';
-  import { app, type ScreenName } from './lib/state.svelte';
+  import HungerBar from './components/HungerBar.svelte';
+  import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
   const rail: { id: ScreenName; icon: string; label: string }[] = [
@@ -81,13 +82,16 @@
   }
 
   function nodeId(node: Node): string {
-    return node.kind === 'lang_entry' ? node.key : node.id;
+    if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return node.itemUuid;
+    return node.id;
   }
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
     if (node.kind === 'item' || node.kind === 'block') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return 'غذا';
     return node.id;
   }
 
@@ -103,6 +107,8 @@
         return 'دستور ساخت';
       case 'lang_entry':
         return 'متن زبان';
+      case 'food_profile':
+        return 'غذا';
     }
   }
 
@@ -165,7 +171,7 @@
       openScreen: (s: ScreenName) => app.open(s),
       selectByUuid: (uuid: string) => app.select(uuid),
       selectByRegistryId: (id: string) => {
-        const node = app.sortedNodes().find((n) => (n.kind === 'lang_entry' ? n.key : n.id) === id);
+        const node = app.sortedNodes().find((n) => registryId(n) === id);
         if (node) app.select(node.uuid);
         return node?.uuid ?? null;
       },
@@ -181,6 +187,13 @@
 
   const selected = $derived(app.selectedNode());
   const selectedTex = $derived(textureOfSelected());
+  const selectedFood = $derived.by(() => {
+    if (!app.snapshot || !selected || selected.kind !== 'item') return null;
+    const found = Object.values(app.snapshot.project.nodes).find(
+      (n) => n.kind === 'food_profile' && n.itemUuid === selected.uuid
+    );
+    return found && found.kind === 'food_profile' ? found : null;
+  });
   const errCount = $derived(app.snapshot?.validation.errors.length ?? 0);
   const warnCount = $derived(app.snapshot?.validation.warnings.length ?? 0);
   const projectEmpty = $derived((app.snapshot && Object.keys(app.snapshot.project.nodes).length === 0) ?? true);
@@ -354,6 +367,11 @@
               <Icon name="item" size={12} />
               توی دست
             </button>
+          </div>
+        {/if}
+        {#if selectedFood}
+          <div class="food-hud" data-testid="food-hud">
+            <HungerBar hunger={selectedFood.hunger} saturation={selectedFood.saturation} compact />
           </div>
         {/if}
         {#if app.snapshot}
@@ -877,6 +895,19 @@
     color: var(--accent);
     background: var(--accent-soft);
     border-color: rgba(255, 180, 84, 0.36);
+  }
+  .food-hud {
+    position: absolute;
+    bottom: 42px;
+    left: 12px;
+    min-width: 150px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgba(10, 15, 23, 0.72);
+    border: 1px solid rgba(232, 132, 60, 0.3);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--shadow-pop);
+    z-index: 5;
   }
   .stage-stats {
     position: absolute;

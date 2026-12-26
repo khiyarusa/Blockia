@@ -646,6 +646,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Recipe(_) => "recipe",
         Node::Texture(_) => "painter",
         Node::LangEntry(_) => "objects",
+        Node::FoodProfile(_) => "item",
     }
 }
 
@@ -656,6 +657,7 @@ fn describe_node(node: &Node) -> String {
         Node::Recipe(r) => r.id.clone(),
         Node::Texture(t) => t.id.clone(),
         Node::LangEntry(l) => l.key.clone(),
+        Node::FoodProfile(f) => format!("food:{}", f.item_uuid),
     }
 }
 
@@ -1545,6 +1547,10 @@ fn project_context(bridge: &Bridge) -> String {
             }),
             Node::LangEntry(l) => json!({
                 "kind": "lang_entry", "uuid": l.uuid, "key": l.key, "fa": l.fa, "en": l.en
+            }),
+            Node::FoodProfile(f) => json!({
+                "kind": "food_profile", "uuid": f.uuid, "itemUuid": f.item_uuid,
+                "hunger": f.hunger, "saturation": f.saturation, "eatTicks": f.eat_ticks
             }),
         };
         nodes.push(value);

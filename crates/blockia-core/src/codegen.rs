@@ -742,6 +742,86 @@ public class {class} implements ClientModInitializer {{\n\
     )
 }
 
+fn java_float(v: f32) -> String {
+    format!("{v:.2}f")
+}
+
+fn food_sound_const(sound: &str) -> &'static str {
+    match sound {
+        "generic_drink" => "SoundEvents.GENERIC_DRINK",
+        "honey_drink" => "SoundEvents.HONEY_DRINK",
+        _ => "SoundEvents.GENERIC_EAT",
+    }
+}
+
+fn food_effect_const(effect: &str) -> String {
+    let path = crate::validate::effect_path(effect).unwrap_or("regeneration");
+    format!("MobEffects.{}", path.to_ascii_uppercase())
+}
+
+fn food_container_expr(project: &ModProject, id: &str) -> Option<String> {
+    match id {
+        "minecraft:bowl" => Some("Items.BOWL".to_string()),
+        "minecraft:glass_bottle" => Some("Items.GLASS_BOTTLE".to_string()),
+        "minecraft:bucket" => Some("Items.BUCKET".to_string()),
+        other => {
+            let prefix = format!("{}:", project.meta.mod_id);
+            other
+                .strip_prefix(&prefix)
+                .map(|path| format!("ModItems.{}", upper_snake(path)))
+        }
+    }
+}
+
+fn food_properties_java(project: &ModProject, food: &crate::ir::FoodProfileNode) -> String {
+    let sat_modifier = if food.hunger > 0 {
+        food.saturation / (food.hunger as f32 * 2.0)
+    } else {
+        0.0
+    };
+    let mut food_builder = format!("new FoodProperties.Builder().nutrition({})", food.hunger);
+    food_builder.push_str(&format!(
+        ".saturationModifier({})",
+        java_float(sat_modifier)
+    ));
+    if food.always_edible {
+        food_builder.push_str(".alwaysEdible()");
+    }
+    food_builder.push_str(".build()");
+
+    let animation = match food.animation {
+        crate::ir::FoodAnimation::Eat => "ItemUseAnimation.EAT",
+        crate::ir::FoodAnimation::Drink => "ItemUseAnimation.DRINK",
+    };
+    let mut consumable = format!(
+        "Consumable.builder().consumeSeconds({}).animation({})",
+        java_float(food.eat_ticks as f32 / 20.0),
+        animation
+    );
+    consumable.push_str(&format!(".sound({})", food_sound_const(&food.sound)));
+    if !food.consume_particles {
+        consumable.push_str(".hasConsumeParticles(false)");
+    }
+    for effect in &food.effects {
+        consumable.push_str(&format!(
+            ".onConsume(new ApplyStatusEffectsConsumeEffect(new MobEffectInstance({}, {}, {}), {}))",
+            food_effect_const(&effect.effect),
+            effect.duration_ticks,
+            effect.amplifier,
+            java_float(effect.chance)
+        ));
+    }
+    consumable.push_str(".build()");
+
+    let mut out = format!(".food({food_builder}, {consumable})");
+    if let Some(container) = &food.container_return {
+        if let Some(expr) = food_container_expr(project, container) {
+            out.push_str(&format!(".usingConvertsTo({expr})"));
+        }
+    }
+    out
+}
+
 fn items_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -760,6 +840,9 @@ fn items_java(project: &ModProject) -> String {
             }
             if item.fire_resistant {
                 p.push_str(".fireResistant()");
+            }
+            if let Some(food) = project.food_for_item(&item.uuid) {
+                p.push_str(&food_properties_java(project, food));
             }
             p.push_str(&format!(
                 ".setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))"
@@ -784,6 +867,30 @@ fn items_java(project: &ModProject) -> String {
     }
     if items.iter().any(|i| i.rarity != crate::ir::Rarity::Common) {
         extra_imports.push_str("import net.minecraft.world.item.Rarity;\n");
+    }
+    let food_profiles: Vec<&crate::ir::FoodProfileNode> = items
+        .iter()
+        .filter_map(|i| project.food_for_item(&i.uuid))
+        .collect();
+    if !food_profiles.is_empty() {
+        extra_imports.push_str("import net.minecraft.sounds.SoundEvents;\n");
+        extra_imports.push_str("import net.minecraft.world.food.FoodProperties;\n");
+        extra_imports.push_str("import net.minecraft.world.item.ItemUseAnimation;\n");
+        extra_imports.push_str("import net.minecraft.world.item.component.Consumable;\n");
+        if food_profiles.iter().any(|f| !f.effects.is_empty()) {
+            extra_imports.push_str("import net.minecraft.world.effect.MobEffectInstance;\n");
+            extra_imports.push_str("import net.minecraft.world.effect.MobEffects;\n");
+            extra_imports
+                .push_str("import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;\n");
+        }
+        if food_profiles.iter().any(|f| {
+            f.container_return
+                .as_deref()
+                .map(|id| id.starts_with("minecraft:"))
+                .unwrap_or(false)
+        }) {
+            extra_imports.push_str("import net.minecraft.world.item.Items;\n");
+        }
     }
     format!(
         "package {pkg}.registry;\n\n\
@@ -1148,14 +1255,34 @@ fn license_text(project: &ModProject) -> String {
 }
 
 fn api_notes(project: &ModProject) -> String {
-    let mut apis = [
+    let mut apis: Vec<String> = [
         "`net.fabricmc.api.ModInitializer` — mod entrypoint (common source set)",
         "`net.fabricmc.api.ClientModInitializer` — client-only entrypoint (client source set)",
         "`net.minecraft.core.Registry` + `BuiltInRegistries` — item/block registration",
         "`net.minecraft.resources.Identifier` — mod namespaced ids",
         "`net.minecraft.world.item.Item`, `Item.Properties`, `BlockItem` — item behavior",
         "`net.minecraft.world.level.block.Block`, `BlockBehaviour.Properties` — block behavior",
-    ];
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    let has_food = project.nodes.values().any(|n| match n {
+        Node::Item(item) => project.food_for_item(&item.uuid).is_some(),
+        _ => false,
+    });
+    if has_food {
+        for api in [
+            "`net.minecraft.world.food.FoodProperties` — nutrition/saturation/can-eat component",
+            "`net.minecraft.world.item.component.Consumable`, `Consumable.Builder` — consume time, animation, sound, particles",
+            "`net.minecraft.world.item.ItemUseAnimation` — eat/drink use animation",
+            "`net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect` — effects on eat",
+            "`net.minecraft.world.effect.MobEffectInstance`, `MobEffects` — food effect ids and strength",
+            "`net.minecraft.sounds.SoundEvents` — eat/drink/honey sounds",
+            "`net.minecraft.world.item.Items` — vanilla container return items",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     apis.sort();
     format!(
         "# Fabric APIs used by {mod_id}\n\n\
@@ -1402,6 +1529,55 @@ mod tests {
                 "golden drift in {path}: re-run with UPDATE_GOLDEN=1 and review the diff"
             );
         }
+    }
+
+    #[test]
+    fn food_project_matches_committed_golden_sources() {
+        let project = crate::fixture::food_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/food-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing gold file {path}"));
+            assert_eq!(&actual, bytes, "food golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn food_item_java_uses_pinned_component_apis() {
+        let project = crate::fixture::food_project();
+        let files = project_files(&project).unwrap();
+        let java = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/firekitchen/registry/ModItems.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(java.contains(".food(new FoodProperties.Builder().nutrition(6)"));
+        assert!(java.contains(".saturationModifier(1.00f)"));
+        assert!(java.contains("Consumable.builder().consumeSeconds(1.60f)"));
+        assert!(java.contains("ItemUseAnimation.EAT"));
+        assert!(java.contains("SoundEvents.GENERIC_EAT"));
+        assert!(java.contains("ApplyStatusEffectsConsumeEffect"));
+        assert!(java.contains("MobEffects.REGENERATION, 100, 0), 0.50f"));
+        assert!(java.contains(".usingConvertsTo(Items.BOWL)"));
+        assert!(
+            files
+                .contains_key("src/main/resources/assets/firekitchen/textures/item/ember_stew.png")
+        );
     }
 
     #[test]

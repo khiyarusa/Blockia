@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "previewInitialOk": true,
+  "barInitial": {
+    "full": 3,
+    "half": 0,
+    "empty": 7,
+    "ratio": 0.593,
+    "label": "گرسنگی ۶ از ۲۰ و سیری پنهان ۱۲ از ۲۰"
+  },
+  "hungerOk": true,
+  "barHunger": {
+    "full": 5,
+    "half": 0,
+    "empty": 5,
+    "ratio": 0.593,
+    "label": "گرسنگی ۱۰ از ۲۰ و سیری پنهان ۱۲ از ۲۰"
+  },
+  "saturationOk": true,
+  "barSat": {
+    "full": 5,
+    "half": 0,
+    "empty": 5,
+    "ratio": 0.396,
+    "label": "گرسنگی ۱۰ از ۲۰ و سیری پنهان ۸ از ۲۰"
+  },
+  "eatOk": true,
+  "alwaysEdibleOk": true,
+  "chanceOk": true,
+  "durationOk": true,
+  "addEffectOk": true,
+  "removeEffectOk": true,
+  "containerChanged": true,
+  "containerUndoOk": true,
+  "animSoundOk": true,
+  "validationRejects": true,
+  "chanceClamped": true,
+  "attachFlowOk": true,
+  "profileInitial": {
+    "alwaysEdible": false,
+    "animation": "eat",
+    "consumeParticles": true,
+    "containerReturn": "minecraft:bowl",
+    "eatTicks": 32,
+    "effects": [
+      {
+        "amplifier": 0,
+        "chance": 0.5,
+        "durationTicks": 100,
+        "effect": "minecraft:regeneration"
+      },
+      {
+        "amplifier": 0,
+        "chance": 1,
+        "durationTicks": 200,
+        "effect": "minecraft:fire_resistance"
+      }
+    ],
+    "hunger": 6,
+    "itemUuid": "a1111111-1111-4111-8111-111111111111",
+    "kind": "food_profile",
+    "saturation": 12,
+    "sound": "generic_eat",
+    "uuid": "a3333333-3333-4333-8333-333333333333"
+  }
+}

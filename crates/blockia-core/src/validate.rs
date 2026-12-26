@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::{BlockFieldUpdate, Command, ItemFieldUpdate};
+use crate::command::{BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate};
 use crate::ir::{
-    BlockNode, ItemNode, ModProject, Node, Provenance, RecipeType, TextureNode, registry_path,
-    validate_registry_id,
+    BlockNode, FoodEffect, FoodProfileNode, ItemNode, ModProject, Node, Provenance, RecipeType,
+    TextureNode, registry_path, validate_registry_id,
 };
 use ts_rs::TS;
 
@@ -108,6 +108,24 @@ impl ValidationIssue {
             });
         }
         self
+    }
+
+    fn with_fix_opt(
+        self,
+        label_fa: &str,
+        effects: Option<Vec<FoodEffect>>,
+        profile_uuid: &str,
+    ) -> Self {
+        match effects {
+            Some(effects) => self.with_fix(
+                label_fa,
+                vec![Command::SetFoodField {
+                    uuid: profile_uuid.to_string(),
+                    update: FoodFieldUpdate::Effects(effects),
+                }],
+            ),
+            None => self,
+        }
     }
 }
 
@@ -682,6 +700,320 @@ fn validate_recipe(
     }
 }
 
+/// Vanilla mob effect paths supported by the food effect picker (MobEffects
+/// fields verified against the pinned 26.4.1 deobfuscated jar).
+pub const KNOWN_MOB_EFFECTS: &[&str] = &[
+    "speed",
+    "slowness",
+    "haste",
+    "mining_fatigue",
+    "strength",
+    "instant_health",
+    "instant_damage",
+    "jump_boost",
+    "nausea",
+    "regeneration",
+    "resistance",
+    "fire_resistance",
+    "water_breathing",
+    "invisibility",
+    "blindness",
+    "night_vision",
+    "hunger",
+    "weakness",
+    "poison",
+    "wither",
+    "health_boost",
+    "absorption",
+    "saturation",
+    "glowing",
+    "levitation",
+    "luck",
+    "unluck",
+    "slow_falling",
+    "conduit_power",
+    "dolphins_grace",
+    "bad_omen",
+    "hero_of_the_villager",
+    "darkness",
+    "trial_omen",
+    "raid_omen",
+    "wind_charged",
+    "weaving",
+    "oozing",
+    "infested",
+];
+
+/// Vanilla container return items supported by the food form.
+pub const KNOWN_CONTAINER_RETURNS: &[&str] = &[
+    "minecraft:bowl",
+    "minecraft:glass_bottle",
+    "minecraft:bucket",
+];
+
+pub fn effect_path(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix("minecraft:").unwrap_or(id);
+    if KNOWN_MOB_EFFECTS.contains(&rest) {
+        Some(rest)
+    } else {
+        None
+    }
+}
+
+pub fn valid_food_sound(sound: &str) -> bool {
+    matches!(sound, "generic_eat" | "generic_drink" | "honey_drink")
+}
+
+pub fn validate_container_return(
+    project: &ModProject,
+    value: &Option<String>,
+) -> Result<(), String> {
+    let Some(id) = value else {
+        return Ok(());
+    };
+    if id.trim().is_empty() {
+        return Err("شناسهٔ ظرف خالیه.".to_string());
+    }
+    if KNOWN_CONTAINER_RETURNS.contains(&id.as_str()) {
+        return Ok(());
+    }
+    if id.starts_with(&format!("{}:", project.meta.mod_id)) {
+        if project.item_by_id(id).is_some() {
+            return Ok(());
+        }
+        return Err(format!("آیتم «{id}» توی پروژه پیدا نشد."));
+    }
+    Err(format!(
+        "ظرف «{id}» رو نمی‌شناسیم؛ فعلاً کاسه، بطری شیشه‌ای یا سطل (یا یه آیتم خودت) قبوله."
+    ))
+}
+
+fn validate_food(project: &ModProject, food: &FoodProfileNode, report: &mut ValidationReport) {
+    let item_ok = matches!(project.nodes.get(&food.item_uuid), Some(Node::Item(_)));
+    if !item_ok {
+        report.push(issue(
+            Severity::Error,
+            "reference.food_item_missing",
+            Some(&food.uuid),
+            "itemUuid",
+            "این غذا به آیتمی وصل نیست که توی پروژه باشه. دوباره از توی آیتم‌ها انتخابش کن.",
+            "food profile itemUuid does not resolve to an Item node",
+        ));
+    }
+    if food.hunger > 20 {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.food_hunger",
+                Some(&food.uuid),
+                "hunger",
+                "گرسنگی‌بخش بودن غذا باید بین ۰ تا ۲۰ باشه (هر ۱ واحد نصف یک ران مرغه).",
+                "food hunger > 20",
+            )
+            .with_fix(
+                "بذار روی ۶",
+                vec![Command::SetFoodField {
+                    uuid: food.uuid.clone(),
+                    update: FoodFieldUpdate::Hunger(6),
+                }],
+            ),
+        );
+    }
+    if !(0.0..=20.0).contains(&food.saturation) || food.saturation.is_nan() {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.food_saturation",
+                Some(&food.uuid),
+                "saturation",
+                "سیری پنهان باید بین ۰ تا ۲۰ باشه.",
+                "food saturation outside 0..=20 or NaN",
+            )
+            .with_fix(
+                "بذار روی ۶",
+                vec![Command::SetFoodField {
+                    uuid: food.uuid.clone(),
+                    update: FoodFieldUpdate::Saturation(6.0),
+                }],
+            ),
+        );
+    } else if food.hunger > 0 && food.saturation > food.hunger as f32 * 2.0 + 0.01 {
+        report.push(issue(
+            Severity::Warning,
+            "numeric.food_saturation_soft",
+            Some(&food.uuid),
+            "saturation",
+            "سیری پنهان از دو برابر گرسنگی بیشتره؛ توی بازی سیری تازه بعد از سیر شدن ذخیره می‌شه.",
+            "food saturation > hunger * 2",
+        ));
+    }
+    if food.hunger == 0 {
+        report.push(issue(
+            Severity::Warning,
+            "numeric.food_hunger_zero",
+            Some(&food.uuid),
+            "hunger",
+            "این غذا گرسنگی‌ای برطرف نمی‌کنه؛ فقط افکت می‌ده (مثل معجون).",
+            "food hunger is 0",
+        ));
+    }
+    if !(1..=200).contains(&food.eat_ticks) {
+        report.push(
+            issue(
+                Severity::Error,
+                "numeric.food_eat_ticks",
+                Some(&food.uuid),
+                "eatTicks",
+                "مدت خوردن باید بین ۱ تا ۲۰۰ تیک (حدود ۰٫۰۵ تا ۱۰ ثانیه) باشه.",
+                "eatTicks outside 1..=200",
+            )
+            .with_fix(
+                "بذار روی ۳۲ تیک (۱٫۶ ثانیه، مثل خود ماینکرفت)",
+                vec![Command::SetFoodField {
+                    uuid: food.uuid.clone(),
+                    update: FoodFieldUpdate::EatTicks(32),
+                }],
+            ),
+        );
+    }
+    if !valid_food_sound(&food.sound) {
+        report.push(
+            issue(
+                Severity::Error,
+                "data.food_sound",
+                Some(&food.uuid),
+                "sound",
+                "این صدای خوردن رو نداریم؛ یکی از صداهای آماده رو انتخاب کن.",
+                &format!("unknown food sound {:?}", food.sound),
+            )
+            .with_fix(
+                "صدای خوردن معمولی",
+                vec![Command::SetFoodField {
+                    uuid: food.uuid.clone(),
+                    update: FoodFieldUpdate::Sound("generic_eat".to_string()),
+                }],
+            ),
+        );
+    }
+    if let Err(err) = validate_container_return(project, &food.container_return) {
+        report.push(
+            issue(
+                Severity::Error,
+                "reference.food_container",
+                Some(&food.uuid),
+                "containerReturn",
+                &err,
+                "food containerReturn does not resolve",
+            )
+            .with_fix(
+                "کاسه رو بردار",
+                vec![Command::SetFoodField {
+                    uuid: food.uuid.clone(),
+                    update: FoodFieldUpdate::ContainerReturn(None),
+                }],
+            ),
+        );
+    }
+    if food.effects.len() > 8 {
+        report.push(issue(
+            Severity::Warning,
+            "perf.food_effects",
+            Some(&food.uuid),
+            "effects",
+            "افکت‌های زیادی روی یه غذا گذاشتی؛ حواست باشه خیلی قوی نشه.",
+            "food effects > 8",
+        ));
+    }
+    let sanitized_effects: Option<Vec<FoodEffect>> = if food
+        .effects
+        .iter()
+        .all(|e| effect_path(&e.effect).is_some())
+    {
+        Some(
+            food.effects
+                .iter()
+                .map(|e| {
+                    let mut next = e.clone();
+                    next.duration_ticks = next.duration_ticks.clamp(20, 72_000);
+                    next.amplifier = next.amplifier.min(4);
+                    next.chance = if next.chance.is_nan() {
+                        1.0
+                    } else {
+                        next.chance.clamp(0.0, 1.0)
+                    };
+                    next
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
+    for (i, effect) in food.effects.iter().enumerate() {
+        let base = format!("effects[{i}]");
+        if effect_path(&effect.effect).is_none() {
+            report.push(issue(
+                Severity::Error,
+                "reference.food_effect",
+                Some(&food.uuid),
+                &format!("{base}.effect"),
+                "این افکت رو نمی‌شناسیم. از لیست افکت‌های آماده یکی انتخاب کن.",
+                &format!("unknown mob effect {:?}", effect.effect),
+            ));
+        }
+        if !(20..=72_000).contains(&effect.duration_ticks) {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "numeric.food_effect_duration",
+                    Some(&food.uuid),
+                    &format!("{base}.durationTicks"),
+                    "مدت افکت باید بین ۱ تا ۳۶۰۰ ثانیه (۲۰ تا ۷۲۰۰۰ تیک) باشه.",
+                    "food effect duration outside 20..=72000 ticks",
+                )
+                .with_fix_opt(
+                    "افکت‌ها رو در بازهٔ درست بذار",
+                    sanitized_effects.clone(),
+                    &food.uuid,
+                ),
+            );
+        }
+        if effect.amplifier > 4 {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "numeric.food_effect_amplifier",
+                    Some(&food.uuid),
+                    &format!("{base}.amplifier"),
+                    "سطح افکت باید بین ۰ تا ۴ باشه (سطح ۱ معادل درجهٔ II توی بازیه).",
+                    "food effect amplifier > 4",
+                )
+                .with_fix_opt(
+                    "افکت‌ها رو در بازهٔ درست بذار",
+                    sanitized_effects.clone(),
+                    &food.uuid,
+                ),
+            );
+        }
+        if !(0.0..=1.0).contains(&effect.chance) || effect.chance.is_nan() {
+            report.push(
+                issue(
+                    Severity::Error,
+                    "numeric.food_effect_chance",
+                    Some(&food.uuid),
+                    &format!("{base}.chance"),
+                    "شانس افکت باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+                    "food effect chance outside 0..=1 or NaN",
+                )
+                .with_fix_opt(
+                    "افکت‌ها رو در بازهٔ درست بذار",
+                    sanitized_effects.clone(),
+                    &food.uuid,
+                ),
+            );
+        }
+    }
+}
+
 pub fn validate_project(project: &ModProject) -> ValidationReport {
     let mut report = ValidationReport::default();
 
@@ -754,7 +1086,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
     for node in project.nodes.values() {
         let kind = node.kind_name();
         let id = node.registry_id().to_string();
-        if !matches!(node, Node::LangEntry(_)) {
+        if !matches!(node, Node::LangEntry(_) | Node::FoodProfile(_)) {
             if let Err(err) = validate_registry_id(&id) {
                 report.push(issue(
                     Severity::Error,
@@ -791,6 +1123,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Block(block) => validate_block(project, block, &mut report),
             Node::Texture(tex) => validate_texture(tex, &mut report),
             Node::Recipe(recipe) => validate_recipe(project, recipe, &mut report),
+            Node::FoodProfile(food) => validate_food(project, food, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -936,6 +1269,13 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     refs.push((recipe.uuid.clone(), recipe.id.clone(), fields));
                 }
             }
+            Node::FoodProfile(food) if food.item_uuid == node_uuid => {
+                refs.push((
+                    food.uuid.clone(),
+                    "غذای آیتم".to_string(),
+                    vec!["itemUuid".to_string()],
+                ));
+            }
             _ => {}
         }
     }
@@ -949,7 +1289,9 @@ mod tests {
         fixed_block_uuid, fixed_item_uuid, fixed_lang_uuid, fixed_recipe_uuid, fixed_texture_uuid,
         slice_project,
     };
-    use crate::ir::{BlockShape, BlockTool, ItemNode, LangEntryNode, Rarity, RecipeNode, ToolTier};
+    use crate::ir::{
+        BlockShape, BlockTool, FoodEffect, ItemNode, LangEntryNode, Rarity, RecipeNode, ToolTier,
+    };
 
     /// Deliberately broken project exercising every validation rule family.
     fn kitchen_sink_invalid() -> ModProject {
@@ -1250,6 +1592,150 @@ mod tests {
         assert!(recipe.grid[0].is_some());
         assert!(recipe.grid[1].is_some());
         assert!(recipe.grid[2].is_none());
+    }
+
+    #[test]
+    fn golden_food_project_is_clean() {
+        let project = crate::fixture::food_project();
+        let report = validate_project(&project);
+        assert!(report.errors.is_empty(), "food errors: {:?}", report.errors);
+        assert!(
+            report.warnings.is_empty(),
+            "food warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn food_effect_chance_and_duration_errors_point_at_exact_fields() {
+        let mut project = crate::fixture::food_project();
+        let profile_uuid = crate::fixture::fixed_food_profile_uuid();
+        if let Some(Node::FoodProfile(food)) = project.nodes.get_mut(&profile_uuid) {
+            food.effects[0].chance = 1.7;
+            food.effects[0].duration_ticks = 5;
+        }
+        let report = validate_project(&project);
+        let chance = report
+            .errors
+            .iter()
+            .find(|e| e.code == "numeric.food_effect_chance")
+            .expect("chance error");
+        assert_eq!(chance.field, "effects[0].chance");
+        assert_eq!(chance.node_uuid.as_deref(), Some(profile_uuid.as_str()));
+        let duration = report
+            .errors
+            .iter()
+            .find(|e| e.code == "numeric.food_effect_duration")
+            .expect("duration error");
+        assert_eq!(duration.field, "effects[0].durationTicks");
+        let chance_fix = chance.fix.clone().expect("chance fix");
+        let mut bus = crate::bus::CommandBus::new(project);
+        bus.apply_transaction(
+            chance_fix.commands,
+            crate::command::Actor::User,
+            Default::default(),
+        )
+        .expect("chance fix applies");
+        let after = validate_project(bus.project());
+        assert!(
+            !after
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.food_effect_chance")
+        );
+        assert!(
+            !after
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.food_effect_duration")
+        );
+        assert!(bus.undo().expect("undo fix").is_some());
+        let restored = validate_project(bus.project());
+        assert!(
+            restored
+                .errors
+                .iter()
+                .any(|e| e.code == "numeric.food_effect_chance")
+        );
+    }
+
+    #[test]
+    fn attach_food_and_set_fields_undo_exactly_and_delete_is_guarded() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        let item_uuid = fixed_item_uuid();
+        let project = slice_project();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::AttachFood {
+                item_uuid: item_uuid.clone(),
+                hunger: Some(8),
+                saturation: Some(12.0),
+                eat_ticks: Some(40),
+            },
+            Actor::User,
+        )
+        .expect("attach food");
+        let profile = bus
+            .project()
+            .food_for_item(&item_uuid)
+            .cloned()
+            .expect("food profile");
+        assert_eq!(profile.hunger, 8);
+        assert_eq!(profile.saturation, 12.0);
+        assert_eq!(profile.eat_ticks, 40);
+        bus.apply(
+            Command::SetFoodField {
+                uuid: profile.uuid.clone(),
+                update: FoodFieldUpdate::Effects(vec![FoodEffect {
+                    effect: "minecraft:regeneration".to_string(),
+                    duration_ticks: 100,
+                    amplifier: 0,
+                    chance: 0.5,
+                }]),
+            },
+            Actor::User,
+        )
+        .expect("set effects");
+        bus.apply(
+            Command::SetFoodField {
+                uuid: profile.uuid.clone(),
+                update: FoodFieldUpdate::ContainerReturn(Some("minecraft:bowl".to_string())),
+            },
+            Actor::User,
+        )
+        .expect("set container");
+        assert!(
+            bus.apply(
+                Command::SetFoodField {
+                    uuid: profile.uuid.clone(),
+                    update: FoodFieldUpdate::Effects(vec![FoodEffect {
+                        effect: "minecraft:regeneration".to_string(),
+                        duration_ticks: 100,
+                        amplifier: 0,
+                        chance: 2.0,
+                    }]),
+                },
+                Actor::User,
+            )
+            .is_err()
+        );
+        // Deleting the item while its food profile points at it must refuse.
+        assert!(
+            bus.apply(
+                Command::DeleteNode {
+                    uuid: item_uuid.clone()
+                },
+                Actor::User
+            )
+            .is_err()
+        );
+        // Undo everything: exact canonical JSON restore.
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
     }
 
     #[test]

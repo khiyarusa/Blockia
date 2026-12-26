@@ -35,6 +35,10 @@ impl Bridge {
         Self::with_project(crate::ir::ModProject::empty_slice())
     }
 
+    pub fn new_food_demo() -> Self {
+        Self::with_project(crate::fixture::food_project())
+    }
+
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
         let keyring: std::sync::Arc<dyn crate::agent::AgentKeyring> =

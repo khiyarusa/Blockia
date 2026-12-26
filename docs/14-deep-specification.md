@@ -17,7 +17,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 |---|---|---|---|
 | Item | registry id, fa/en name, max stack, rarity, glint, fire-resistant, lore, tooltip color, model ref, texture ref, creative tab, components (advanced) | form + 3D preview | `CreateItem, SetItemField, RenameRegistryId` |
 | Block | id, names, hardness, resistance, tool+tier, light, sound group, map color, shape/family, blockstate props, loot ref, tags | form + 3D preview | `CreateBlock, SetBlockField, GenerateBlockFamily` |
-| FoodProfile | hunger, saturation, eat ticks, always edible, effects[], container return | form section on item | `AttachFood, SetFoodField` |
+| FoodProfile | hunger, saturation, eat ticks, always edible, effects[], container return, eat animation, eat sound, consume particles | form section on item | `AttachFood, SetFoodField` |
 | ToolProfile | kind (pickaxe/axe/shovel/hoe/sword), tier ref, damage, speed, durability | form section | `AttachTool` |
 | ArmorSet | material, defense[4], toughness, knockback resist, equip sound, textures per layer, trim note | set form + preview on stand | `CreateArmorSet` |
 | Recipe | type, pattern/grid or ingredients, result+count, cooking time/xp, group, unlock advancement | visual grid | `CreateRecipe, SetRecipeCell` |
@@ -80,12 +80,12 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 
 ## Node: FoodProfile
 
-- Fields: hunger, saturation, eat ticks, always edible, effects[], container return.
+- Fields: hunger, saturation, eat ticks, always edible, effects[], container return, eat animation (eat/drink), eat sound, consume particles.
 - Authoring: form section on item; at most three primary choices visible, rest behind
   «تنظیمات بیشتر»; every field has a one-sentence Persian explanation and a
   sensible default so a beginner can accept-and-continue.
 - Commands: `AttachFood, SetFoodField` — each with requires/ensures/inverse and Persian history
-  label (docs/01, docs/09).
+  label (docs/01, docs/09). `RestoreFoodState` is the internal inverse patch used by undo.
 - Validation: registry-id rules, reference integrity, numeric ranges, and
   pinned-version schema checks run on every command; errors point at the
   exact field in Persian.

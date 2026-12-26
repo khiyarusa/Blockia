@@ -255,7 +255,11 @@ fn send_command(
                     if !rest.trim().is_empty() {
                         return last_chat;
                     }
-                } else if line.contains("Unknown or incomplete command")
+                } else if line.contains("has the following entity data")
+                    || line.contains("Unable to get")
+                    || line.contains("No entity was found")
+                    || line.contains("Found no elements")
+                    || line.contains("Unknown or incomplete command")
                     || line.contains("Unknown item")
                     || line.contains("Unknown block")
                 {
@@ -432,6 +436,7 @@ pub fn run_boot_test(
         let recipes = sorted_ids(project, "recipe");
         let mut registries_ok = true;
         let mut recipe_commands_ok = true;
+        let mut components_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -468,6 +473,90 @@ pub fn run_boot_test(
             if !ok {
                 registries_ok = false;
                 failures.push(format!("{id}: {}", response.trim()));
+            }
+        }
+        // Food component assertions: every FoodProfile item is placed on an
+        // armor stand and matched with the real item-predicate component
+        // checks (nutrition, saturation, always-edible, consumable, remainder).
+        let food_profiles: Vec<&crate::ir::FoodProfileNode> = project
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::FoodProfile(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        for (index, food) in food_profiles.iter().enumerate() {
+            let Some(Node::Item(item)) = project.nodes.get(&food.item_uuid) else {
+                components_ok = false;
+                failures.push(format!("{}: food item missing", food.item_uuid));
+                continue;
+            };
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let tag = format!("blockia_food_{index}");
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} minecraft:stone"),
+                Duration::from_secs(10),
+            );
+            let summon = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "summon armor_stand {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{}\",count:1}}}}}}",
+                    item.id
+                ),
+                Duration::from_secs(10),
+            )
+            .unwrap_or_default();
+            if !summon.contains("Summoned") {
+                components_ok = false;
+                failures.push(format!("{}: armor stand summon failed", item.id));
+                continue;
+            }
+            let selector =
+                format!("@e[type=minecraft:armor_stand,tag={tag},limit=1] weapon.mainhand");
+            let sat = format!("{:?}", food.saturation);
+            let sat = if sat.contains('.') {
+                format!("{sat}f")
+            } else {
+                format!("{sat}.0f")
+            };
+            let checks = [
+                format!(
+                    "{}[food={{nutrition:{},saturation:{},can_always_eat:{}}}]",
+                    item.id, food.hunger, sat, food.always_edible
+                ),
+                format!("{}[minecraft:consumable]", item.id),
+                format!("{}[minecraft:use_remainder]", item.id),
+            ];
+            let check_count = if food.container_return.is_some() {
+                3
+            } else {
+                2
+            };
+            for predicate in checks.iter().take(check_count) {
+                let response = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if items entity {selector} {predicate}"),
+                    Duration::from_secs(10),
+                )
+                .unwrap_or_default();
+                if !response.contains("Test passed") {
+                    components_ok = false;
+                    failures.push(format!(
+                        "{}: component check failed for {predicate} ({})",
+                        item.id,
+                        response.trim()
+                    ));
+                }
             }
         }
         for id in &recipes {
@@ -523,7 +612,12 @@ pub fn run_boot_test(
                 .any(|l| l.contains("Stopping server") || l.contains("Stopping the server"));
         let recipe_ok = recipe_commands_ok && !scan.recipe_error && scan.fatal_errors.is_empty();
         let mod_loaded = scan.mod_loaded;
-        let passed = scan.done_seen && mod_loaded && registries_ok && recipe_ok && clean_shutdown;
+        let passed = scan.done_seen
+            && mod_loaded
+            && registries_ok
+            && recipe_ok
+            && components_ok
+            && clean_shutdown;
         let mut message_fa = if passed {
             format!(
                 "تست واقعی سرور درست بود: سرور بالا اومد، {} آیتم و {} بلوک شناخته شدن، {} دستور ساخت لود شد و سرور تمیز خاموش شد.",
@@ -541,6 +635,9 @@ pub fn run_boot_test(
             }
             if !recipe_ok {
                 problems.push("دستور ساخت درست لود نشد".to_string());
+            }
+            if !components_ok {
+                problems.push("اطلاعات غذا/کامپوننت آیتم‌ها درست نبود".to_string());
             }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
@@ -561,6 +658,7 @@ pub fn run_boot_test(
             mod_loaded,
             registries_ok,
             recipe_ok,
+            components_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

@@ -10,7 +10,7 @@ real thing.
 
 ## Items, food, tools, armor
 
-Food: hunger, saturation, eat time, always-edible, effects on eat (chance,
+Food: hunger, saturation, eat time, always-edible, eat animation/sound/particles, effects on eat (chance,
 duration, amplifier), container return (bowl/bottle). Tools: material tiers
 (custom tiers with mining speed/durability/enchantability/repair ingredient),
 attack damage/speed, effective blocks via tags. Armor: full sets from one

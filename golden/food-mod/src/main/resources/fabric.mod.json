@@ -1,0 +1,26 @@
+{
+  "authors": [
+    "سازندهٔ مود"
+  ],
+  "depends": {
+    "fabric-api": "*",
+    "fabricloader": ">=0.20.1",
+    "java": ">=25",
+    "minecraft": "~26.4.1"
+  },
+  "description": "Warm, tasty food for cold nights.",
+  "entrypoints": {
+    "client": [
+      "com.blockia.firekitchen.client.FirekitchenClient"
+    ],
+    "main": [
+      "com.blockia.firekitchen.FirekitchenMod"
+    ]
+  },
+  "environment": "*",
+  "id": "firekitchen",
+  "license": "All Rights Reserved",
+  "name": "Firekitchen",
+  "schemaVersion": 1,
+  "version": "${version}"
+}

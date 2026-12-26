@@ -28,6 +28,8 @@
         return 'دستور ساخت';
       case 'lang_entry':
         return 'متن زبان';
+      case 'food_profile':
+        return 'غذا';
     }
   }
 
@@ -37,18 +39,27 @@
       return node.nameFa || node.nameEn || node.id;
     }
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
+    if (node.kind === 'food_profile') {
+      const parent = app.node(node.itemUuid);
+      return parent && parent.kind === 'item'
+        ? `${parent.nameFa || parent.nameEn || parent.id} · غذا`
+        : 'غذا';
+    }
     return node.id;
   }
 
   function nodeId(node: Node | null): string {
     if (!node) return 'project';
-    return node.kind === 'lang_entry' ? node.key : node.id;
+    if (node.kind === 'lang_entry') return node.key;
+    if (node.kind === 'food_profile') return 'food_profile';
+    return node.id;
   }
 
   function screenFor(node: Node | null): 'item' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
+      case 'food_profile':
         return 'item';
       case 'block':
         return 'block';
@@ -92,7 +103,17 @@
     'meta.version': 'نسخه',
     'meta.license': 'مجوز',
     'meta.authors': 'سازنده‌ها',
-    'meta.description': 'توضیحات'
+    'meta.description': 'توضیحات',
+    hunger: 'گرسنگی',
+    saturation: 'سیری پنهان',
+    eatTicks: 'مدت خوردن',
+    alwaysEdible: 'همیشه قابل خوردن',
+    effects: 'افکت‌های غذا',
+    containerReturn: 'ظرف باقی‌مانده',
+    animation: 'حرکت خوردن',
+    sound: 'صدای خوردن',
+    consumeParticles: 'ذره‌های خوردن',
+    itemUuid: 'آیتم'
   };
 
   const report = $derived(app.snapshot?.validation ?? { errors: [], warnings: [] });
@@ -141,10 +162,17 @@
     return n.toLocaleString('fa-IR');
   }
 
+  function parentTarget(node: Node | null): string | null {
+    if (node && node.kind === 'food_profile') return node.itemUuid;
+    return node ? node.uuid : null;
+  }
+
   function goToNode(group: Group) {
     if (!group.uuid) return;
     const node = app.node(group.uuid);
-    app.select(group.uuid);
+    const target = parentTarget(node);
+    if (!target) return;
+    app.select(target);
     app.open(screenFor(node));
   }
 
@@ -154,7 +182,9 @@
       return;
     }
     const node = app.node(issue.nodeUuid);
-    app.select(issue.nodeUuid);
+    const target = parentTarget(node);
+    if (!target) return;
+    app.select(target);
     app.open(screenFor(node));
     app.focusField(issue.field);
   }

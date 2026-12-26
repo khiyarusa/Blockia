@@ -5,6 +5,7 @@
   import type { ItemFieldUpdate, ValidationIssue } from '../lib/types';
   import Icon from './Icon.svelte';
   import PixelSwatch from './PixelSwatch.svelte';
+  import FoodPanel from './FoodPanel.svelte';
 
 
   let creating = $state(false);
@@ -580,6 +581,8 @@
         </button>
       </div>
     </section>
+
+    <FoodPanel itemUuid={item.uuid} />
 
     <button
       class="expander"

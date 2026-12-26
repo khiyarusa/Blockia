@@ -7,13 +7,18 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::command::{Actor, BlockFieldUpdate, Command, ItemFieldUpdate, PixelPatch};
-use crate::ir::{
-    BlockNode, BlockShape, BlockTool, ItemNode, LangEntryNode, ModProject, Node, Rarity,
-    RecipeNode, RecipeType, TextureNode, ToolTier, canonical_json, registry_path,
-    validate_registry_id,
+use crate::command::{
+    Actor, BlockFieldUpdate, Command, FoodFieldUpdate, ItemFieldUpdate, PixelPatch,
 };
-use crate::validate::{referrers_of, valid_hex_color, validate_project};
+use crate::ir::{
+    BlockNode, BlockShape, BlockTool, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode,
+    ModProject, Node, Rarity, RecipeNode, RecipeType, TextureNode, ToolTier, canonical_json,
+    registry_path, validate_registry_id,
+};
+use crate::validate::{
+    effect_path, referrers_of, valid_food_sound, valid_hex_color, validate_container_return,
+    validate_project,
+};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Error, Serialize, Deserialize, PartialEq, TS)]
@@ -460,6 +465,41 @@ fn require_texture_ref(
             )
             .with_node(uuid));
         }
+    }
+    Ok(())
+}
+
+fn require_food_effect(effect: &FoodEffect, index: usize) -> Result<(), BusError> {
+    if effect_path(&effect.effect).is_none() {
+        return Err(BusError::requires(
+            "این افکت رو نمی‌شناسیم. از لیست افکت‌های آماده یکی انتخاب کن.",
+            Some("effects"),
+            format!("effects[{index}]: unknown mob effect {:?}", effect.effect),
+        ));
+    }
+    if !(20..=72_000).contains(&effect.duration_ticks) {
+        return Err(BusError::requires(
+            "مدت افکت باید بین ۱ تا ۳۶۰۰ ثانیه باشه.",
+            Some("effects"),
+            format!(
+                "effects[{index}]: duration {} outside 20..=72000",
+                effect.duration_ticks
+            ),
+        ));
+    }
+    if effect.amplifier > 4 {
+        return Err(BusError::requires(
+            "سطح افکت باید بین ۰ تا ۴ باشه.",
+            Some("effects"),
+            format!("effects[{index}]: amplifier {} > 4", effect.amplifier),
+        ));
+    }
+    if !(0.0..=1.0).contains(&effect.chance) || effect.chance.is_nan() {
+        return Err(BusError::requires(
+            "شانس افکت باید بین ۰ تا ۱ باشه (۰٪ تا ۱۰۰٪).",
+            Some("effects"),
+            format!("effects[{index}]: chance {} outside 0..=1", effect.chance),
+        ));
     }
     Ok(())
 }
@@ -1276,11 +1316,11 @@ fn apply_step_inner(
                 )
                 .with_node(&uuid));
             };
-            if matches!(existing, Node::LangEntry(_)) {
+            if matches!(existing, Node::LangEntry(_) | Node::FoodProfile(_)) {
                 return Err(BusError::requires(
-                    "کلید متن زبان رو نمی‌شه با این دستور عوض کرد؛ از خودِ فیلد متن استفاده کن.",
+                    "این شیء شناسهٔ مستقیم نداره؛ از خودِ فرمش ویرایش کن.",
                     Some("id"),
-                    "RenameRegistryId refuses LangEntry",
+                    "RenameRegistryId refuses profile/lang nodes",
                 ));
             }
             unique_registry_id(project, existing.kind_name(), &new_id, Some(&uuid))?;
@@ -1293,7 +1333,7 @@ fn apply_step_inner(
                 Node::Block(_) => "block",
                 Node::Texture(_) => "texture",
                 Node::Recipe(_) => "recipe",
-                Node::LangEntry(_) => unreachable!(),
+                Node::LangEntry(_) | Node::FoodProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
                 "{prefix_kind}.{}.{}",
@@ -1311,7 +1351,7 @@ fn apply_step_inner(
                 Node::Block(n) => n.id = new_id.clone(),
                 Node::Texture(n) => n.id = new_id.clone(),
                 Node::Recipe(n) => n.id = new_id.clone(),
-                Node::LangEntry(_) => unreachable!(),
+                Node::LangEntry(_) | Node::FoodProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
             // Rewrite explicit lang keys that follow the registry id.
@@ -1355,6 +1395,205 @@ fn apply_step_inner(
                     new_id: old_id.clone(),
                 },
                 label_fa: format!("شناسهٔ «{old_id}» شد «{new_id}»"),
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AttachFood {
+            item_uuid,
+            hunger,
+            saturation,
+            eat_ticks,
+        } => {
+            let Some(item) = project.item(&item_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این آیتم پیدا نشد؛ شاید حذف شده.",
+                    Some("itemUuid"),
+                    format!("item {item_uuid} not found"),
+                ));
+            };
+            if let Some(existing) = project.food_for_item(&item_uuid) {
+                return Err(BusError::requires(
+                    "این آیتم از قبل غذاست؛ همون بخش غذا رو ویرایش کن.",
+                    Some("itemUuid"),
+                    format!("food profile {} already attached", existing.uuid),
+                ));
+            }
+            let mut node = FoodProfileNode::default_for(&item_uuid);
+            let uuid = create_uuid();
+            node.uuid = uuid.clone();
+            if let Some(h) = hunger {
+                if h > 20 {
+                    return Err(BusError::requires(
+                        "گرسنگی‌بخش بودن غذا باید بین ۰ تا ۲۰ باشه.",
+                        Some("hunger"),
+                        "hunger > 20",
+                    ));
+                }
+                node.hunger = h;
+            }
+            if let Some(s) = saturation {
+                if !(0.0..=20.0).contains(&s) || s.is_nan() {
+                    return Err(BusError::requires(
+                        "سیری پنهان باید بین ۰ تا ۲۰ باشه.",
+                        Some("saturation"),
+                        "saturation outside 0..=20",
+                    ));
+                }
+                node.saturation = s;
+            }
+            if let Some(t) = eat_ticks {
+                if !(1..=200).contains(&t) {
+                    return Err(BusError::requires(
+                        "مدت خوردن باید بین ۱ تا ۲۰۰ تیک باشه.",
+                        Some("eatTicks"),
+                        "eatTicks outside 1..=200",
+                    ));
+                }
+                node.eat_ticks = t;
+            }
+            let label_fa = format!("آیتم «{}» غذا شد", item.display_name());
+            project.nodes.insert(uuid.clone(), Node::FoodProfile(node));
+            let linked = project
+                .food_for_item(&item_uuid)
+                .map(|f| f.uuid == uuid)
+                .unwrap_or(false);
+            if !linked {
+                return Err(BusError::ensures(
+                    "پروفایل غذا به آیتم وصل نشد.",
+                    Some("itemUuid"),
+                    "food profile link postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetFoodField { uuid, update } => {
+            let Some(existing) = project.food_profile(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این پروفایل غذا پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("food profile {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut updated = existing.clone();
+            match &update {
+                FoodFieldUpdate::Hunger(v) => {
+                    if *v > 20 {
+                        return Err(BusError::requires(
+                            "گرسنگی‌بخش بودن غذا باید بین ۰ تا ۲۰ باشه.",
+                            Some("hunger"),
+                            "hunger > 20",
+                        ));
+                    }
+                    updated.hunger = *v;
+                }
+                FoodFieldUpdate::Saturation(v) => {
+                    if !(0.0..=20.0).contains(v) || v.is_nan() {
+                        return Err(BusError::requires(
+                            "سیری پنهان باید بین ۰ تا ۲۰ باشه.",
+                            Some("saturation"),
+                            "saturation outside 0..=20 or NaN",
+                        ));
+                    }
+                    updated.saturation = *v;
+                }
+                FoodFieldUpdate::EatTicks(v) => {
+                    if !(1..=200).contains(v) {
+                        return Err(BusError::requires(
+                            "مدت خوردن باید بین ۱ تا ۲۰۰ تیک باشه.",
+                            Some("eatTicks"),
+                            "eatTicks outside 1..=200",
+                        ));
+                    }
+                    updated.eat_ticks = *v;
+                }
+                FoodFieldUpdate::AlwaysEdible(v) => updated.always_edible = *v,
+                FoodFieldUpdate::Effects(v) => {
+                    if v.len() > 16 {
+                        return Err(BusError::requires(
+                            "افکت‌های غذا خیلی زیاد شدن؛ حداکثر ۱۶ تا.",
+                            Some("effects"),
+                            "too many food effects",
+                        ));
+                    }
+                    for (i, effect) in v.iter().enumerate() {
+                        require_food_effect(effect, i)?;
+                    }
+                    updated.effects = v.clone();
+                }
+                FoodFieldUpdate::ContainerReturn(v) => {
+                    validate_container_return(project, v).map_err(|err| {
+                        BusError::requires(err, Some("containerReturn"), "invalid container return")
+                    })?;
+                    updated.container_return = v.clone();
+                }
+                FoodFieldUpdate::Animation(v) => updated.animation = *v,
+                FoodFieldUpdate::Sound(v) => {
+                    if !valid_food_sound(v) {
+                        return Err(BusError::requires(
+                            "این صدای خوردن رو نداریم؛ یکی از صداهای آماده رو انتخاب کن.",
+                            Some("sound"),
+                            format!("unknown food sound {v:?}"),
+                        ));
+                    }
+                    updated.sound = v.clone();
+                }
+                FoodFieldUpdate::ConsumeParticles(v) => updated.consume_particles = *v,
+            }
+            let item_name = project
+                .item(&existing.item_uuid)
+                .map(|i| i.display_name())
+                .unwrap_or_default();
+            let label_fa = format!("{} غذای «{}» عوض شد", food_field_fa(&update), item_name);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::FoodProfile(updated));
+            if !matches!(project.nodes.get(&uuid), Some(Node::FoodProfile(_))) {
+                return Err(BusError::ensures(
+                    "تغییر غذا اعمال نشد.",
+                    None,
+                    "food postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreFoodState {
+                    food: existing.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreFoodState { food } => {
+            let uuid = food.uuid.clone();
+            let Some(existing) = project.food_profile(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این پروفایل غذا پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("food profile {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let label_fa = format!("غذای «{}» برگشت", uuid);
+            project
+                .nodes
+                .insert(uuid.clone(), Node::FoodProfile(food.clone()));
+            if project.food_profile(&uuid) != Some(&food) {
+                return Err(BusError::ensures(
+                    "برگرداندن غذا انجام نشد.",
+                    None,
+                    "restore food state postcondition failed",
+                ));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreFoodState { food: existing },
+                label_fa,
                 label_en: spec.name_en.to_string(),
             })
         }
@@ -1424,6 +1663,20 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+    }
+}
+
+fn food_field_fa(update: &FoodFieldUpdate) -> &'static str {
+    match update {
+        FoodFieldUpdate::Hunger(_) => "گرسنگی",
+        FoodFieldUpdate::Saturation(_) => "سیری",
+        FoodFieldUpdate::EatTicks(_) => "مدت خوردن",
+        FoodFieldUpdate::AlwaysEdible(_) => "همیشه قابل خوردن",
+        FoodFieldUpdate::Effects(_) => "افکت‌ها",
+        FoodFieldUpdate::ContainerReturn(_) => "ظرف باقی‌مانده",
+        FoodFieldUpdate::Animation(_) => "حرکت خوردن",
+        FoodFieldUpdate::Sound(_) => "صدای خوردن",
+        FoodFieldUpdate::ConsumeParticles(_) => "ذره‌های خوردن",
     }
 }
 
