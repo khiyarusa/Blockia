@@ -161,7 +161,14 @@ async function main() {
     const createOk = !!created && created.registry === 'block' && created.members.length === 0;
     const emptyWarn = (await snapshot()).validation.warnings.some((w) => w.code === 'tags.empty');
     await page.locator('[data-testid="tag-candidate-firecraft:ember_block"]').click();
-    await page.waitForTimeout(250);
+    await page.waitForFunction(
+      (uuid) =>
+        Boolean(
+          window.__blockiaApp.getSnapshot().project.nodes[uuid]?.members?.includes('firecraft:ember_block')
+        ),
+      created?.uuid,
+      { timeout: 6000, polling: 80 }
+    );
     const createdFilled = await page.evaluate(
       (uuid) => window.__blockiaApp.getSnapshot().project.nodes[uuid].members.includes('firecraft:ember_block'),
       created?.uuid
