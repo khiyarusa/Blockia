@@ -106,6 +106,7 @@ async function main() {
     const iconOk = (await tabNode()).icon === 'firecraft:ember_block';
     await page.locator('[data-testid="undo"]').click();
     await waitRev(before);
+    before = await rev();
     await page.locator('[data-testid="undo"]').click();
     await waitRev(before);
     const renameUndoOk = (await tabNode()).nameFa === 'تب اخگر';
@@ -113,7 +114,14 @@ async function main() {
     // Create a fresh empty tab via UI, add an item, then undo create (with added item undo first).
     before = await rev();
     await page.locator('[data-testid="tab-create"]').click();
-    await waitRev(before);
+    await page.waitForFunction(
+      () =>
+        Object.values(window.__blockiaApp.getSnapshot().project.nodes).some(
+          (n) => n.kind === 'creative_tab' && n.id === 'firecraft:creative_tab_2'
+        ),
+      null,
+      { timeout: 6000, polling: 80 }
+    );
     const created = await page.evaluate(() =>
       Object.values(window.__blockiaApp.getSnapshot().project.nodes).find(
         (n) => n.kind === 'creative_tab' && n.id === 'firecraft:creative_tab_2'
