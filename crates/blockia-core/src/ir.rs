@@ -622,6 +622,57 @@ pub struct ModelDisplay {
     pub ground: DisplayTransform,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimationEasing {
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+}
+
+impl AnimationEasing {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            AnimationEasing::Linear => "یکنواخت",
+            AnimationEasing::EaseIn => "آرام شروع شود",
+            AnimationEasing::EaseOut => "آرام تمام شود",
+            AnimationEasing::EaseInOut => "آرام شروع و تمام شود",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimationKeyframe {
+    /// Time inside the clip in seconds (0..=clip.length).
+    pub time: f32,
+    /// Bone rotation in degrees per axis.
+    pub rotation: [f32; 3],
+    /// Bone offset in model pixels per axis.
+    #[serde(default)]
+    pub position: [f32; 3],
+    pub easing: AnimationEasing,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimationTrack {
+    pub bone: String,
+    pub keyframes: Vec<AnimationKeyframe>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelAnimation {
+    /// Clip name: walk, idle, attack, hurt or death.
+    pub name: String,
+    /// Clip length in seconds.
+    pub length: f32,
+    pub looped: bool,
+    pub tracks: Vec<AnimationTrack>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelNode {
@@ -643,6 +694,9 @@ pub struct ModelNode {
     /// Texture atlas resolution used by entity UV guides (e.g. 64x32).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<[u32; 2]>,
+    /// Keyframe animation clips for entity models (walk/idle/attack/hurt/death).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub animations: Vec<ModelAnimation>,
 }
 
 pub const MODEL_FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];

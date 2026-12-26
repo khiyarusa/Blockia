@@ -733,6 +733,7 @@ pub fn model_project() -> ModProject {
         entity: false,
         bones: Vec::new(),
         resolution: None,
+        animations: Vec::new(),
     };
     project.nodes.insert(model.uuid.clone(), Node::Model(model));
     if let Some(Node::Item(item)) = project.nodes.get_mut(&fixed_item_uuid()) {
@@ -748,7 +749,10 @@ pub fn fixed_mob_model_uuid() -> String {
 /// Stage 21 fixture: the stage 20 mob bound to an entity box/bone model with
 /// 64x32 texture resolution, head/body/legs bones and UV guides.
 pub fn mob_model_project() -> ModProject {
-    use crate::ir::{ModelBone, ModelDisplay, ModelElement, ModelNode};
+    use crate::ir::{
+        AnimationEasing, AnimationKeyframe, AnimationTrack, ModelAnimation, ModelBone,
+        ModelDisplay, ModelElement, ModelNode,
+    };
     let mut project = mob_project();
     let model_uuid = fixed_mob_model_uuid();
     let make_box = |name: &str, bone: &str, from: [f32; 3], to: [f32; 3], uv: [f32; 4]| {
@@ -809,6 +813,167 @@ pub fn mob_model_project() -> ModProject {
             },
         ],
         resolution: Some([64, 32]),
+        animations: vec![
+            ModelAnimation {
+                name: "walk".to_string(),
+                length: 1.0,
+                looped: true,
+                tracks: vec![
+                    AnimationTrack {
+                        bone: "legs".to_string(),
+                        keyframes: vec![
+                            AnimationKeyframe {
+                                time: 0.0,
+                                rotation: [-18.0, 0.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::EaseInOut,
+                            },
+                            AnimationKeyframe {
+                                time: 0.5,
+                                rotation: [18.0, 0.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::EaseInOut,
+                            },
+                            AnimationKeyframe {
+                                time: 1.0,
+                                rotation: [-18.0, 0.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::EaseInOut,
+                            },
+                        ],
+                    },
+                    AnimationTrack {
+                        bone: "head".to_string(),
+                        keyframes: vec![
+                            AnimationKeyframe {
+                                time: 0.0,
+                                rotation: [4.0, -6.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::Linear,
+                            },
+                            AnimationKeyframe {
+                                time: 0.5,
+                                rotation: [4.0, 6.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::Linear,
+                            },
+                            AnimationKeyframe {
+                                time: 1.0,
+                                rotation: [4.0, -6.0, 0.0],
+                                position: [0.0, 0.0, 0.0],
+                                easing: AnimationEasing::Linear,
+                            },
+                        ],
+                    },
+                ],
+            },
+            ModelAnimation {
+                name: "idle".to_string(),
+                length: 2.0,
+                looped: true,
+                tracks: vec![AnimationTrack {
+                    bone: "head".to_string(),
+                    keyframes: vec![
+                        AnimationKeyframe {
+                            time: 0.0,
+                            rotation: [0.0, -4.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseInOut,
+                        },
+                        AnimationKeyframe {
+                            time: 1.0,
+                            rotation: [2.0, 4.0, 0.0],
+                            position: [0.0, 1.0, 0.0],
+                            easing: AnimationEasing::EaseInOut,
+                        },
+                        AnimationKeyframe {
+                            time: 2.0,
+                            rotation: [0.0, -4.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseInOut,
+                        },
+                    ],
+                }],
+            },
+            ModelAnimation {
+                name: "attack".to_string(),
+                length: 0.5,
+                looped: false,
+                tracks: vec![AnimationTrack {
+                    bone: "body".to_string(),
+                    keyframes: vec![
+                        AnimationKeyframe {
+                            time: 0.0,
+                            rotation: [0.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseOut,
+                        },
+                        AnimationKeyframe {
+                            time: 0.25,
+                            rotation: [12.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 2.0],
+                            easing: AnimationEasing::EaseOut,
+                        },
+                        AnimationKeyframe {
+                            time: 0.5,
+                            rotation: [0.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::Linear,
+                        },
+                    ],
+                }],
+            },
+            ModelAnimation {
+                name: "hurt".to_string(),
+                length: 0.4,
+                looped: false,
+                tracks: vec![AnimationTrack {
+                    bone: "body".to_string(),
+                    keyframes: vec![
+                        AnimationKeyframe {
+                            time: 0.0,
+                            rotation: [0.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseOut,
+                        },
+                        AnimationKeyframe {
+                            time: 0.2,
+                            rotation: [-10.0, 0.0, 8.0],
+                            position: [-1.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseOut,
+                        },
+                        AnimationKeyframe {
+                            time: 0.4,
+                            rotation: [0.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::Linear,
+                        },
+                    ],
+                }],
+            },
+            ModelAnimation {
+                name: "death".to_string(),
+                length: 0.8,
+                looped: false,
+                tracks: vec![AnimationTrack {
+                    bone: "body".to_string(),
+                    keyframes: vec![
+                        AnimationKeyframe {
+                            time: 0.0,
+                            rotation: [0.0, 0.0, 0.0],
+                            position: [0.0, 0.0, 0.0],
+                            easing: AnimationEasing::EaseIn,
+                        },
+                        AnimationKeyframe {
+                            time: 0.8,
+                            rotation: [0.0, 0.0, 88.0],
+                            position: [0.0, -6.0, 0.0],
+                            easing: AnimationEasing::EaseIn,
+                        },
+                    ],
+                }],
+            },
+        ],
     };
     project.nodes.insert(model.uuid.clone(), Node::Model(model));
     if let Some(Node::Mob(mob)) = project.nodes.get_mut(&fixed_mob_uuid()) {

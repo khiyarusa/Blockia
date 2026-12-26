@@ -2905,6 +2905,7 @@ fn apply_step_inner(
                 entity: false,
                 bones: Vec::new(),
                 resolution: None,
+                animations: Vec::new(),
             };
             let label_fa = format!("مدل «{}» ساخته شد", node.name_fa.clone());
             project.nodes.insert(uuid.clone(), Node::Model(node));
@@ -3001,6 +3002,7 @@ fn apply_step_inner(
                 entity: parsed.entity,
                 bones,
                 resolution: Some(parsed.resolution),
+                animations: Vec::new(),
             };
             let label_fa = format!("مدل «{}» از .bbmodel وارد شد", node.name_fa);
             project.nodes.insert(uuid.clone(), Node::Model(node));
@@ -3205,6 +3207,271 @@ fn apply_step_inner(
             }
             let label_fa = format!("تنظیم مدل «{}» عوض شد", existing.name_fa);
             project.nodes.insert(uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AddAnimationClip {
+            model_uuid,
+            name,
+            length,
+            looped,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            if !existing.entity {
+                return Err(BusError::requires(
+                    "انیمیشن فقط برای مدل موجود (entity) ساخته می‌شه.",
+                    Some("modelUuid"),
+                    "animations require an entity model",
+                ));
+            }
+            let name = name.trim().to_lowercase();
+            if name.is_empty() || name.len() > 32 {
+                return Err(BusError::requires(
+                    "اسم انیمیشن نمی‌تونه خالی باشه و حداکثر ۳۲ حرف جا داره.",
+                    Some("name"),
+                    "animation clip name empty or too long",
+                ));
+            }
+            if existing.animations.iter().any(|a| a.name == name) {
+                return Err(BusError::requires(
+                    format!("انیمیشنی با اسم «{name}» از قبل هست؛ اسم دیگه‌ای بذار."),
+                    Some("name"),
+                    format!("duplicate animation clip {name}"),
+                ));
+            }
+            let length = length.unwrap_or(1.0);
+            require_animation_length(length, "length")?;
+            let mut updated = existing.clone();
+            updated.animations.push(crate::ir::ModelAnimation {
+                name: name.clone(),
+                length,
+                looped: looped.unwrap_or(true),
+                tracks: Vec::new(),
+            });
+            let label_fa = format!("انیمیشن «{name}» به مدل «{}» اضافه شد", existing.name_fa);
+            project.nodes.insert(model_uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::AddKeyframe {
+            model_uuid,
+            clip,
+            bone,
+            time,
+            rotation,
+            position,
+            easing,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            let Some(ci) = existing.animations.iter().position(|a| a.name == clip) else {
+                return Err(BusError::requires(
+                    format!("انیمیشن «{clip}» توی این مدل نیست."),
+                    Some("clip"),
+                    format!("animation clip {clip} not found"),
+                ));
+            };
+            if !existing.bones.iter().any(|b| b.name == bone) {
+                return Err(BusError::requires(
+                    format!("استخوان «{bone}» توی این مدل نیست."),
+                    Some("bone"),
+                    format!("animation bone {bone} not found"),
+                ));
+            }
+            let length = existing.animations[ci].length;
+            require_keyframe_values(
+                time,
+                length,
+                &rotation,
+                &position.unwrap_or([0.0; 3]),
+                "time",
+            )?;
+            let mut updated = existing.clone();
+            let anim = &mut updated.animations[ci];
+            let ti = match anim.tracks.iter().position(|t| t.bone == bone) {
+                Some(i) => i,
+                None => {
+                    anim.tracks.push(crate::ir::AnimationTrack {
+                        bone: bone.clone(),
+                        keyframes: Vec::new(),
+                    });
+                    anim.tracks.len() - 1
+                }
+            };
+            let kf = crate::ir::AnimationKeyframe {
+                time,
+                rotation,
+                position: position.unwrap_or([0.0; 3]),
+                easing: easing.unwrap_or(crate::ir::AnimationEasing::Linear),
+            };
+            if anim.tracks[ti]
+                .keyframes
+                .iter()
+                .any(|k| (k.time - kf.time).abs() < 1e-4)
+            {
+                return Err(BusError::requires(
+                    "برای این استخوان توی همین زمان از قبل کی‌فریم هست؛ زمانش رو عوض کن.",
+                    Some("time"),
+                    "duplicate keyframe time for bone",
+                ));
+            }
+            anim.tracks[ti].keyframes.push(kf);
+            anim.tracks[ti].keyframes.sort_by(|a, b| {
+                a.time
+                    .partial_cmp(&b.time)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let label_fa = format!("کی‌فریم تازه به «{bone}» در انیمیشن «{clip}» اضافه شد");
+            project.nodes.insert(model_uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::MoveKeyframe {
+            model_uuid,
+            clip,
+            bone,
+            index,
+            time,
+            rotation,
+            easing,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            let Some(ci) = existing.animations.iter().position(|a| a.name == clip) else {
+                return Err(BusError::requires(
+                    format!("انیمیشن «{clip}» توی این مدل نیست."),
+                    Some("clip"),
+                    format!("animation clip {clip} not found"),
+                ));
+            };
+            let Some(ti) = existing.animations[ci]
+                .tracks
+                .iter()
+                .position(|t| t.bone == bone)
+            else {
+                return Err(BusError::requires(
+                    format!("برای استخوان «{bone}» توی این انیمیشن کی‌فریمی نیست."),
+                    Some("bone"),
+                    format!("animation track for bone {bone} not found"),
+                ));
+            };
+            if index >= existing.animations[ci].tracks[ti].keyframes.len() {
+                return Err(BusError::requires(
+                    "این کی‌فریم توی انیمیشن نیست.",
+                    Some("index"),
+                    format!("keyframe index {index} out of range"),
+                ));
+            }
+            let length = existing.animations[ci].length;
+            let old = existing.animations[ci].tracks[ti].keyframes[index].clone();
+            let new_rot = rotation.unwrap_or(old.rotation);
+            require_keyframe_values(time, length, &new_rot, &old.position, "time")?;
+            if existing.animations[ci].tracks[ti]
+                .keyframes
+                .iter()
+                .enumerate()
+                .any(|(i, k)| i != index && (k.time - time).abs() < 1e-4)
+            {
+                return Err(BusError::requires(
+                    "برای این استخوان توی همین زمان از قبل کی‌فریم هست؛ زمانش رو عوض کن.",
+                    Some("time"),
+                    "keyframe time collides with another keyframe",
+                ));
+            }
+            let mut updated = existing.clone();
+            let kf = &mut updated.animations[ci].tracks[ti].keyframes[index];
+            kf.time = time;
+            kf.rotation = new_rot;
+            if let Some(e) = easing {
+                kf.easing = e;
+            }
+            updated.animations[ci].tracks[ti].keyframes.sort_by(|a, b| {
+                a.time
+                    .partial_cmp(&b.time)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let label_fa = format!("کی‌فریم «{bone}» در انیمیشن «{clip}» جابه‌جا شد");
+            project.nodes.insert(model_uuid, Node::Model(updated));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreModelState { model: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RemoveKeyframe {
+            model_uuid,
+            clip,
+            bone,
+            index,
+        } => {
+            let Some(existing) = project.model_node(&model_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مدل پیدا نشد؛ شاید حذف شده.",
+                    Some("modelUuid"),
+                    format!("model {model_uuid} not found"),
+                ));
+            };
+            let Some(ci) = existing.animations.iter().position(|a| a.name == clip) else {
+                return Err(BusError::requires(
+                    format!("انیمیشن «{clip}» توی این مدل نیست."),
+                    Some("clip"),
+                    format!("animation clip {clip} not found"),
+                ));
+            };
+            let Some(ti) = existing.animations[ci]
+                .tracks
+                .iter()
+                .position(|t| t.bone == bone)
+            else {
+                return Err(BusError::requires(
+                    format!("برای استخوان «{bone}» توی این انیمیشن کی‌فریمی نیست."),
+                    Some("bone"),
+                    format!("animation track for bone {bone} not found"),
+                ));
+            };
+            if index >= existing.animations[ci].tracks[ti].keyframes.len() {
+                return Err(BusError::requires(
+                    "این کی‌فریم توی انیمیشن نیست.",
+                    Some("index"),
+                    format!("keyframe index {index} out of range"),
+                ));
+            }
+            let mut updated = existing.clone();
+            updated.animations[ci].tracks[ti].keyframes.remove(index);
+            if updated.animations[ci].tracks[ti].keyframes.is_empty() {
+                updated.animations[ci].tracks.remove(ti);
+            }
+            let label_fa = format!("کی‌فریم «{bone}» از انیمیشن «{clip}» حذف شد");
+            project.nodes.insert(model_uuid, Node::Model(updated));
             Ok(AppliedStep {
                 command: forward.clone(),
                 inverse: Command::RestoreModelState { model: existing },
@@ -3667,6 +3934,54 @@ fn require_uv_sized(uv: &[f32; 4], field: &str, size: Option<[u32; 2]>) -> Resul
             msg,
             Some(field),
             format!("invalid uv {uv:?} at {field}"),
+        ));
+    }
+    Ok(())
+}
+
+fn require_animation_length(length: f32, field: &str) -> Result<(), BusError> {
+    if !length.is_finite() || !(0.05..=10.0).contains(&length) {
+        return Err(BusError::requires(
+            "طول انیمیشن باید بین ۰٫۰۵ تا ۱۰ ثانیه باشه.",
+            Some(field),
+            format!("animation length {length} outside 0.05..=10"),
+        ));
+    }
+    Ok(())
+}
+
+fn require_keyframe_values(
+    time: f32,
+    length: f32,
+    rotation: &[f32; 3],
+    position: &[f32; 3],
+    field: &str,
+) -> Result<(), BusError> {
+    if !time.is_finite() || time < 0.0 || time > length {
+        return Err(BusError::requires(
+            "زمان کی‌فریم باید بین صفر تا طول انیمیشن باشه.",
+            Some(field),
+            format!("keyframe time {time} outside 0..={length}"),
+        ));
+    }
+    if rotation
+        .iter()
+        .any(|v| !v.is_finite() || *v < -180.0 || *v > 180.0)
+    {
+        return Err(BusError::requires(
+            "چرخش کی‌فریم باید بین -۱۸۰ تا ۱۸۰ درجه باشه.",
+            Some("rotation"),
+            format!("keyframe rotation {rotation:?} outside -180..=180"),
+        ));
+    }
+    if position
+        .iter()
+        .any(|v| !v.is_finite() || *v < -64.0 || *v > 64.0)
+    {
+        return Err(BusError::requires(
+            "جابه‌جایی کی‌فریم باید بین -۶۴ تا ۶۴ پیکسل باشه.",
+            Some("position"),
+            format!("keyframe position {position:?} outside -64..=64"),
         ));
     }
     Ok(())

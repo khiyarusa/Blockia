@@ -47,6 +47,9 @@ class AppStore {
   toast = $state<ToastState | null>(null);
   weakMode = $state(false);
   itemViewMode = $state<'inventory' | 'handheld'>('inventory');
+  animationClip = $state('walk');
+  animationPlaying = $state(true);
+  animationSpeed = $state(1);
   panelCollapsed = $state(false);
   saving = $state(false);
   errorField = $state<{ field: string | null; message: string } | null>(null);

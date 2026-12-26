@@ -420,6 +420,40 @@ pub enum Command {
     RestoreModelState {
         model: crate::ir::ModelNode,
     },
+    /// Add an animation clip (walk/idle/attack/hurt/death) to an entity model.
+    AddAnimationClip {
+        model_uuid: String,
+        name: String,
+        length: Option<f32>,
+        looped: Option<bool>,
+    },
+    /// Add one keyframe to a bone track inside an animation clip.
+    AddKeyframe {
+        model_uuid: String,
+        clip: String,
+        bone: String,
+        time: f32,
+        rotation: [f32; 3],
+        position: Option<[f32; 3]>,
+        easing: Option<crate::ir::AnimationEasing>,
+    },
+    /// Move/edit an existing keyframe (time, rotation, easing) inside a clip.
+    MoveKeyframe {
+        model_uuid: String,
+        clip: String,
+        bone: String,
+        index: usize,
+        time: f32,
+        rotation: Option<[f32; 3]>,
+        easing: Option<crate::ir::AnimationEasing>,
+    },
+    /// Remove one keyframe from a bone track.
+    RemoveKeyframe {
+        model_uuid: String,
+        clip: String,
+        bone: String,
+        index: usize,
+    },
     CreateLootTable {
         id: String,
         name_fa: String,
@@ -885,6 +919,45 @@ impl Command {
                 requires: vec!["model exists"],
                 ensures: vec!["model restored verbatim"],
             },
+            Command::AddAnimationClip { .. } => CommandSpec {
+                name_en: "AddAnimationClip",
+                label_fa: "انیمیشن تازه به مدل اضافه شد",
+                requires: vec![
+                    "entity model exists",
+                    "clip name non-empty and unique",
+                    "length 0.05..=10 seconds",
+                ],
+                ensures: vec!["animation clip appended", "inverse restores previous model"],
+            },
+            Command::AddKeyframe { .. } => CommandSpec {
+                name_en: "AddKeyframe",
+                label_fa: "کی‌فریم اضافه شد",
+                requires: vec![
+                    "model/clip/bone exist",
+                    "time inside 0..=clip length",
+                    "rotation -180..=180, position -64..=64",
+                ],
+                ensures: vec![
+                    "keyframe inserted in time order",
+                    "inverse restores previous model",
+                ],
+            },
+            Command::MoveKeyframe { .. } => CommandSpec {
+                name_en: "MoveKeyframe",
+                label_fa: "کی‌فریم جابه‌جا شد",
+                requires: vec![
+                    "model/clip/bone/keyframe exist",
+                    "new time inside 0..=clip length",
+                    "rotation/easing valid",
+                ],
+                ensures: vec!["keyframe updated", "inverse restores previous model"],
+            },
+            Command::RemoveKeyframe { .. } => CommandSpec {
+                name_en: "RemoveKeyframe",
+                label_fa: "کی‌فریم حذف شد",
+                requires: vec!["model/clip/bone/keyframe exist"],
+                ensures: vec!["keyframe removed", "inverse restores previous model"],
+            },
             Command::CreateLootTable { .. } => CommandSpec {
                 name_en: "CreateLootTable",
                 label_fa: "جدول لوت ساخته شد",
@@ -1329,6 +1402,51 @@ impl Command {
             }
             Command::RestoreModelState { model } => {
                 format!("مدل «{}» برگشت", model.name_fa)
+            }
+            Command::AddAnimationClip {
+                model_uuid, name, ..
+            } => {
+                let model = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("انیمیشن «{name}» به مدل «{model}» اضافه شد")
+            }
+            Command::AddKeyframe {
+                model_uuid,
+                clip,
+                bone,
+                ..
+            } => {
+                let model = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("کی‌فریم تازه به «{bone}» در انیمیشن «{clip}» مدل «{model}» اضافه شد")
+            }
+            Command::MoveKeyframe {
+                model_uuid,
+                clip,
+                bone,
+                ..
+            } => {
+                let model = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("کی‌فریم «{bone}» در انیمیشن «{clip}» مدل «{model}» جابه‌جا شد")
+            }
+            Command::RemoveKeyframe {
+                model_uuid,
+                clip,
+                bone,
+                ..
+            } => {
+                let model = project
+                    .model_node(model_uuid)
+                    .map(|m| m.name_fa.clone())
+                    .unwrap_or_default();
+                format!("کی‌فریم «{bone}» از انیمیشن «{clip}» مدل «{model}» حذف شد")
             }
             Command::CreateLootTable {
                 name_fa, name_en, ..

@@ -6,6 +6,7 @@
     ModelBone,
     ModelElement,
     ModelFieldUpdate,
+    ModelAnimation,
     ModelNode,
     Node,
     ValidationIssue
@@ -39,6 +40,14 @@
   let importBusy = $state(false);
   let importError = $state<string | null>(null);
 
+  const ENTITY_CLIPS = [
+    { id: 'walk', label: 'راه رفتن' },
+    { id: 'idle', label: 'ایستاده' },
+    { id: 'attack', label: 'حمله' },
+    { id: 'hurt', label: 'آسیب' },
+    { id: 'death', label: 'مرگ' }
+  ];
+
   const model = $derived.by<ModelNode | null>(() => {
     if (!app.snapshot) return null;
     const selected = app.selectedNode();
@@ -49,6 +58,15 @@
       ) ?? null
     );
   });
+
+  const animations = $derived<ModelAnimation[]>(model?.animations ?? []);
+  const activeClip = $derived(animations.find((a) => a.name === app.animationClip) ?? animations[0] ?? null);
+  const activeClipName = $derived(activeClip?.name ?? '');
+  const timelineError = $derived(
+    app.errorField && /^(time|rotation|clip|bone|name|length|index)$/.test(app.errorField.field ?? '')
+      ? app.errorField
+      : null
+  );
 
   const textures = $derived(
     app.sortedNodes().filter((n): n is Extract<Node, { kind: 'texture' }> => n.kind === 'texture')
@@ -115,6 +133,71 @@
 
   function localError(base: string): boolean {
     return Boolean(app.errorField && (app.errorField.field === base || app.errorField.field?.startsWith(base + '.')));
+  }
+
+  async function addAnimationClip() {
+    if (!model) return;
+    const existing = new Set((model.animations ?? []).map((a) => a.name));
+    const next = ENTITY_CLIPS.find((c) => !existing.has(c.id));
+    if (!next) return;
+    await app.runCommand({
+      cmd: 'AddAnimationClip',
+      modelUuid: model.uuid,
+      name: next.id,
+      length: next.id === 'walk' ? 1 : 1.5,
+      looped: next.id === 'walk' || next.id === 'idle'
+    } as any);
+    app.animationClip = next.id;
+  }
+
+  async function addKeyframe() {
+    if (!model || !activeClip) return;
+    const bone = (model.bones ?? [])[0]?.name ?? '';
+    if (!bone) return;
+    const nextTime = Math.min(
+      activeClip.length,
+      activeClip.tracks.length === 0 ? 0 : Math.round((activeClip.length / 3) * 100) / 100
+    );
+    await app.runCommand({
+      cmd: 'AddKeyframe',
+      modelUuid: model.uuid,
+      clip: activeClipName,
+      bone,
+      time: nextTime,
+      rotation: [0, 10, 0],
+      position: [0, 0, 0],
+      easing: 'ease_in_out'
+    } as any);
+  }
+
+  async function moveKeyframe(trackIndex: number, kfIndex: number, patch: Record<string, unknown>) {
+    if (!model || !activeClip) return;
+    const track = activeClip.tracks[trackIndex];
+    const kf = track?.keyframes[kfIndex];
+    if (!track || !kf) return;
+    await app.runCommand({
+      cmd: 'MoveKeyframe',
+      modelUuid: model.uuid,
+      clip: activeClipName,
+      bone: track.bone,
+      index: kfIndex,
+      time: (patch.time as number | undefined) ?? kf.time,
+      rotation: (patch.rotation as [number, number, number] | undefined) ?? kf.rotation,
+      easing: (patch.easing as string | undefined) ?? kf.easing
+    } as any);
+  }
+
+  async function removeKeyframe(trackIndex: number, kfIndex: number) {
+    if (!model || !activeClip) return;
+    const track = activeClip.tracks[trackIndex];
+    if (!track) return;
+    await app.runCommand({
+      cmd: 'RemoveKeyframe',
+      modelUuid: model.uuid,
+      clip: activeClipName,
+      bone: track.bone,
+      index: kfIndex
+    } as any);
   }
 
   async function setField(update: ModelFieldUpdate) {
@@ -501,6 +584,128 @@
             {/each}
           </div>
         </div>
+
+        <section class="timeline-card" data-testid="model-animation-section">
+          <div class="section-row">
+            <div>
+              <div class="section-title">خط زمانی انیمیشن</div>
+              <span class="hint">برای هر استخوان کی‌فریم بذار؛ انیمیشن راه رفتن و ایستادن توی پیش‌نمایش زنده با همون سرعت پخش می‌شه.</span>
+            </div>
+            <button class="btn small primary" onclick={addAnimationClip} disabled={app.busy || animations.length >= ENTITY_CLIPS.length} data-testid="model-add-clip">
+              <Icon name="plus" size={13} /> انیمیشن
+            </button>
+          </div>
+          {#if animations.length === 0}
+            <div class="empty-members"><Icon name="info" size={13} /> هنوز انیمیشنی نداری؛ دکمهٔ انیمیشن رو بزن تا «راه رفتن» ساخته بشه.</div>
+          {:else}
+            <div class="face-tabs clip-tabs" role="tablist" aria-label="انیمیشن‌ها">
+              {#each animations as anim (anim.name)}
+                <button
+                  class="face-tab"
+                  class:active={activeClipName === anim.name}
+                  role="tab"
+                  aria-selected={activeClipName === anim.name}
+                  onclick={() => { app.animationClip = anim.name; }}
+                  data-testid={`model-clip-${anim.name}`}
+                >{ENTITY_CLIPS.find((c) => c.id === anim.name)?.label ?? anim.name}</button>
+              {/each}
+            </div>
+            <div class="timeline-controls">
+              <button class="btn small" onclick={() => (app.animationPlaying = !app.animationPlaying)} data-testid="model-play-toggle">
+                {app.animationPlaying ? 'توقف' : 'پخش'}
+              </button>
+              <label class="speed-field">
+                <span>سرعت</span>
+                <input
+                  class="input ltr"
+                  type="number"
+                  min="0.25"
+                  max="2"
+                  step="0.25"
+                  value={app.animationSpeed}
+                  onchange={(e) => (app.animationSpeed = Math.max(0.25, Math.min(2, Number(e.currentTarget.value) || 1)))}
+                  data-testid="model-speed"
+                />
+              </label>
+              <span class="hint ltr mono" data-testid="model-animation-status">
+                {activeClipName} · {activeClip?.length?.toLocaleString('fa-IR')}s · {app.animationSpeed.toLocaleString('fa-IR')}×
+              </span>
+              <button class="btn small primary" onclick={addKeyframe} disabled={app.busy || (model.bones?.length ?? 0) === 0} data-testid="model-add-keyframe">
+                <Icon name="plus" size={13} /> کی‌فریم
+              </button>
+            </div>
+            <div class="timeline-tracks" data-testid="model-timeline">
+              {#if (activeClip?.tracks ?? []).length === 0}
+                <div class="empty-members"><Icon name="info" size={13} /> این انیمیشن هنوز کی‌فریمی نداره.</div>
+              {:else}
+                {#each activeClip.tracks as track, ti (track.bone)}
+                  <div class="track-row" data-testid={`model-track-${ti}`}>
+                    <div class="track-bone">{track.bone}</div>
+                    {#each track.keyframes as kf, ki (ki)}
+                      <div class="keyframe-row" data-testid={`model-keyframe-${ti}-${ki}`}>
+                        <label>
+                          <span>زمان</span>
+                          <input
+                            class="input ltr"
+                            type="number"
+                            min="0"
+                            max={activeClip.length}
+                            step="0.05"
+                            value={kf.time}
+                            onchange={(e) => moveKeyframe(ti, ki, { time: Number(e.currentTarget.value) })}
+                            data-testid={`model-keyframe-time-${ti}-${ki}`}
+                          />
+                        </label>
+                        {#each [0, 1, 2] as axis}
+                          <label>
+                            <span>{axis === 0 ? 'چرخش X' : axis === 1 ? 'چرخش Y' : 'چرخش Z'}</span>
+                            <input
+                              class="input ltr"
+                              type="number"
+                              min="-180"
+                              max="180"
+                              step="1"
+                              value={kf.rotation[axis]}
+                              onchange={(e) => {
+                                const rot = [...kf.rotation] as [number, number, number];
+                                rot[axis] = Number(e.currentTarget.value);
+                                moveKeyframe(ti, ki, { rotation: rot });
+                              }}
+                              data-testid={`model-keyframe-rot-${ti}-${ki}-${axis}`}
+                            />
+                          </label>
+                        {/each}
+                        <label>
+                          <span>نرمی حرکت</span>
+                          <select
+                            class="select"
+                            value={kf.easing}
+                            onchange={(e) => moveKeyframe(ti, ki, { easing: e.currentTarget.value })}
+                            data-testid={`model-keyframe-easing-${ti}-${ki}`}
+                          >
+                            <option value="linear">یکنواخت</option>
+                            <option value="ease_in">آرام شروع شود</option>
+                            <option value="ease_out">آرام تمام شود</option>
+                            <option value="ease_in_out">آرام شروع و تمام شود</option>
+                          </select>
+                        </label>
+                        <button class="icon-btn small" onclick={() => removeKeyframe(ti, ki)} aria-label="حذف کی‌فریم" data-testid={`model-keyframe-remove-${ti}-${ki}`}>
+                          <Icon name="trash" size={12} />
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+          {#each errorsMatching('animations') as err}
+            <div class="field-error"><Icon name="warning" size={12} /> {err.messageFa}</div>
+          {/each}
+          {#if timelineError}
+            <div class="field-error"><Icon name="warning" size={12} /> {timelineError.message}</div>
+          {/if}
+        </section>
       </section>
     {/if}
 
@@ -1066,5 +1271,62 @@
   }
   .tiny {
     font-size: 9.5px;
+  }
+
+  .timeline-card {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+  }
+  .timeline-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .speed-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .speed-field .input {
+    width: 64px;
+  }
+  .timeline-tracks {
+    display: grid;
+    gap: 10px;
+  }
+  .track-row {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(10, 16, 26, 0.45);
+  }
+  .track-bone {
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .keyframe-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 6px;
+  }
+  .keyframe-row label {
+    display: grid;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .keyframe-row .input,
+  .keyframe-row .select {
+    width: 86px;
   }
 </style>

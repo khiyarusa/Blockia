@@ -36,6 +36,16 @@
   let entityBoneCount = 0;
   let entityIdleOffset = 0;
   let entityHeadYaw = 0;
+  let entityBoneGroups = new Map<string, THREE.Group>();
+  let entityBoneBases = new Map<string, THREE.Vector3>();
+  let entityAnimations: any[] = [];
+  let entityAnimationClip = '';
+  let entityAnimationLength = 0;
+  let entityAnimationTime = 0;
+  let entityAnimationKeyframes = 0;
+  let entityAnimatedBones = 0;
+  let entityPausedTime = 0;
+  let entityLastClipKey = '';
   let raf = 0;
   let resizeObserver: ResizeObserver | null = null;
   let disposed = false;
@@ -178,6 +188,16 @@
     entityBoneCount = 0;
     entityIdleOffset = 0;
     entityHeadYaw = 0;
+    entityBoneGroups = new Map();
+    entityBoneBases = new Map();
+    entityAnimations = [];
+    entityAnimationClip = '';
+    entityAnimationLength = 0;
+    entityAnimationTime = 0;
+    entityAnimationKeyframes = 0;
+    entityAnimatedBones = 0;
+    entityPausedTime = 0;
+    entityLastClipKey = '';
     mesh = null;
     currentMaterial = null;
     currentExtraMaterials = [];
@@ -272,7 +292,7 @@
           : node?.kind === 'armor_set'
             ? `${node.defense.join(',')}:${node.textures.join(',')}:${node.toughness}:${node.knockbackResistance}:${node.equipSound}`
             : node?.kind === 'model'
-              ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}:${node.entity ?? false}:${JSON.stringify(node.bones ?? [])}:${JSON.stringify(node.resolution ?? null)}`
+              ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}:${node.entity ?? false}:${JSON.stringify(node.bones ?? [])}:${JSON.stringify(node.resolution ?? null)}:${JSON.stringify(node.animations ?? [])}`
               : node?.kind === 'mob'
                 ? `${node.width}:${node.height}:${node.behavior}:${node.textureRef}`
                 : '';
@@ -329,10 +349,17 @@
           bg.position.set(bone.pivot[0] / 16 - 0.5, bone.pivot[1] / 16 - 0.5, bone.pivot[2] / 16 - 0.5);
           group.add(bg);
           boneGroups.set(bone.name, bg);
+          entityBoneBases.set(bone.name, bg.position.clone());
         }
         group.scale.setScalar(0.72);
         entityIdleRoot = group;
         entityIdleHead = boneGroups.get('head') ?? null;
+        entityBoneGroups = boneGroups;
+        entityAnimations = (node.animations ?? []) as any[];
+        entityAnimationKeyframes = entityAnimations.reduce(
+          (sum, clip) => sum + (clip.tracks ?? []).reduce((s2: number, tr: any) => s2 + (tr.keyframes?.length ?? 0), 0),
+          0
+        );
       }
       for (const el of node.elements) {
         const size = new THREE.Vector3(
@@ -795,7 +822,15 @@
         entityModel: entityModelActive,
         bones: entityBoneCount,
         idleOffset: Number(entityIdleOffset.toFixed(4)),
-        headYaw: Number(entityHeadYaw.toFixed(4))
+        headYaw: Number(entityHeadYaw.toFixed(4)),
+        animationClip: entityAnimationClip,
+        animationLength: Number(entityAnimationLength.toFixed(4)),
+        animationTime: Number(entityAnimationTime.toFixed(4)),
+        animationPlaying: app.animationPlaying,
+        animationSpeed: app.animationSpeed,
+        animationKeyframes: entityAnimationKeyframes,
+        animatedBones: entityAnimatedBones,
+        animations: entityAnimations.length
       })
     };
     (window as unknown as { __blockiaPreview?: unknown }).__blockiaPreview = previewApi;
@@ -874,13 +909,102 @@
         pos.needsUpdate = true;
       }
       if (entityIdleRoot) {
-        const bob = Math.sin(elapsed * 2.1) * 0.035;
-        entityIdleRoot.position.y = bob;
-        entityIdleOffset = bob;
-        if (entityIdleHead) {
-          entityHeadYaw = Math.sin(elapsed * 1.5) * 0.16;
-          entityIdleHead.rotation.y = entityHeadYaw;
-          entityIdleHead.rotation.x = Math.sin(elapsed * 0.9) * 0.045;
+        const clip =
+          entityAnimations.find((a) => a.name === app.animationClip) ??
+          entityAnimations.find((a) => a.looped) ??
+          entityAnimations[0] ??
+          null;
+        if (clip) {
+          entityAnimationClip = clip.name;
+          entityAnimationLength = Number(clip.length);
+          const key = `${clip.name}:${entityAnimationLength}:${app.animationPlaying}:${app.animationSpeed}`;
+          if (key !== entityLastClipKey) {
+            if (!app.animationPlaying) entityPausedTime = entityAnimationTime;
+            entityLastClipKey = key;
+          }
+          if (app.animationPlaying) {
+            const speed = Math.max(0.05, app.animationSpeed);
+            const raw = elapsed * speed;
+            const t = clip.looped
+              ? raw % entityAnimationLength
+              : Math.min(entityAnimationLength, raw);
+            entityAnimationTime = t;
+          } else {
+            entityAnimationTime = Math.min(entityPausedTime, entityAnimationLength);
+          }
+          const t = entityAnimationTime;
+          let animatedBones = 0;
+          for (const boneName of entityBoneGroups.keys()) {
+            const bg = entityBoneGroups.get(boneName)!;
+            const base = entityBoneBases.get(boneName)!;
+            bg.rotation.set(0, 0, 0);
+            bg.position.copy(base);
+          }
+          for (const track of clip.tracks ?? []) {
+            const bg = entityBoneGroups.get(track.bone);
+            if (!bg) continue;
+            const kfs = [...(track.keyframes ?? [])].sort((a, b) => a.time - b.time);
+            if (kfs.length === 0) continue;
+            const ease = (kind: string, u: number) => {
+              if (kind === 'ease_in') return u * u;
+              if (kind === 'ease_out') return 1 - (1 - u) * (1 - u);
+              if (kind === 'ease_in_out') return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+              return u;
+            };
+            let a = kfs[0];
+            let b = kfs[kfs.length - 1];
+            let u = 0;
+            if (t <= kfs[0].time) {
+              a = kfs[0];
+              b = kfs[0];
+            } else if (t >= kfs[kfs.length - 1].time) {
+              a = kfs[kfs.length - 1];
+              b = kfs[kfs.length - 1];
+            } else {
+              for (let ki = 0; ki < kfs.length - 1; ki++) {
+                if (t >= kfs[ki].time && t <= kfs[ki + 1].time) {
+                  a = kfs[ki];
+                  b = kfs[ki + 1];
+                  const span = Math.max(1e-6, b.time - a.time);
+                  u = ease(a.easing, (t - a.time) / span);
+                  break;
+                }
+              }
+            }
+            const lerp = (x: number, y: number) => x + (y - x) * u;
+            bg.rotation.set(
+              (lerp(a.rotation[0], b.rotation[0]) * Math.PI) / 180,
+              (lerp(a.rotation[1], b.rotation[1]) * Math.PI) / 180,
+              (lerp(a.rotation[2], b.rotation[2]) * Math.PI) / 180
+            );
+            const base = entityBoneBases.get(track.bone);
+            if (base) {
+              const pa = a.position ?? [0, 0, 0];
+              const pb = b.position ?? [0, 0, 0];
+              bg.position.set(
+                base.x + lerp(pa[0], pb[0]) / 16,
+                base.y + lerp(pa[1], pb[1]) / 16,
+                base.z + lerp(pa[2], pb[2]) / 16
+              );
+            }
+            animatedBones += 1;
+          }
+          entityAnimatedBones = animatedBones;
+          entityHeadYaw = entityBoneGroups.get('head')?.rotation.y ?? 0;
+          entityIdleOffset = entityBoneGroups.get('body')?.rotation.x ?? 0;
+        } else {
+          entityAnimationClip = '';
+          entityAnimationLength = 0;
+          entityAnimationTime = 0;
+          entityAnimatedBones = 0;
+          const bob = Math.sin(elapsed * 2.1) * 0.035;
+          entityIdleRoot.position.y = bob;
+          entityIdleOffset = bob;
+          if (entityIdleHead) {
+            entityHeadYaw = Math.sin(elapsed * 1.5) * 0.16;
+            entityIdleHead.rotation.y = entityHeadYaw;
+            entityIdleHead.rotation.x = Math.sin(elapsed * 0.9) * 0.045;
+          }
         }
       }
       if (pedestalRing) {

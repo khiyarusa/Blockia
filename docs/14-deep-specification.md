@@ -695,3 +695,29 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - Entity models are skipped from item/block model JSON export; boot test
   `boot-logs/stage21-mob-model-boot.json` verifies export/build/boot with the
   entity model bound to the mob on real headless Fabric 26.4.1.
+
+## Stage 22 — animation timeline
+
+- `ModelAnimation`, `AnimationTrack`, `AnimationKeyframe`,
+  `AnimationEasing` IR attached to entity models (`ModelNode.animations`);
+  determinism/validation keeps item/block goldens unchanged (empty list skipped).
+- Commands `AddAnimationClip`, `AddKeyframe`, `MoveKeyframe`,
+  `RemoveKeyframe` with requires/ensures/inverse (`RestoreModelState`) and
+  Persian history labels; exact-field Persian range/duplicate/bone/clip
+  rejection in both Command Bus and validation (`animation.clip_name`,
+  `animation.length`, `animation.track_bone_missing`,
+  `animation.keyframe_time`, `animation.keyframe_rotation`,
+  `animation.keyframe_position`, `animation.keyframe_duplicate`).
+- Codegen emits deterministic `<Mob>Animations.java` (clip lengths, loop flags,
+  bone names and keyframe columns: time, rotation, position, easing) only for
+  mobs whose bound model has clips; existing golden mods stay byte-identical.
+- `ModelPanel.svelte` timeline: clip tabs (walk/idle/attack/hurt/death),
+  play/pause, speed, bone tracks, keyframe add/edit time+rotation+easing/remove
+  with Persian explanations and per-transaction undo; `Preview3D` resolves the
+  active clip, interpolates bone rotations/offsets with easing, loops at the
+  clipboard length/speed and exposes `getModelVisual().animation*` telemetry.
+- `scripts/animation-test.mjs` gate covers fixture, walk cycle at correct
+  speed/loop, idle clip switch, pause, speed, keyframe add/move/rotation/easing/
+  remove + undo, UI/API Persian errors; boot test
+  `boot-logs/stage22-animation-boot.json` asserts boot clean +
+  `EmberGolemAnimations.class` in the real Fabric 26.4.1 jar.

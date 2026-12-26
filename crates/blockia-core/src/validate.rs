@@ -1766,6 +1766,132 @@ fn validate_model(project: &ModProject, model: &ModelNode, report: &mut Validati
             }
         }
     }
+    for (ai, anim) in model.animations.iter().enumerate() {
+        let aname = anim.name.trim();
+        if aname.is_empty() || aname.chars().count() > 32 {
+            report.push(issue(
+                Severity::Error,
+                "animation.clip_name",
+                Some(&model.uuid),
+                &format!("animations[{ai}].name"),
+                "اسم انیمیشن باید بین ۱ تا ۳۲ کاراکتر باشه.",
+                "animation clip name empty or too long",
+            ));
+        } else if model
+            .animations
+            .iter()
+            .enumerate()
+            .any(|(j, other)| j < ai && other.name.trim() == aname)
+        {
+            report.push(issue(
+                Severity::Error,
+                "animation.clip_name",
+                Some(&model.uuid),
+                &format!("animations[{ai}].name"),
+                &format!("اسم انیمیشن «{aname}» دو بار استفاده شده."),
+                &format!("duplicate animation clip name {aname:?}"),
+            ));
+        }
+        if !anim.length.is_finite() || !(0.05..=10.0).contains(&anim.length) {
+            report.push(issue(
+                Severity::Error,
+                "animation.length",
+                Some(&model.uuid),
+                &format!("animations[{ai}].length"),
+                "طول انیمیشن باید بین ۰٫۰۵ تا ۱۰ ثانیه باشه.",
+                &format!("animation length {} outside 0.05..=10", anim.length),
+            ));
+        }
+        if anim.tracks.is_empty() {
+            report.push(issue(
+                Severity::Warning,
+                "animation.empty",
+                Some(&model.uuid),
+                &format!("animations[{ai}].tracks"),
+                "این انیمیشن هنوز هیچ کی‌فریمی نداره؛ یه کی‌فریم اضافه کن.",
+                "animation has no tracks/keyframes",
+            ));
+        }
+        for (ti, track) in anim.tracks.iter().enumerate() {
+            if !model.bones.iter().any(|b| b.name == track.bone) {
+                report.push(issue(
+                    Severity::Error,
+                    "animation.track_bone_missing",
+                    Some(&model.uuid),
+                    &format!("animations[{ai}].tracks[{ti}].bone"),
+                    &format!("استخوان «{}» برای این انیمیشن توی مدل نیست.", track.bone),
+                    &format!("animation track bone {:?} missing", track.bone),
+                ));
+            }
+            if track.keyframes.is_empty() {
+                report.push(issue(
+                    Severity::Warning,
+                    "animation.track_empty",
+                    Some(&model.uuid),
+                    &format!("animations[{ai}].tracks[{ti}].keyframes"),
+                    "این مسیر انیمیشن کی‌فریمی نداره.",
+                    "animation track has no keyframes",
+                ));
+            }
+            for (ki, kf) in track.keyframes.iter().enumerate() {
+                let field =
+                    |sub: &str| format!("animations[{ai}].tracks[{ti}].keyframes[{ki}].{sub}");
+                if !kf.time.is_finite() || kf.time < 0.0 || kf.time > anim.length {
+                    report.push(issue(
+                        Severity::Error,
+                        "animation.keyframe_time",
+                        Some(&model.uuid),
+                        &field("time"),
+                        "زمان کی‌فریم باید بین صفر تا طول انیمیشن باشه.",
+                        &format!("keyframe time {} outside 0..={}", kf.time, anim.length),
+                    ));
+                }
+                if kf
+                    .rotation
+                    .iter()
+                    .any(|v| !v.is_finite() || *v < -180.0 || *v > 180.0)
+                {
+                    report.push(issue(
+                        Severity::Error,
+                        "animation.keyframe_rotation",
+                        Some(&model.uuid),
+                        &field("rotation"),
+                        "چرخش کی‌فریم باید بین -۱۸۰ تا ۱۸۰ درجه باشه.",
+                        &format!("keyframe rotation {:?} outside -180..=180", kf.rotation),
+                    ));
+                }
+                if kf
+                    .position
+                    .iter()
+                    .any(|v| !v.is_finite() || *v < -64.0 || *v > 64.0)
+                {
+                    report.push(issue(
+                        Severity::Error,
+                        "animation.keyframe_position",
+                        Some(&model.uuid),
+                        &field("position"),
+                        "جابه‌جایی کی‌فریم باید بین -۶۴ تا ۶۴ پیکسل باشه.",
+                        &format!("keyframe position {:?} outside -64..=64", kf.position),
+                    ));
+                }
+                if track
+                    .keyframes
+                    .iter()
+                    .enumerate()
+                    .any(|(j, other)| j < ki && (other.time - kf.time).abs() < 1e-4)
+                {
+                    report.push(issue(
+                        Severity::Error,
+                        "animation.keyframe_duplicate",
+                        Some(&model.uuid),
+                        &field("time"),
+                        "برای یک استخوان توی یک زمان فقط یک کی‌فریم می‌تونه باشه.",
+                        "duplicate keyframe time for bone track",
+                    ));
+                }
+            }
+        }
+    }
     for (i, el) in model.elements.iter().enumerate() {
         if !el.bone.trim().is_empty() && !model.bones.iter().any(|b| b.name == el.bone) {
             report.push(issue(
@@ -4140,6 +4266,175 @@ mod tests {
         assert_eq!(model.bones.len(), 3);
         assert_eq!(model.resolution, Some([64, 32]));
         assert_eq!(model.elements[0].bone, "head");
+        assert_eq!(model.animations.len(), 5);
+        assert_eq!(model.animations[0].name, "walk");
+        assert_eq!(model.animations[0].tracks.len(), 2);
+    }
+
+    #[test]
+    fn animation_commands_undo_exactly_and_reject_bad_keyframes() {
+        use crate::bus::CommandBus;
+        use crate::command::Actor;
+        use crate::ir::AnimationEasing;
+        let project = crate::fixture::mob_model_project();
+        let model_uuid = crate::fixture::fixed_mob_model_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::AddAnimationClip {
+                model_uuid: model_uuid.clone(),
+                name: "jump".to_string(),
+                length: Some(0.8),
+                looped: Some(false),
+            },
+            Actor::User,
+        )
+        .expect("add clip");
+        bus.apply(
+            Command::AddKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                time: 0.4,
+                rotation: [35.0, 0.0, 0.0],
+                position: Some([0.0, 4.0, 0.0]),
+                easing: Some(AnimationEasing::EaseOut),
+            },
+            Actor::User,
+        )
+        .expect("add keyframe");
+        assert_eq!(
+            bus.project()
+                .model_node(&model_uuid)
+                .unwrap()
+                .animations
+                .iter()
+                .find(|a| a.name == "jump")
+                .unwrap()
+                .tracks[0]
+                .keyframes[0]
+                .time,
+            0.4
+        );
+        bus.apply(
+            Command::MoveKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                index: 0,
+                time: 0.6,
+                rotation: Some([-25.0, 0.0, 0.0]),
+                easing: Some(AnimationEasing::EaseInOut),
+            },
+            Actor::User,
+        )
+        .expect("move keyframe");
+        let moved = &bus
+            .project()
+            .model_node(&model_uuid)
+            .unwrap()
+            .animations
+            .iter()
+            .find(|a| a.name == "jump")
+            .unwrap()
+            .tracks[0]
+            .keyframes[0];
+        assert_eq!(moved.time, 0.6);
+        assert_eq!(moved.rotation, [-25.0, 0.0, 0.0]);
+        assert_eq!(moved.easing, AnimationEasing::EaseInOut);
+        for bad in [
+            Command::AddAnimationClip {
+                model_uuid: model_uuid.clone(),
+                name: "walk".to_string(),
+                length: Some(1.0),
+                looped: Some(true),
+            },
+            Command::AddAnimationClip {
+                model_uuid: model_uuid.clone(),
+                name: "slow".to_string(),
+                length: Some(50.0),
+                looped: Some(true),
+            },
+            Command::AddKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "ghost".to_string(),
+                time: 0.1,
+                rotation: [0.0, 0.0, 0.0],
+                position: None,
+                easing: None,
+            },
+            Command::AddKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                time: 1.5,
+                rotation: [0.0, 0.0, 0.0],
+                position: None,
+                easing: None,
+            },
+            Command::AddKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                time: 0.2,
+                rotation: [250.0, 0.0, 0.0],
+                position: None,
+                easing: None,
+            },
+            Command::MoveKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                index: 9,
+                time: 0.2,
+                rotation: None,
+                easing: None,
+            },
+        ] {
+            assert!(bus.apply(bad, Actor::User).is_err());
+        }
+        bus.apply(
+            Command::RemoveKeyframe {
+                model_uuid: model_uuid.clone(),
+                clip: "jump".to_string(),
+                bone: "legs".to_string(),
+                index: 0,
+            },
+            Actor::User,
+        )
+        .expect("remove keyframe");
+        while bus.can_undo() {
+            bus.undo().expect("undo");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn animation_validation_points_at_exact_fields() {
+        let mut project = crate::fixture::mob_model_project();
+        let uuid = crate::fixture::fixed_mob_model_uuid();
+        if let Some(Node::Model(model)) = project.nodes.get_mut(&uuid) {
+            model.animations[0].tracks[0].keyframes[0].time = 5.0;
+            model.animations[0].tracks[1].bone = "ghost".to_string();
+            model.animations[1].length = 0.0;
+        }
+        let report = validate_project(&project);
+        let has = |code: &str, field: &str| {
+            report
+                .errors
+                .iter()
+                .any(|i| i.code == code && i.field == field)
+        };
+        assert!(has(
+            "animation.keyframe_time",
+            "animations[0].tracks[0].keyframes[0].time"
+        ));
+        assert!(has(
+            "animation.track_bone_missing",
+            "animations[0].tracks[1].bone"
+        ));
+        assert!(has("animation.length", "animations[1].length"));
     }
 
     #[test]

@@ -416,6 +416,32 @@ const scenarios = [
       if (el) el.scrollIntoView({ block: 'start' });
     }
   },
+  {
+    name: 'stage22-animation-1280x800',
+    width: 1280,
+    height: 800,
+    mobModel: true,
+    screen: 'model',
+    select: 'firecraft:ember_golem_model',
+    actions: [{ wait: 350 }, { click: '[data-testid="model-clip-walk"]' }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="model-animation-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage22-animation-1024x640',
+    width: 1024,
+    height: 640,
+    mobModel: true,
+    screen: 'model',
+    select: 'firecraft:ember_golem_model',
+    actions: [{ wait: 350 }, { click: '[data-testid="model-clip-walk"]' }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="model-animation-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
 
 ];
 
