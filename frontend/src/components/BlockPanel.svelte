@@ -23,6 +23,7 @@
   let suggestReason = $state('');
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
   let suggestSeq = 0;
+  let createError = $state<{ field: string; message: string } | null>(null);
 
   let nameFa = $state('');
   let nameEn = $state('');
@@ -111,7 +112,7 @@
     suggestTimer = setTimeout(async () => {
       try {
         const res = await api.suggestId(name, 'block');
-        if (!idTouched && creating && seq === suggestSeq) {
+        if (!idTouched && creating && seq === suggestSeq && res.suggestion) {
           newId = res.suggestion;
           suggestReason = res.reasonFa;
         }
@@ -145,8 +146,14 @@
   }
 
   function createErrors(field: string): string[] {
+    if (createError && createError.field === field) return [createError.message];
     if (app.errorField && app.errorField.field === field) return [app.errorField.message];
     return [];
+  }
+
+  function clearCreateError() {
+    createError = null;
+    app.clearErrorField();
   }
 
   async function setField(update: BlockFieldUpdate) {
@@ -178,9 +185,12 @@
     if (v !== block.hardness) await setField({ field: 'hardness', value: v });
   }
 
-  async function commitLight() {
+  async function commitLight(e?: Event) {
     if (!block) return;
-    const v = Math.max(0, Math.min(15, Math.round(Number(lightDraft))));
+    const raw = e
+      ? Number((e.currentTarget as HTMLInputElement).value)
+      : Number(lightDraft);
+    const v = Math.max(0, Math.min(15, Math.round(raw)));
     lightDraft = v;
     if (v !== block.light) await setField({ field: 'light', value: v });
   }
@@ -209,6 +219,29 @@
     await setField({ field: 'textureRef', value: uuid ? uuid : null });
   }
 
+  async function suggestForNew() {
+    const name = newNameFa || newNameEn;
+    if (!creating || !name.trim()) return;
+    suggestSeq += 1;
+    const seq = suggestSeq;
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
+    try {
+      const res = await api.suggestId(name, 'block');
+      if (creating && seq === suggestSeq && res.suggestion) {
+        newId = res.suggestion;
+        idTouched = true;
+        suggestReason = res.reasonFa;
+        createError = null;
+        app.clearErrorField('id');
+      }
+    } catch {
+      // optional
+    }
+  }
+
   function onNewIdInput(e: Event) {
     newId = (e.currentTarget as HTMLInputElement).value;
     idTouched = true;
@@ -217,13 +250,18 @@
       clearTimeout(suggestTimer);
       suggestTimer = null;
     }
+    createError = null;
     app.clearErrorField('id');
   }
 
   function startCreating() {
     creating = true;
     suggestSeq += 1;
-    if (suggestTimer) clearTimeout(suggestTimer);
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
+    createError = null;
     app.clearErrorField();
     newNameFa = '';
     newNameEn = '';
@@ -238,12 +276,17 @@
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
     const id = (idInput?.value ?? newId).trim();
+    createError = null;
+    app.clearErrorField('id');
     if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
       return;
     }
-    if (blocks.some((b) => b.id === id)) {
-      app.errorField = {
+    const exists = Object.values(app.snapshot?.project.nodes ?? {}).some(
+      (n) => n.kind === 'block' && n.id === id
+    );
+    if (exists) {
+      createError = {
         field: 'id',
         message: 'این شناسه قبلاً برای یه بلوک دیگه استفاده شده. یه اسم دیگه انتخاب کن.'
       };
@@ -258,6 +301,7 @@
       textureRef: newTextureRef || null
     });
     if (!made || made.createdNodes.length === 0) return;
+    createError = null;
     creating = false;
     app.select(made.createdNodes[0], 'block');
     app.notify('ok', 'بلوک ساخته شد؛ سختی و ابزارش رو از همین‌جا تنظیم کن.');
@@ -309,7 +353,7 @@
           class="input"
           placeholder="مثلاً: بلوک یخی"
           bind:value={newNameFa}
-          oninput={() => app.clearErrorField()}
+          oninput={clearCreateError}
           data-testid="new-block-fa"
         />
         {#each createErrors('nameFa') as err}
@@ -323,7 +367,7 @@
           class="input ltr"
           placeholder="Ice Block"
           bind:value={newNameEn}
-          oninput={() => app.clearErrorField()}
+          oninput={clearCreateError}
           data-testid="new-block-en"
         />
       </div>
@@ -341,15 +385,7 @@
           <button
             class="btn small ltr"
             type="button"
-            onclick={async () => {
-              try {
-                const res = await api.suggestId(newNameFa || newNameEn, 'block');
-                newId = res.suggestion;
-                suggestReason = res.reasonFa;
-              } catch {
-                // optional
-              }
-            }}
+            onclick={suggestForNew}
             title="پیشنهاد"
           >
             <Icon name="refresh" size={13} />
@@ -550,7 +586,7 @@
             max="15"
             step="1"
             bind:value={lightDraft}
-            oninput={commitLight}
+            oninput={(e) => commitLight(e)}
             aria-label="نور بلوک"
             data-testid="block-light" data-field="light"
           />

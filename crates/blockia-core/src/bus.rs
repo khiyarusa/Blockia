@@ -484,8 +484,8 @@ fn apply_step_inner(
             name_en,
             max_stack,
         } => {
-            require_mod_namespace(project, &id, "item")?;
             unique_registry_id(project, "item", &id, None)?;
+            require_mod_namespace(project, &id, "item")?;
             if name_fa.trim().is_empty() && name_en.trim().is_empty() {
                 return Err(BusError::requires(
                     "یه اسم فارسی یا انگلیسی برای آیتم بنویس.",
@@ -635,8 +635,8 @@ fn apply_step_inner(
             hardness,
             texture_ref,
         } => {
-            require_mod_namespace(project, &id, "block")?;
             unique_registry_id(project, "block", &id, None)?;
+            require_mod_namespace(project, &id, "block")?;
             if name_fa.trim().is_empty() && name_en.trim().is_empty() {
                 return Err(BusError::requires(
                     "یه اسم فارسی یا انگلیسی برای بلوک بنویس.",
@@ -816,8 +816,8 @@ fn apply_step_inner(
             fill_rgba,
             provenance,
         } => {
-            require_mod_namespace(project, &id, "texture")?;
             unique_registry_id(project, "texture", &id, None)?;
+            require_mod_namespace(project, &id, "texture")?;
             if !matches!(size, 16 | 32 | 64 | 128) {
                 return Err(BusError::requires(
                     "اندازهٔ بافت باید ۱۶، ۳۲، ۶۴ یا ۱۲۸ پیکسل باشه.",
@@ -1115,8 +1115,8 @@ fn apply_step_inner(
             result_count,
             recipe_type,
         } => {
-            require_mod_namespace(project, &id, "recipe")?;
             unique_registry_id(project, "recipe", &id, None)?;
+            require_mod_namespace(project, &id, "recipe")?;
             if !matches!(
                 project.nodes.get(&result),
                 Some(Node::Item(_)) | Some(Node::Block(_))
@@ -1283,8 +1283,8 @@ fn apply_step_inner(
                     "RenameRegistryId refuses LangEntry",
                 ));
             }
-            require_mod_namespace(project, &new_id, existing.kind_name())?;
             unique_registry_id(project, existing.kind_name(), &new_id, Some(&uuid))?;
+            require_mod_namespace(project, &new_id, existing.kind_name())?;
             let old_id = existing.registry_id().to_string();
             let old_path = registry_path(&old_id).unwrap_or("").to_string();
             let new_path = registry_path(&new_id).unwrap_or("").to_string();

@@ -17,6 +17,7 @@
   let suggestReason = $state('');
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
   let suggestSeq = 0;
+  let createError = $state<{ field: string; message: string } | null>(null);
 
   let nameFa = $state('');
   let nameEn = $state('');
@@ -75,7 +76,7 @@
     suggestTimer = setTimeout(async () => {
       try {
         const res = await api.suggestId(name, 'item');
-        if (!idTouched && creating && seq === suggestSeq) {
+        if (!idTouched && creating && seq === suggestSeq && res.suggestion) {
           newId = res.suggestion;
           suggestReason = res.reasonFa;
         }
@@ -114,10 +115,17 @@
 
   function createFieldErrors(field: string): string[] {
     const out: string[] = [];
-    if (app.errorField && app.errorField.field === field) {
+    if (createError && createError.field === field) {
+      out.push(createError.message);
+    } else if (app.errorField && app.errorField.field === field) {
       out.push(app.errorField.message);
     }
     return out;
+  }
+
+  function clearCreateError() {
+    createError = null;
+    app.clearErrorField();
   }
 
   async function setField(update: ItemFieldUpdate) {
@@ -180,11 +188,22 @@
 
   async function suggestForNew() {
     const name = newNameFa || newNameEn;
-    if (!name.trim()) return;
+    if (!creating || !name.trim()) return;
+    suggestSeq += 1;
+    const seq = suggestSeq;
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
     try {
       const res = await api.suggestId(name, 'item');
-      newId = res.suggestion;
-      suggestReason = res.reasonFa;
+      if (creating && seq === suggestSeq && res.suggestion) {
+        newId = res.suggestion;
+        idTouched = true;
+        suggestReason = res.reasonFa;
+        createError = null;
+        app.clearErrorField('id');
+      }
     } catch {
       // ignore
     }
@@ -198,13 +217,18 @@
       clearTimeout(suggestTimer);
       suggestTimer = null;
     }
+    createError = null;
     app.clearErrorField('id');
   }
 
   function startCreating() {
     creating = true;
     suggestSeq += 1;
-    if (suggestTimer) clearTimeout(suggestTimer);
+    if (suggestTimer) {
+      clearTimeout(suggestTimer);
+      suggestTimer = null;
+    }
+    createError = null;
     app.clearErrorField();
     newNameFa = '';
     newNameEn = '';
@@ -218,13 +242,17 @@
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
     const id = (idInput?.value ?? newId).trim();
+    createError = null;
+    app.clearErrorField('id');
     if (!id) {
       app.notify('error', 'اول یه اسم بنویس تا شناسه‌اش رو درست کنیم.');
       return;
     }
-    const duplicate = items.find((it) => it.id === id);
-    if (duplicate) {
-      app.errorField = {
+    const exists = Object.values(app.snapshot?.project.nodes ?? {}).some(
+      (n) => n.kind === 'item' && n.id === id
+    );
+    if (exists) {
+      createError = {
         field: 'id',
         message: 'این شناسه قبلاً برای یه آیتم دیگه استفاده شده. یه اسم دیگه انتخاب کن.'
       };
@@ -246,6 +274,7 @@
         update: { field: 'textureRef', value: newTextureRef }
       });
     }
+    createError = null;
     creating = false;
     app.select(uuid, 'item');
     app.notify('ok', 'آیتم ساخته شد؛ حالا می‌تونی بافت و بقیه چیزهاش رو عوض کنی.');
@@ -301,7 +330,7 @@
           class="input"
           placeholder="مثلاً: شمشیر آتشین"
           bind:value={newNameFa}
-          oninput={() => app.clearErrorField()}
+          oninput={clearCreateError}
           data-testid="new-item-fa"
         />
         {#each createFieldErrors('nameFa') as err}
@@ -315,7 +344,7 @@
           class="input ltr"
           placeholder="Fire Sword"
           bind:value={newNameEn}
-          oninput={() => app.clearErrorField()}
+          oninput={clearCreateError}
           data-testid="new-item-en"
         />
       </div>
