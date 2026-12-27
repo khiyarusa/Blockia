@@ -600,33 +600,78 @@ pub fn run_boot_test(
                 &format!("setblock {x} 100 {z} minecraft:stone"),
                 Duration::from_secs(30),
             );
-            let summon = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!(
-                    "summon zombie {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{item}\",count:1}}}}}}"
-                ),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
+            let mut summon = String::new();
+            let mut exists = String::new();
+            for attempt in 0..5u32 {
+                summon = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "summon zombie {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{item}\",count:1}}}}}}"
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if !summon.contains("Summoned") {
+                    thread::sleep(Duration::from_millis(400));
+                    continue;
+                }
+                for _ in 0..8u32 {
+                    exists = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("execute if entity @e[tag={tag},limit=1]"),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if exists.contains("Test passed") {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                }
+                if exists.contains("Test passed") {
+                    break;
+                }
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("kill @e[tag={tag}]"),
+                    Duration::from_secs(30),
+                );
+                if attempt < 4 {
+                    thread::sleep(Duration::from_millis(400));
+                }
+            }
             let level = enchantment.max_level.clamp(1, 2);
-            let applied = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!("enchant @e[tag={tag},limit=1] {} {level}", enchantment.id),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
-            let data = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                &format!("data get entity @e[tag={tag},limit=1] equipment"),
-                Duration::from_secs(30),
-            )
-            .unwrap_or_default();
+            let mut applied = String::new();
+            let mut data = String::new();
+            for attempt in 0..5u32 {
+                applied = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("enchant @e[tag={tag},limit=1] {} {level}", enchantment.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get entity @e[tag={tag},limit=1] equipment"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if data.contains(&enchantment.id) {
+                    break;
+                }
+                if attempt < 4 {
+                    thread::sleep(Duration::from_millis(400));
+                }
+            }
             let _ = send_command(
                 &mut stdin,
                 &rx,
@@ -635,6 +680,7 @@ pub fn run_boot_test(
                 Duration::from_secs(30),
             );
             let applied_ok = summon.contains("Summoned")
+                && exists.contains("Test passed")
                 && (applied.contains("Enchanted")
                     || applied.contains("Applied")
                     || applied.to_ascii_lowercase().contains("enchant"));
