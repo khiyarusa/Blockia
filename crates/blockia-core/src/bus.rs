@@ -9,17 +9,17 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate,
-    ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, StructureFieldUpdate, TagFieldUpdate,
-    ToolFieldUpdate,
+    EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate,
+    MobFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, StructureFieldUpdate,
+    TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, FeatureNode, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode,
-    LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject,
-    ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType, SpawnGroup, StructureBlock,
-    StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
-    registry_path, validate_registry_id,
+    CreativeTabNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect, FoodProfileNode,
+    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode,
+    MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
+    SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
+    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -928,6 +928,51 @@ fn validate_structure_core(
         ));
     }
     Ok(())
+}
+
+fn validate_enchant_core(
+    project: &ModProject,
+    enchantment: &EnchantmentNode,
+) -> Result<(), BusError> {
+    if let Some(issue) = crate::enchant::enchantment_issues(project, enchantment)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_enchant_update(enchantment: &mut EnchantmentNode, update: &EnchantFieldUpdate) {
+    match update {
+        EnchantFieldUpdate::NameFa(v) => enchantment.name_fa = v.trim().to_string(),
+        EnchantFieldUpdate::NameEn(v) => enchantment.name_en = v.trim().to_string(),
+        EnchantFieldUpdate::MaxLevel(v) => enchantment.max_level = *v,
+        EnchantFieldUpdate::Weight(v) => enchantment.weight = *v,
+        EnchantFieldUpdate::AnvilCost(v) => enchantment.anvil_cost = *v,
+        EnchantFieldUpdate::MinCostBase(v) => enchantment.min_cost_base = *v,
+        EnchantFieldUpdate::MinCostPerLevel(v) => enchantment.min_cost_per_level = *v,
+        EnchantFieldUpdate::MaxCostBase(v) => enchantment.max_cost_base = *v,
+        EnchantFieldUpdate::MaxCostPerLevel(v) => enchantment.max_cost_per_level = *v,
+        EnchantFieldUpdate::SupportedItems(v) => enchantment.supported_items = v.trim().to_string(),
+        EnchantFieldUpdate::PrimaryItems(v) => enchantment.primary_items = v.trim().to_string(),
+        EnchantFieldUpdate::Slots(v) => {
+            let mut slots: Vec<EnchantSlot> = v.to_vec();
+            slots.sort_by_key(|s| s.mc_name());
+            slots.dedup();
+            enchantment.slots = slots;
+        }
+        EnchantFieldUpdate::EffectKind(v) => enchantment.effect_kind = *v,
+        EnchantFieldUpdate::EffectBase(v) => enchantment.effect_base = *v,
+        EnchantFieldUpdate::EffectPerLevel(v) => enchantment.effect_per_level = *v,
+        EnchantFieldUpdate::ExclusiveWith(v) => {
+            enchantment.exclusive_with = v.iter().map(|s| s.trim().to_string()).collect();
+        }
+    }
 }
 
 fn apply_structure_update(structure: &mut StructureNode, update: &StructureFieldUpdate) {
@@ -2599,6 +2644,123 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateEnchantment {
+            id,
+            name_fa,
+            name_en,
+            effect_kind,
+        } => {
+            unique_registry_id(project, "enchantment", &id, None)?;
+            require_mod_namespace(project, &id, "enchantment")?;
+            let node = crate::enchant::default_enchantment(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                effect_kind.unwrap_or(crate::ir::EnchantEffectKind::Damage),
+            );
+            validate_enchant_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Enchantment(node.clone()));
+            let label_fa = format!("طلسم «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetEnchantField { uuid, update } => {
+            let Some(existing) = project.enchantment(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این طلسم پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("enchantment {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                EnchantFieldUpdate::NameFa(_) => {
+                    EnchantFieldUpdate::NameFa(existing.name_fa.clone())
+                }
+                EnchantFieldUpdate::NameEn(_) => {
+                    EnchantFieldUpdate::NameEn(existing.name_en.clone())
+                }
+                EnchantFieldUpdate::MaxLevel(_) => EnchantFieldUpdate::MaxLevel(existing.max_level),
+                EnchantFieldUpdate::Weight(_) => EnchantFieldUpdate::Weight(existing.weight),
+                EnchantFieldUpdate::AnvilCost(_) => {
+                    EnchantFieldUpdate::AnvilCost(existing.anvil_cost)
+                }
+                EnchantFieldUpdate::MinCostBase(_) => {
+                    EnchantFieldUpdate::MinCostBase(existing.min_cost_base)
+                }
+                EnchantFieldUpdate::MinCostPerLevel(_) => {
+                    EnchantFieldUpdate::MinCostPerLevel(existing.min_cost_per_level)
+                }
+                EnchantFieldUpdate::MaxCostBase(_) => {
+                    EnchantFieldUpdate::MaxCostBase(existing.max_cost_base)
+                }
+                EnchantFieldUpdate::MaxCostPerLevel(_) => {
+                    EnchantFieldUpdate::MaxCostPerLevel(existing.max_cost_per_level)
+                }
+                EnchantFieldUpdate::SupportedItems(_) => {
+                    EnchantFieldUpdate::SupportedItems(existing.supported_items.clone())
+                }
+                EnchantFieldUpdate::PrimaryItems(_) => {
+                    EnchantFieldUpdate::PrimaryItems(existing.primary_items.clone())
+                }
+                EnchantFieldUpdate::Slots(_) => EnchantFieldUpdate::Slots(existing.slots.clone()),
+                EnchantFieldUpdate::EffectKind(_) => {
+                    EnchantFieldUpdate::EffectKind(existing.effect_kind)
+                }
+                EnchantFieldUpdate::EffectBase(_) => {
+                    EnchantFieldUpdate::EffectBase(existing.effect_base)
+                }
+                EnchantFieldUpdate::EffectPerLevel(_) => {
+                    EnchantFieldUpdate::EffectPerLevel(existing.effect_per_level)
+                }
+                EnchantFieldUpdate::ExclusiveWith(_) => {
+                    EnchantFieldUpdate::ExclusiveWith(existing.exclusive_with.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_enchant_update(&mut next, &update);
+            validate_enchant_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Enchantment(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetEnchantField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreEnchantState { enchantment } => {
+            let existing = project.enchantment(&enchantment.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreEnchantState { enchantment: old },
+                None => Command::DeleteNode {
+                    uuid: enchantment.uuid.clone(),
+                },
+            };
+            project.nodes.insert(
+                enchantment.uuid.clone(),
+                Node::Enchantment(enchantment.clone()),
+            );
+            let label_fa = format!("طلسم «{}» برگشت", enchantment.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -2889,6 +3051,7 @@ fn apply_step_inner(
                 Node::Biome(_) => "biome",
                 Node::Feature(_) => "feature",
                 Node::Structure(_) => "structure",
+                Node::Enchantment(_) => "enchantment",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -2916,6 +3079,7 @@ fn apply_step_inner(
                 Node::Biome(n) => n.id = new_id.clone(),
                 Node::Feature(n) => n.id = new_id.clone(),
                 Node::Structure(n) => n.id = new_id.clone(),
+                Node::Enchantment(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

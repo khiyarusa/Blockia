@@ -1129,6 +1129,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_worldgen {
         calls.push_str("\t\tModWorldgen.register();\n");
     }
+    let has_enchantments = !project.enchantments().is_empty();
+    if has_enchantments {
+        calls.push_str("\t\tModEnchantments.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1149,6 +1153,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_worldgen {
         imports.push_str(&format!("import {pkg}.registry.ModWorldgen;\n"));
+    }
+    if has_enchantments {
+        imports.push_str(&format!("import {pkg}.registry.ModEnchantments;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2741,6 +2748,51 @@ public final class ModBiomes {{\n\
     )
 }
 
+pub fn enchantment_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for enchantment in project.enchantments() {
+        let path = registry_path(&enchantment.id).unwrap_or(&enchantment.id);
+        files.insert(
+            format!("data/{mod_id}/enchantment/{path}.json"),
+            pretty_json(&crate::enchant::enchantment_json(enchantment)),
+        );
+        for (tag_path, bytes) in crate::enchant::exclusive_tag_files(enchantment) {
+            files.insert(tag_path, bytes);
+        }
+    }
+    files
+}
+
+fn mod_enchantments_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let entries: Vec<String> = project
+        .enchantments()
+        .iter()
+        .map(|e| format!("\"{}\"", crate::enchant::enchantment_summary(e)))
+        .collect();
+    format!(
+        "package {pkg}.registry;\n\n\
+import {pkg}.{main};\n\n\
+/**\n\
+* Enchantments in Minecraft 26.4.1 are data-driven JSON loaded from\n\
+* data/<mod>/enchantment/; no pre-26.x Java registry call is generated.\n\
+*/\n\
+public final class ModEnchantments {{\n\
+\tprivate ModEnchantments() {{}}\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\n\
+\tpublic static void register() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia enchantments: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        entries = entries.join(", ")
+    )
+}
+
 pub fn feature_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
     let mod_id = &project.meta.mod_id;
     let mut files = BTreeMap::new();
@@ -3242,6 +3294,15 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
         for (path, bytes) in structure_files(project) {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.enchantments().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModEnchantments.java"),
+            mod_enchantments_java(project).into_bytes(),
+        );
+        for (path, bytes) in enchantment_files(project) {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -4303,6 +4364,67 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing biome golden {path}"));
             assert_eq!(&actual, bytes, "biome golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn enchant_project_matches_committed_golden_sources() {
+        let project = crate::fixture::enchant_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/enchant-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing enchant golden {path}"));
+            assert_eq!(&actual, bytes, "enchant golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn enchant_project_generates_data_driven_json_tags_and_log_only_java() {
+        let project = crate::fixture::enchant_project();
+        let files = project_files(&project).expect("enchant files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let touch = get("src/main/resources/data/firecraft/enchantment/ember_touch.json");
+        assert!(touch.contains("\"anvil_cost\": 2"));
+        assert!(touch.contains("\"max_level\": 3"));
+        assert!(touch.contains("\"translate\": \"enchantment.firecraft.ember_touch\""));
+        assert!(touch.contains("\"minecraft:damage\""));
+        assert!(touch.contains("\"base\": 1.0"));
+        assert!(touch.contains("\"per_level_above_first\": 0.5"));
+        assert!(touch.contains("\"min_cost\""));
+        assert!(touch.contains("\"exclusive_set\": \"#firecraft:exclusive_set/ember_touch\""));
+        assert!(touch.contains("\"supported_items\": \"#minecraft:enchantable/durability\""));
+        assert!(touch.contains("\"primary_items\": \"#minecraft:enchantable/melee_weapon\""));
+        let frost = get("src/main/resources/data/firecraft/enchantment/ember_frost.json");
+        assert!(frost.contains("\"minecraft:damage_protection\""));
+        assert!(frost.contains("\"slots\""));
+        let tag = get(
+            "src/main/resources/data/firecraft/tags/enchantment/exclusive_set/ember_touch.json",
+        );
+        assert!(tag.contains("firecraft:ember_touch"));
+        assert!(tag.contains("firecraft:ember_frost"));
+        let java = get("src/main/java/com/blockia/firecraft/registry/ModEnchantments.java");
+        assert!(java.contains("public final class ModEnchantments"));
+        assert!(java.contains("no pre-26.x Java registry call is generated"));
+        assert!(java.contains("\"firecraft:ember_touch|damage|max:3"));
+        assert!(java.contains("Blockia enchantments:"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModEnchantments.register();"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        assert!(fa.contains("enchantment.firecraft.ember_touch"));
+        assert!(fa.contains("لمس اخگر"));
+        assert_eq!(project_files(&project).unwrap(), files);
     }
 
     #[test]

@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "graphMatchesJson": true,
+  "humanCopy": true,
+  "levelOk": true,
+  "levelUndoOk": true,
+  "minCostOk": true,
+  "minCostUndoOk": true,
+  "effectOk": true,
+  "effectUndoOk": true,
+  "slotRejectOk": true,
+  "slotAddOk": true,
+  "slotUndoOk": true,
+  "exclusiveRejectOk": true,
+  "asymOk": true,
+  "wasFixedOk": true,
+  "asymUndoOk": true,
+  "rejectsOk": true,
+  "createdOk": true,
+  "duplicateOk": true,
+  "createUndoOk": true,
+  "exportOk": true,
+  "graphData": {
+    "maxLevel": 3,
+    "minBase": 5,
+    "minPer": 10,
+    "maxBase": 25,
+    "maxPer": 10
+  }
+}

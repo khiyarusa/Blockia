@@ -59,6 +59,7 @@
     biome: `<path d="M3.2 18.8 9 8.4l3.2 5.2L14.6 10l6.2 8.8H3.2Z"/><circle cx="17.4" cy="6.2" r="1.8"/><path d="M7.4 18.8v-3.1M5.7 17.2l1.7-1.5 1.7 1.5"/>`,
     feature: `<path d="M12 3.2 18.5 7v7.2L12 20.8 5.5 14.2V7L12 3.2Z"/><path d="M8.4 12.8 12 9l3.6 3.8-3.6 3.7-3.6-3.7Z" fill="currentColor" stroke="none" opacity=".75"/><path d="M5.8 7.2 12 11l6.2-3.8M12 11v9.4"/>`,
     structure: `<path d="M3.5 19.5h17M5 19.5V9.5l7-5 7 5v10M9 19.5v-5h6v5M9.5 11.2h1.5M13 11.2h1.5"/><path d="M8 9.5h8"/>`,
+    enchant: `<path d="M6 3.8h12v16.4H6z"/><path d="M9 3.8v16.4"/><path d="M12.4 8.2 13.4 11l2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1 1-2.8Z" fill="currentColor" stroke="none" opacity=".8"/>`,
   };
 </script>
 

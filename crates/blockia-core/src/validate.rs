@@ -2680,6 +2680,64 @@ fn validate_structure(
     }
 }
 
+fn validate_enchantment(
+    project: &ModProject,
+    enchantment: &crate::ir::EnchantmentNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::enchant::enchantment_issues(project, enchantment) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&enchantment.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    for (i, other_id) in enchantment.exclusive_with.iter().enumerate() {
+        let id = other_id.trim();
+        if id == enchantment.id {
+            continue;
+        }
+        if let Some(other) = project.enchantment_by_id(id) {
+            if !other
+                .exclusive_with
+                .iter()
+                .any(|x| x.trim() == enchantment.id)
+            {
+                let mut next = other.exclusive_with.clone();
+                next.push(enchantment.id.clone());
+                report.push(
+                    issue(
+                        Severity::Warning,
+                        "enchantment.exclusive_asymmetric",
+                        Some(&enchantment.uuid),
+                        &format!("exclusiveWith[{i}]"),
+                        &format!(
+                            "«{}» با «{}» ناسازگار شده ولی توی تنظیمات «{}» هم ثبت نشده؛ پیشنهاد می‌کنم هر دو طرف رو هم‌گام کنی.",
+                            enchantment.display_name(),
+                            other.display_name(),
+                            other.display_name()
+                        ),
+                        &format!(
+                            "exclusive_with asymmetry: {} -> {} but not back",
+                            enchantment.id, other.id
+                        ),
+                    )
+                    .with_fix(
+                        &format!("«{}» رو هم ناسازگار کن", other.display_name()),
+                        vec![Command::SetEnchantField {
+                            uuid: other.uuid.clone(),
+                            update: crate::command::EnchantFieldUpdate::ExclusiveWith(next),
+                        }],
+                    ),
+                );
+            }
+        }
+    }
+}
+
 fn validate_creative_tab(
     project: &ModProject,
     tab: &crate::ir::CreativeTabNode,
@@ -2902,6 +2960,9 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Biome(biome) => validate_biome(project, biome, &mut report),
             Node::Feature(feature) => validate_feature(project, feature, &mut report),
             Node::Structure(structure) => validate_structure(project, structure, &mut report),
+            Node::Enchantment(enchantment) => {
+                validate_enchantment(project, enchantment, &mut report)
+            }
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -5628,6 +5689,181 @@ mod tests {
         }
         assert!(bus.project().features().is_empty());
         assert!(bus.project().structures().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn enchant_commands_validate_cost_curve_and_exclusivity_with_fix() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, EnchantFieldUpdate};
+        use crate::ir::{EnchantEffectKind, EnchantSlot};
+        let project = crate::fixture::enchant_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "enchant fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "enchant fixture warnings: {:?}",
+            report.warnings
+        );
+        let touch_uuid = crate::fixture::fixed_enchant_touch_uuid();
+        let frost_uuid = crate::fixture::fixed_enchant_frost_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetEnchantField {
+                uuid: touch_uuid.clone(),
+                update: EnchantFieldUpdate::MaxLevel(5),
+            },
+            Actor::User,
+        )
+        .expect("max level");
+        bus.apply(
+            Command::SetEnchantField {
+                uuid: touch_uuid.clone(),
+                update: EnchantFieldUpdate::MinCostPerLevel(12),
+            },
+            Actor::User,
+        )
+        .expect("min cost per");
+        bus.apply(
+            Command::SetEnchantField {
+                uuid: touch_uuid.clone(),
+                update: EnchantFieldUpdate::MaxCostPerLevel(15),
+            },
+            Actor::User,
+        )
+        .expect("max cost per");
+        bus.apply(
+            Command::SetEnchantField {
+                uuid: touch_uuid.clone(),
+                update: EnchantFieldUpdate::EffectPerLevel(0.75),
+            },
+            Actor::User,
+        )
+        .expect("effect per level");
+        let touch = bus.project().enchantment(&touch_uuid).unwrap().clone();
+        let curve = crate::enchant::cost_curve(&touch);
+        assert_eq!(curve.len(), 5);
+        assert_eq!(curve[0].min_cost, 5);
+        assert_eq!(curve[4].min_cost, 5 + 4 * 12);
+        assert_eq!(curve[4].max_cost, 25 + 4 * 15);
+        let json = crate::enchant::enchantment_json(&touch);
+        assert_eq!(json["min_cost"]["per_level_above_first"], 12);
+        assert_eq!(json["max_cost"]["per_level_above_first"], 15);
+        assert_eq!(
+            json["effects"]["minecraft:damage"][0]["effect"]["value"]["per_level_above_first"],
+            0.75
+        );
+
+        for (update, field) in [
+            (EnchantFieldUpdate::MaxLevel(0), "maxLevel".to_string()),
+            (EnchantFieldUpdate::Weight(0), "weight".to_string()),
+            (
+                EnchantFieldUpdate::SupportedItems("BAD ITEMS".to_string()),
+                "supportedItems".to_string(),
+            ),
+            (EnchantFieldUpdate::Slots(vec![]), "slots".to_string()),
+            (
+                EnchantFieldUpdate::EffectBase(-1.0),
+                "effectBase".to_string(),
+            ),
+            (
+                EnchantFieldUpdate::ExclusiveWith(vec!["firecraft:ember_touch".to_string()]),
+                "exclusiveWith[0]".to_string(),
+            ),
+            (
+                EnchantFieldUpdate::ExclusiveWith(vec!["firecraft:ghost".to_string()]),
+                "exclusiveWith[0]".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetEnchantField {
+                        uuid: touch_uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid enchant field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Removing the back-reference yields an asymmetric warning with a fix.
+        bus.apply(
+            Command::SetEnchantField {
+                uuid: frost_uuid.clone(),
+                update: EnchantFieldUpdate::ExclusiveWith(vec![]),
+            },
+            Actor::User,
+        )
+        .expect("clear frost exclusivity");
+        let report = crate::validate::validate_project(bus.project());
+        let warn = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "enchantment.exclusive_asymmetric")
+            .expect("asymmetry warning");
+        assert_eq!(warn.field, "exclusiveWith[0]");
+        let fix = warn.fix.clone().expect("asymmetry fix");
+        bus.apply_transaction(
+            fix.commands.clone(),
+            Actor::User,
+            crate::bus::TransactionLabels {
+                label_fa: None,
+                label_en: None,
+            },
+        )
+        .expect("apply fix");
+        let report2 = crate::validate::validate_project(bus.project());
+        assert!(
+            !report2
+                .warnings
+                .iter()
+                .any(|w| w.code == "enchantment.exclusive_asymmetric")
+        );
+        // Undo the fix transaction then everything back to the fixture.
+        bus.undo().expect("undo fix");
+        while bus.can_undo() {
+            bus.undo().expect("undo enchant");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateEnchantment {
+                id: "firecraft:test_ench".to_string(),
+                name_fa: "طلسم تست".to_string(),
+                name_en: "Test Enchant".to_string(),
+                effect_kind: Some(EnchantEffectKind::Damage),
+            },
+            Actor::User,
+        )
+        .expect("create enchant");
+        let created = bus
+            .project()
+            .enchantment_by_id("firecraft:test_ench")
+            .unwrap();
+        assert_eq!(created.max_level, 3);
+        assert_eq!(created.slots, vec![EnchantSlot::Mainhand]);
+        let dup = bus
+            .apply(
+                Command::CreateEnchantment {
+                    id: "firecraft:test_ench".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    effect_kind: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate enchant");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        bus.undo().expect("undo create");
+        assert!(bus.project().enchantments().is_empty());
         empty.nodes.clear();
     }
 }

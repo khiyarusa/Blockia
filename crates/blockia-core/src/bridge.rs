@@ -86,6 +86,9 @@ impl Bridge {
     pub fn new_worldgen_demo() -> Self {
         Self::with_project(crate::fixture::feature_project())
     }
+    pub fn new_enchant_demo() -> Self {
+        Self::with_project(crate::fixture::enchant_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -456,6 +459,19 @@ impl Bridge {
                     .unwrap_or_default(),
             );
         }
+        let mut enchant_json = std::collections::BTreeMap::new();
+        let mut enchant_curves = std::collections::BTreeMap::new();
+        for enchantment in project.enchantments() {
+            enchant_json.insert(
+                enchantment.uuid.clone(),
+                serde_json::to_string_pretty(&crate::enchant::enchantment_json(enchantment))
+                    .unwrap_or_default(),
+            );
+            enchant_curves.insert(
+                enchantment.uuid.clone(),
+                crate::enchant::cost_curve(enchantment),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -478,6 +494,8 @@ impl Bridge {
             biome_json,
             feature_json,
             structure_json,
+            enchant_json,
+            enchant_curves,
             last_error: self.last_error.clone(),
         }
     }

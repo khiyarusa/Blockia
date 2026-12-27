@@ -1476,6 +1476,67 @@ pub fn feature_project() -> ModProject {
     project
 }
 
+pub fn fixed_enchant_touch_uuid() -> String {
+    "b0111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_enchant_frost_uuid() -> String {
+    "b0222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 27 fixture: two mutually exclusive data-driven enchantments with
+/// damage / protection effects and linear cost curves.
+pub fn enchant_project() -> ModProject {
+    use crate::ir::{EnchantEffectKind, EnchantSlot, EnchantmentNode};
+    let mut project = slice_project();
+    let touch = EnchantmentNode {
+        uuid: fixed_enchant_touch_uuid(),
+        id: "firecraft:ember_touch".to_string(),
+        name_fa: "لمس اخگر".to_string(),
+        name_en: "Ember Touch".to_string(),
+        max_level: 3,
+        weight: 5,
+        anvil_cost: 2,
+        min_cost_base: 5,
+        min_cost_per_level: 10,
+        max_cost_base: 25,
+        max_cost_per_level: 10,
+        supported_items: "#minecraft:enchantable/durability".to_string(),
+        primary_items: "#minecraft:enchantable/melee_weapon".to_string(),
+        slots: vec![EnchantSlot::Mainhand],
+        effect_kind: EnchantEffectKind::Damage,
+        effect_base: 1.0,
+        effect_per_level: 0.5,
+        exclusive_with: vec!["firecraft:ember_frost".to_string()],
+    };
+    let frost = EnchantmentNode {
+        uuid: fixed_enchant_frost_uuid(),
+        id: "firecraft:ember_frost".to_string(),
+        name_fa: "سرماى اخگر".to_string(),
+        name_en: "Ember Frost".to_string(),
+        max_level: 4,
+        weight: 4,
+        anvil_cost: 1,
+        min_cost_base: 10,
+        min_cost_per_level: 8,
+        max_cost_base: 30,
+        max_cost_per_level: 8,
+        supported_items: "#minecraft:enchantable/armor".to_string(),
+        primary_items: String::new(),
+        slots: vec![EnchantSlot::Armor],
+        effect_kind: EnchantEffectKind::DamageProtection,
+        effect_base: 1.0,
+        effect_per_level: 1.0,
+        exclusive_with: vec!["firecraft:ember_touch".to_string()],
+    };
+    project
+        .nodes
+        .insert(touch.uuid.clone(), Node::Enchantment(touch));
+    project
+        .nodes
+        .insert(frost.uuid.clone(), Node::Enchantment(frost));
+    project
+}
+
 pub fn fixed_loot_uuid() -> String {
     "f1111111-1111-4111-8111-111111111111".to_string()
 }

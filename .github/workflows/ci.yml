@@ -150,6 +150,7 @@ jobs:
           node scripts/spawn-boot-test.mjs
           node scripts/biome-boot-test.mjs
           node scripts/worldgen-boot-test.mjs
+          node scripts/enchant-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,6 +191,8 @@ jobs:
             boot-logs/stage25-biome-boot.json
             boot-logs/stage26-worldgen-boot.log
             boot-logs/stage26-worldgen-boot.json
+            boot-logs/stage27-enchant-boot.log
+            boot-logs/stage27-enchant-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -240,6 +243,7 @@ jobs:
           node scripts/spawn-test.mjs
           node scripts/biome-test.mjs
           node scripts/worldgen-test.mjs
+          node scripts/enchant-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

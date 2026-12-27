@@ -2,6 +2,7 @@
 import type { AgentView } from "./AgentView";
 import type { BootView } from "./BootView";
 import type { BusError } from "./BusError";
+import type { EnchantCostPoint } from "./EnchantCostPoint";
 import type { ExportView } from "./ExportView";
 import type { FocusHint } from "./FocusHint";
 import type { HistoryItem } from "./HistoryItem";
@@ -46,4 +47,12 @@ featureJson: { [key in string]: string },
 /**
  * Derived structure JSON files summary per structure uuid (view only).
  */
-structureJson: { [key in string]: string }, lastError: BusError | null, };
+structureJson: { [key in string]: string }, 
+/**
+ * Derived enchantment JSON per enchantment uuid (view only).
+ */
+enchantJson: { [key in string]: string }, 
+/**
+ * Derived linear cost curve points per enchantment uuid (graph view).
+ */
+enchantCurves: { [key in string]: Array<EnchantCostPoint> }, lastError: BusError | null, };

@@ -624,6 +624,32 @@ const scenarios = [
       if (el) el.scrollIntoView({ block: 'start' });
     }
   },
+  {
+    name: 'stage27-enchant-1280x800',
+    width: 1280,
+    height: 800,
+    enchant: true,
+    screen: 'enchantments',
+    select: 'firecraft:ember_touch',
+    actions: [{ wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="enchant-cost-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage27-enchant-1024x640',
+    width: 1024,
+    height: 640,
+    enchant: true,
+    screen: 'enchantments',
+    select: 'firecraft:ember_touch',
+    actions: [{ wait: 350 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="enchant-cost-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
 
 ];
 
@@ -644,6 +670,7 @@ async function startServer(mode, port) {
   if (mode === 'spawn') args.push('--spawn-demo');
   if (mode === 'biome') args.push('--biome-demo');
   if (mode === 'worldgen') args.push('--worldgen-demo');
+  if (mode === 'enchant') args.push('--enchant-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -719,7 +746,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;

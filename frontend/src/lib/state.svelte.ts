@@ -19,6 +19,7 @@ export type ScreenName =
   | 'biomes'
   | 'features'
   | 'structures'
+  | 'enchantments'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -97,6 +98,7 @@ class AppStore {
           'biomes',
           'features',
           'structures',
+          'enchantments',
           'block',
           'painter',
           'recipe',
@@ -145,6 +147,7 @@ class AppStore {
       biome: 2.7,
       feature: 2.8,
       structure: 2.9,
+      enchantment: 3.0,
       texture: 8,
       lang_entry: 9
     };

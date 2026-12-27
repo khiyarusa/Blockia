@@ -261,6 +261,27 @@ pub enum StructureFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum EnchantFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    MaxLevel(u8),
+    Weight(u16),
+    AnvilCost(u8),
+    MinCostBase(u16),
+    MinCostPerLevel(u16),
+    MaxCostBase(u16),
+    MaxCostPerLevel(u16),
+    SupportedItems(String),
+    PrimaryItems(String),
+    Slots(Vec<crate::ir::EnchantSlot>),
+    EffectKind(crate::ir::EnchantEffectKind),
+    EffectBase(f32),
+    EffectPerLevel(f32),
+    ExclusiveWith(Vec<String>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -440,6 +461,20 @@ pub enum Command {
     /// Internal inverse patch: restore a structure verbatim.
     RestoreStructureState {
         structure: crate::ir::StructureNode,
+    },
+    CreateEnchantment {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        effect_kind: Option<crate::ir::EnchantEffectKind>,
+    },
+    SetEnchantField {
+        uuid: String,
+        update: EnchantFieldUpdate,
+    },
+    /// Internal inverse patch: restore an enchantment verbatim.
+    RestoreEnchantState {
+        enchantment: crate::ir::EnchantmentNode,
     },
     CreateCreativeTab {
         id: String,
@@ -957,6 +992,38 @@ impl Command {
                 label_fa: "سازه برگشت",
                 requires: vec!["structure uuid matches"],
                 ensures: vec!["exact previous structure restored"],
+            },
+            Command::CreateEnchantment { .. } => CommandSpec {
+                name_en: "CreateEnchantment",
+                label_fa: "طلسم ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique enchantment id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "data-driven enchantment node exists with valid defaults",
+                    "inverse deletes enchantment",
+                ],
+            },
+            Command::SetEnchantField { .. } => CommandSpec {
+                name_en: "SetEnchantField",
+                label_fa: "تنظیم طلسم عوض شد",
+                requires: vec![
+                    "enchantment exists",
+                    "level/cost/weight/effect fields in range",
+                    "exclusive refs resolve and are not self",
+                ],
+                ensures: vec![
+                    "enchantment field updated",
+                    "inverse restores previous value",
+                ],
+            },
+            Command::RestoreEnchantState { .. } => CommandSpec {
+                name_en: "RestoreEnchantState",
+                label_fa: "طلسم برگشت",
+                requires: vec!["enchantment uuid matches"],
+                ensures: vec!["exact previous enchantment restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1574,6 +1641,35 @@ impl Command {
             }
             Command::RestoreStructureState { structure } => {
                 format!("سازهٔ «{}» برگشت", structure.display_name())
+            }
+            Command::CreateEnchantment { id, .. } => format!("طلسم «{id}» ساخته شد"),
+            Command::SetEnchantField { uuid, update } => {
+                let name = project
+                    .enchantment(uuid)
+                    .map(|e| e.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    EnchantFieldUpdate::NameFa(_) => "اسم فارسی",
+                    EnchantFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    EnchantFieldUpdate::MaxLevel(_) => "بیشترین سطح",
+                    EnchantFieldUpdate::Weight(_) => "وزن",
+                    EnchantFieldUpdate::AnvilCost(_) => "هزینهٔ سندان",
+                    EnchantFieldUpdate::MinCostBase(_) => "کمترین هزینه پایه",
+                    EnchantFieldUpdate::MinCostPerLevel(_) => "افزایش کمترین هزینه",
+                    EnchantFieldUpdate::MaxCostBase(_) => "بیشترین هزینه پایه",
+                    EnchantFieldUpdate::MaxCostPerLevel(_) => "افزایش بیشترین هزینه",
+                    EnchantFieldUpdate::SupportedItems(_) => "آیتم‌های پشتیبانی‌شده",
+                    EnchantFieldUpdate::PrimaryItems(_) => "آیتم‌های اصلی",
+                    EnchantFieldUpdate::Slots(_) => "جاهای طلسم",
+                    EnchantFieldUpdate::EffectKind(_) => "نوع اثر",
+                    EnchantFieldUpdate::EffectBase(_) => "قدرت پایهٔ اثر",
+                    EnchantFieldUpdate::EffectPerLevel(_) => "افزایش اثر هر سطح",
+                    EnchantFieldUpdate::ExclusiveWith(_) => "ناسازگاری‌ها",
+                };
+                format!("{field} طلسم «{name}» عوض شد")
+            }
+            Command::RestoreEnchantState { enchantment } => {
+                format!("طلسم «{}» برگشت", enchantment.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

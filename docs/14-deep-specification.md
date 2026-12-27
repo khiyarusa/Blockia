@@ -867,3 +867,39 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   mod on a fresh headless Fabric 26.4.1 world with fixed seed `blockia` and
   asserts ore generation, jar worldgen files, logged feature/structure entries
   and clean worldgen log (`boot-logs/stage26-worldgen-boot.json`).
+
+## Stage 27 — enchantments
+
+- `EnchantmentNode` IR (maxLevel, weight, anvilCost, linear min/max cost curves,
+  supported/primary items tag-or-item, `EnchantSlot[]`, `EnchantEffectKind`
+  damage/damage_protection/mining_efficiency/repair_with_xp with base +
+  per-level values, exclusiveWith refs) with `CreateEnchantment`,
+  `SetEnchantField` (`EnchantFieldUpdate`) and `RestoreEnchantState` commands
+  (requires/ensures/inverse, Persian labels).
+- `enchant.rs` shared exact-field Persian validation (`numeric.enchant_max_level/
+  weight/anvil/cost/effect`, `reference.enchant_items`,
+  `enchantment.slots_empty`, `enchantment.exclusive_self/duplicate`, unknown
+  exclusive refs) + `enchantment.exclusive_asymmetric` warning with an undoable
+  fix in validation; pinned 26.4.1 data-driven enchantment JSON (`anvil_cost`,
+  `description.translate`, `effects` linear/attribute/repair_with_xp,
+  `max_cost`/`min_cost`, `max_level`, `slots`, `supported_items`,
+  `primary_items`, `weight`, `exclusive_set` tag), exclusive_set tag files, and
+  Rust-computed linear cost curve points exposed in `Snapshot.enchantCurves` +
+  `Snapshot.enchantJson`.
+- Codegen writes `data/<mod>/enchantment/<path>.json` and exclusive-set tags;
+  `registry/ModEnchantments.java` is log-only with an explicit no
+  `Registry.register` note (26.4.1 data-driven trap avoided), initializer calls
+  `ModEnchantments.register()`, lang adds `enchantment.<mod>.<path>` fa/en;
+  golden `golden/enchant-mod` committed.
+- `EnchantPanel.svelte`: effect/slot form, level/weight/anvil and linear cost
+  fields, live SVG cost-curve graph (min/max lines + per-level points,
+  data attrs matching generated JSON), exclusivity editor, JSON preview;
+  `boot.rs` harness summons a mob holding an item, runs
+  `/enchant @e[...] <id> <level>` for every enchantment and asserts the
+  enchantment id appears in `data get entity ... equipment`
+  (`BootView.enchantmentsOk`); `scripts/enchant-test.mjs` checks fixture,
+  graph vs JSON, edits/undo, slot/exclusive Persian rejects, asymmetry warning
+  + fix + undo, create/duplicate/undo, exported files; `scripts/
+  enchant-boot-test.mjs` boots the real Fabric 26.4.1 server and asserts
+  enchantmentsOk, jar enchantment JSON/tags/ModEnchantments.class, logged
+  entries and clean enchantment log (`boot-logs/stage27-enchant-boot.json`).

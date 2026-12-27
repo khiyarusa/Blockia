@@ -1523,6 +1523,113 @@ impl StructureNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EnchantSlot {
+    Mainhand,
+    Offhand,
+    Hand,
+    Any,
+    Armor,
+    Head,
+    Chest,
+    Legs,
+    Feet,
+}
+
+impl EnchantSlot {
+    pub const ALL: [EnchantSlot; 9] = [
+        EnchantSlot::Mainhand,
+        EnchantSlot::Offhand,
+        EnchantSlot::Hand,
+        EnchantSlot::Any,
+        EnchantSlot::Armor,
+        EnchantSlot::Head,
+        EnchantSlot::Chest,
+        EnchantSlot::Legs,
+        EnchantSlot::Feet,
+    ];
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            EnchantSlot::Mainhand => "mainhand",
+            EnchantSlot::Offhand => "offhand",
+            EnchantSlot::Hand => "hand",
+            EnchantSlot::Any => "any",
+            EnchantSlot::Armor => "armor",
+            EnchantSlot::Head => "head",
+            EnchantSlot::Chest => "chest",
+            EnchantSlot::Legs => "legs",
+            EnchantSlot::Feet => "feet",
+        }
+    }
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EnchantSlot::Mainhand => "دست اصلی",
+            EnchantSlot::Offhand => "دست دوم",
+            EnchantSlot::Hand => "هر دو دست",
+            EnchantSlot::Any => "هر جا",
+            EnchantSlot::Armor => "زره",
+            EnchantSlot::Head => "کلاه",
+            EnchantSlot::Chest => "سینه‌پوش",
+            EnchantSlot::Legs => "شلوار",
+            EnchantSlot::Feet => "چکمه",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EnchantEffectKind {
+    Damage,
+    DamageProtection,
+    MiningEfficiency,
+    RepairWithXp,
+}
+
+impl EnchantEffectKind {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EnchantEffectKind::Damage => "آسیب بیشتر (damage)",
+            EnchantEffectKind::DamageProtection => "کم‌کردن آسیب دریافتی (protection)",
+            EnchantEffectKind::MiningEfficiency => "سرعت کندن بیشتر (efficiency)",
+            EnchantEffectKind::RepairWithXp => "ترمیم با تجربه (mending-like)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EnchantmentNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub max_level: u8,
+    pub weight: u16,
+    pub anvil_cost: u8,
+    pub min_cost_base: u16,
+    pub min_cost_per_level: u16,
+    pub max_cost_base: u16,
+    pub max_cost_per_level: u16,
+    pub supported_items: String,
+    pub primary_items: String,
+    pub slots: Vec<EnchantSlot>,
+    pub effect_kind: EnchantEffectKind,
+    pub effect_base: f32,
+    pub effect_per_level: f32,
+    pub exclusive_with: Vec<String>,
+}
+
+impl EnchantmentNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1551,6 +1658,7 @@ pub enum Node {
     Biome(BiomeNode),
     Feature(FeatureNode),
     Structure(StructureNode),
+    Enchantment(EnchantmentNode),
 }
 
 impl Node {
@@ -1572,6 +1680,7 @@ impl Node {
             Node::Biome(n) => &n.uuid,
             Node::Feature(n) => &n.uuid,
             Node::Structure(n) => &n.uuid,
+            Node::Enchantment(n) => &n.uuid,
         }
     }
 
@@ -1593,6 +1702,7 @@ impl Node {
             Node::Biome(n) => &n.id,
             Node::Feature(n) => &n.id,
             Node::Structure(n) => &n.id,
+            Node::Enchantment(n) => &n.id,
         }
     }
 
@@ -1614,6 +1724,7 @@ impl Node {
             Node::Biome(_) => "biome",
             Node::Feature(_) => "feature",
             Node::Structure(_) => "structure",
+            Node::Enchantment(_) => "enchantment",
         }
     }
 
@@ -1635,6 +1746,7 @@ impl Node {
             Node::Biome(_) => "بایوم",
             Node::Feature(_) => "فیچر دنیا",
             Node::Structure(_) => "سازه",
+            Node::Enchantment(_) => "طلسم",
         }
     }
 
@@ -1668,6 +1780,7 @@ impl Node {
             Node::Biome(n) => n.display_name(),
             Node::Feature(n) => n.display_name(),
             Node::Structure(n) => n.display_name(),
+            Node::Enchantment(n) => n.display_name(),
         }
     }
 }
@@ -1884,6 +1997,30 @@ impl ModProject {
         self.structures().into_iter().find(|s| s.id == id)
     }
 
+    pub fn enchantment(&self, uuid: &str) -> Option<&EnchantmentNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Enchantment(e)) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn enchantments(&self) -> Vec<&EnchantmentNode> {
+        let mut out: Vec<&EnchantmentNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Enchantment(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn enchantment_by_id(&self, id: &str) -> Option<&EnchantmentNode> {
+        self.enchantments().into_iter().find(|e| e.id == id)
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -2048,6 +2185,18 @@ impl ModProject {
                         map.insert(
                             format!("structure.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (s.name_fa.clone(), s.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Enchantment(e) => {
+                    if let Some(path) = registry_path(&e.id) {
+                        map.insert(
+                            format!(
+                                "enchantment.{}.{}",
+                                self.meta.mod_id,
+                                path.replace('/', ".")
+                            ),
+                            (e.name_fa.clone(), e.name_en.clone()),
                         );
                     }
                 }

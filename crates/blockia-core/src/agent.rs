@@ -657,6 +657,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Biome(_) => "biomes",
         Node::Feature(_) => "features",
         Node::Structure(_) => "structures",
+        Node::Enchantment(_) => "enchantments",
     }
 }
 
@@ -678,6 +679,7 @@ fn describe_node(node: &Node) -> String {
         Node::Biome(b) => format!("biome:{}", b.id),
         Node::Feature(f) => format!("feature:{}", f.id),
         Node::Structure(s) => format!("structure:{}", s.id),
+        Node::Enchantment(e) => format!("enchantment:{}", e.id),
     }
 }
 
@@ -1620,6 +1622,11 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "structure", "uuid": s.uuid, "id": s.id, "nameFa": s.name_fa,
                 "dimension": s.dimension, "spacing": s.spacing, "separation": s.separation,
                 "blocks": s.blocks.len(), "lootTable": s.loot_table
+            }),
+            Node::Enchantment(e) => json!({
+                "kind": "enchantment", "uuid": e.uuid, "id": e.id, "nameFa": e.name_fa,
+                "maxLevel": e.max_level, "weight": e.weight, "effectKind": e.effect_kind,
+                "supportedItems": e.supported_items, "exclusiveWith": e.exclusive_with
             }),
         };
         nodes.push(value);

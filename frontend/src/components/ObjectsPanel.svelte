@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -35,6 +35,7 @@
     { id: 'biome', label: 'بایوم‌ها' },
     { id: 'feature', label: 'فیچرهای دنیا' },
     { id: 'structure', label: 'سازه‌ها' },
+    { id: 'enchantment', label: 'طلسم‌ها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -173,6 +174,7 @@
     if (node.kind === 'biome') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'feature') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'structure') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'enchantment') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -213,6 +215,8 @@
         return 'فیچر دنیا';
       case 'structure':
         return 'سازه';
+      case 'enchantment':
+        return 'طلسم';
     }
   }
 
@@ -231,6 +235,7 @@
     else if (node.kind === 'biome') app.open('biomes');
     else if (node.kind === 'feature') app.open('features');
     else if (node.kind === 'structure') app.open('structures');
+    else if (node.kind === 'enchantment') app.open('enchantments');
   }
 
   async function createQuickModel() {
@@ -483,6 +488,8 @@
               <Icon name="feature" size={22} />
             {:else if node.kind === 'structure'}
               <Icon name="structure" size={22} />
+            {:else if node.kind === 'enchantment'}
+              <Icon name="enchant" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

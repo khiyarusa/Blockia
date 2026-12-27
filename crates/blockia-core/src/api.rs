@@ -114,6 +114,7 @@ pub struct BootView {
     pub components_ok: bool,
     pub mobs_ok: bool,
     pub worldgen_ok: bool,
+    pub enchantments_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -213,6 +214,10 @@ pub struct Snapshot {
     pub feature_json: std::collections::BTreeMap<String, String>,
     /// Derived structure JSON files summary per structure uuid (view only).
     pub structure_json: std::collections::BTreeMap<String, String>,
+    /// Derived enchantment JSON per enchantment uuid (view only).
+    pub enchant_json: std::collections::BTreeMap<String, String>,
+    /// Derived linear cost curve points per enchantment uuid (graph view).
+    pub enchant_curves: std::collections::BTreeMap<String, Vec<crate::enchant::EnchantCostPoint>>,
     pub last_error: Option<BusError>,
 }
 

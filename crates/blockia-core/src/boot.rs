@@ -529,6 +529,7 @@ pub fn run_boot_test(
         let mut components_ok = true;
         let mut mobs_ok = true;
         let mut worldgen_ok = true;
+        let mut enchantments_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -565,6 +566,86 @@ pub fn run_boot_test(
             if !ok {
                 registries_ok = false;
                 failures.push(format!("{id}: {}", response.trim()));
+            }
+        }
+        // Enchantment harness: apply each data-driven enchantment to a held
+        // item on a summoned mob via /enchant and assert the enchantment id
+        // appears in the entity's item data.
+        let mut ench_index = 0usize;
+        for enchantment in project.enchantments() {
+            let tag = format!("blockia_ench_{ench_index}");
+            ench_index += 1;
+            let wear_armor = enchantment.slots.iter().any(|s| {
+                matches!(
+                    s,
+                    crate::ir::EnchantSlot::Armor
+                        | crate::ir::EnchantSlot::Head
+                        | crate::ir::EnchantSlot::Chest
+                        | crate::ir::EnchantSlot::Legs
+                        | crate::ir::EnchantSlot::Feet
+                )
+            });
+            let item = if wear_armor {
+                "minecraft:diamond_chestplate"
+            } else {
+                "minecraft:diamond_sword"
+            };
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} minecraft:stone"),
+                Duration::from_secs(30),
+            );
+            let summon = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "summon zombie {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"{item}\",count:1}}}}}}"
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let level = enchantment.max_level.clamp(1, 2);
+            let applied = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("enchant @e[tag={tag},limit=1] {} {level}", enchantment.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let data = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("data get entity @e[tag={tag},limit=1] equipment"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("kill @e[tag={tag}]"),
+                Duration::from_secs(30),
+            );
+            let applied_ok = summon.contains("Summoned")
+                && (applied.contains("Enchanted")
+                    || applied.contains("Applied")
+                    || applied.to_ascii_lowercase().contains("enchant"));
+            if !applied_ok || !data.contains(&enchantment.id) {
+                enchantments_ok = false;
+                failures.push(format!(
+                    "{}: enchant apply/data failed ({} | {})",
+                    enchantment.id,
+                    applied.trim(),
+                    data.trim()
+                ));
             }
         }
         // Worldgen feature harness: place each generated ore placed feature in a
@@ -976,6 +1057,7 @@ pub fn run_boot_test(
             && components_ok
             && mobs_ok
             && worldgen_ok
+            && enchantments_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1004,6 +1086,9 @@ pub fn run_boot_test(
             if !worldgen_ok {
                 problems.push("فیچر دنیا (سنگ معدن/درخت/گل) توی دنیا ساخته نشد".to_string());
             }
+            if !enchantments_ok {
+                problems.push("طلسم‌ها لود یا روی آیتم اعمال نشدن".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -1026,6 +1111,7 @@ pub fn run_boot_test(
             components_ok,
             mobs_ok,
             worldgen_ok,
+            enchantments_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),
