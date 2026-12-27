@@ -226,6 +226,9 @@ pub fn mob_project() -> ModProject {
                 "minecraft:plains".to_string(),
                 "minecraft:the_nether".to_string(),
             ],
+            dimension: crate::ir::SpawnDimension::Overworld,
+            time: crate::ir::SpawnTime::Any,
+            light: crate::ir::SpawnLight::Any,
         },
         drops: vec![
             MobDrop {
@@ -1057,6 +1060,9 @@ pub fn behavior_project() -> ModProject {
             min_group: 1,
             max_group: 3,
             biomes: vec!["minecraft:plains".to_string()],
+            dimension: crate::ir::SpawnDimension::Overworld,
+            time: crate::ir::SpawnTime::Any,
+            light: crate::ir::SpawnLight::Any,
         },
         drops: base_drop.clone(),
         sentences: vec![
@@ -1114,6 +1120,9 @@ pub fn behavior_project() -> ModProject {
                 "minecraft:plains".to_string(),
                 "minecraft:forest".to_string(),
             ],
+            dimension: crate::ir::SpawnDimension::Overworld,
+            time: crate::ir::SpawnTime::Any,
+            light: crate::ir::SpawnLight::Any,
         },
         drops: base_drop,
         sentences: vec![

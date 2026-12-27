@@ -4285,6 +4285,9 @@ mod tests {
                     min_group: 2,
                     max_group: 4,
                     biomes: vec!["minecraft:plains".to_string()],
+                    dimension: crate::ir::SpawnDimension::Overworld,
+                    time: crate::ir::SpawnTime::Any,
+                    light: crate::ir::SpawnLight::Any,
                 }),
             },
             Actor::User,
@@ -4329,6 +4332,9 @@ mod tests {
                 min_group: 1,
                 max_group: 2,
                 biomes: vec!["minecraft:plains".to_string()],
+                dimension: crate::ir::SpawnDimension::Overworld,
+                time: crate::ir::SpawnTime::Any,
+                light: crate::ir::SpawnLight::Any,
             }),
         ] {
             assert!(
