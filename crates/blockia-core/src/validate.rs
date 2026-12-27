@@ -2333,6 +2333,32 @@ fn validate_mob(project: &ModProject, mob: &crate::ir::MobNode, report: &mut Val
                 ),
                 &format!("invalid biome id {biome:?}"),
             ));
+        } else if crate::spawn::dimension_mismatch_label(biome, mob.spawn.dimension).is_some()
+            && crate::spawn::split_effective_biomes(&mob.spawn)
+                .0
+                .is_empty()
+        {
+            if let Some(found_dim) =
+                crate::spawn::dimension_mismatch_label(biome, mob.spawn.dimension)
+            {
+                report.push(issue(
+                    Severity::Warning,
+                    "spawn.dimension_mismatch",
+                    Some(uuid),
+                    &format!("spawn.biomes[{i}]"),
+                    &format!(
+                        "همهٔ بایوم‌های اسپاون مال «{}» ـن ولی بُعد اسپاون «{}» انتخابه؛ پیش‌فرض توی بُعد اشتباه اسپاون نمی‌شه و این موجود فقط با تخم اسپاون یا دستور میاد. اگه می‌خوای طبیعی بیاد، بُعد رو «{}» بذار.",
+                        found_dim.label_fa(),
+                        mob.spawn.dimension.label_fa(),
+                        found_dim.label_fa()
+                    ),
+                    &format!(
+                        "biome {biome:?} belongs to {found_dim:?} but spawn dimension is {:?}",
+                        mob.spawn.dimension
+                    ),
+                ));
+                break;
+            }
         }
     }
     for (i, drop) in mob.drops.iter().enumerate() {
@@ -4939,5 +4965,135 @@ mod tests {
             bus.undo().expect("undo");
         }
         assert_eq!(crate::ir::canonical_json(bus.project()), before);
+    }
+
+    #[test]
+    fn spawn_dimension_time_light_commands_validate_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, MobFieldUpdate};
+        use crate::ir::{MobBehavior, MobSpawn, SpawnDimension, SpawnGroup, SpawnLight, SpawnTime};
+        let mut project = crate::fixture::spawn_project();
+        let errs = &crate::validate::validate_project(&project).errors;
+        assert!(errs.is_empty(), "spawn fixture errors: {errs:?}");
+        let uuid = crate::fixture::fixed_mob_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::Spawn(MobSpawn {
+                    group: SpawnGroup::Creature,
+                    weight: 12,
+                    min_group: 2,
+                    max_group: 4,
+                    biomes: vec![
+                        "minecraft:plains".to_string(),
+                        "minecraft:the_nether".to_string(),
+                    ],
+                    dimension: SpawnDimension::Overworld,
+                    time: SpawnTime::Day,
+                    light: SpawnLight::Bright,
+                }),
+            },
+            Actor::User,
+        )
+        .expect("set spawn fields");
+        let after = bus.project().mob(&uuid).unwrap().spawn.clone();
+        assert_eq!(after.group, SpawnGroup::Creature);
+        assert_eq!(after.weight, 12);
+        assert_eq!(after.time, SpawnTime::Day);
+        assert_eq!(after.light, SpawnLight::Bright);
+        assert_eq!(after.biomes.len(), 2);
+        let preview = crate::spawn::spawn_preview(bus.project());
+        let row = preview.rows.iter().find(|r| r.mob_uuid == uuid).unwrap();
+        assert_eq!(row.ignored_biomes, vec!["minecraft:the_nether".to_string()]);
+        assert!(row.note_fa.as_deref().unwrap().contains("نادیده"));
+        bus.undo().expect("undo spawn");
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // Only cross-dimension biomes left -> exact-field Persian warning.
+        project = crate::fixture::mob_project();
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetMobField {
+                uuid: uuid.clone(),
+                update: MobFieldUpdate::Spawn(MobSpawn {
+                    group: SpawnGroup::Monster,
+                    weight: 8,
+                    min_group: 1,
+                    max_group: 2,
+                    biomes: vec!["minecraft:the_nether".to_string()],
+                    dimension: SpawnDimension::Overworld,
+                    time: SpawnTime::Night,
+                    light: SpawnLight::Dark,
+                }),
+            },
+            Actor::User,
+        )
+        .expect("apply cross-dimension spawn");
+        let report = crate::validate::validate_project(bus.project());
+        let warn = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "spawn.dimension_mismatch")
+            .expect("dimension mismatch warning");
+        assert_eq!(warn.field, "spawn.biomes[0]");
+        assert!(warn.message_fa.contains("دوزخ"));
+        assert!(warn.message_fa.contains("پیش‌فرض"));
+
+        // CreateMob anti-flooding defaults for hostile and passive mobs.
+        let empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateMob {
+                id: "firecraft:test_hostile".to_string(),
+                name_fa: "تست".to_string(),
+                name_en: "Test".to_string(),
+                behavior: Some(MobBehavior::Hostile),
+                max_health: None,
+                width: None,
+                height: None,
+                texture_ref: None,
+            },
+            Actor::User,
+        )
+        .expect("create hostile");
+        let hostile = bus
+            .project()
+            .mob_by_id("firecraft:test_hostile")
+            .unwrap()
+            .spawn
+            .clone();
+        assert_eq!(hostile.group, SpawnGroup::Monster);
+        assert_eq!(hostile.dimension, SpawnDimension::Overworld);
+        assert_eq!(hostile.time, SpawnTime::Night);
+        assert_eq!(hostile.light, SpawnLight::Dark);
+        bus.apply(
+            Command::CreateMob {
+                id: "firecraft:test_passive".to_string(),
+                name_fa: "آروم".to_string(),
+                name_en: "Calm".to_string(),
+                behavior: Some(MobBehavior::Passive),
+                max_health: None,
+                width: None,
+                height: None,
+                texture_ref: None,
+            },
+            Actor::User,
+        )
+        .expect("create passive");
+        let passive = bus
+            .project()
+            .mob_by_id("firecraft:test_passive")
+            .unwrap()
+            .spawn
+            .clone();
+        assert_eq!(passive.group, SpawnGroup::Creature);
+        assert_eq!(passive.time, SpawnTime::Day);
+        assert_eq!(passive.light, SpawnLight::Bright);
+        while bus.can_undo() {
+            bus.undo().expect("undo create");
+        }
+        assert!(bus.project().mobs().is_empty());
     }
 }

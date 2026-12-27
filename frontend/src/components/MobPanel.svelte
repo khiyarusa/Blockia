@@ -10,7 +10,10 @@
     SentenceAction,
     SentenceCondition,
     SentenceTrigger,
+    SpawnDimension,
     SpawnGroup,
+    SpawnLight,
+    SpawnTime,
     ValidationIssue
   } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -83,6 +86,21 @@
     { id: 'creature', label: 'جانور (روز و چمن)' },
     { id: 'ambient', label: 'محیطی (خفاش و ماهی)' }
   ];
+  const SPAWN_DIMENSIONS: { id: SpawnDimension; label: string }[] = [
+    { id: 'overworld', label: 'دنیای معمولی (Overworld)' },
+    { id: 'nether', label: 'دوزخ (Nether)' },
+    { id: 'end', label: 'پایان (End)' }
+  ];
+  const SPAWN_TIMES: { id: SpawnTime; label: string }[] = [
+    { id: 'any', label: 'هر ساعت' },
+    { id: 'day', label: 'فقط روز' },
+    { id: 'night', label: 'فقط شب' }
+  ];
+  const SPAWN_LIGHTS: { id: SpawnLight; label: string }[] = [
+    { id: 'any', label: 'هر نور' },
+    { id: 'bright', label: 'روشن (نور ۸+)' },
+    { id: 'dark', label: 'تاریک (نور کمتر از ۸)' }
+  ];
 
   let advancedOpen = $state(false);
   let nameFaDraft = $state('');
@@ -105,6 +123,9 @@
   let spawnWeightDraft = $state(10);
   let spawnMinDraft = $state(1);
   let spawnMaxDraft = $state(3);
+  let spawnDimensionDraft = $state<SpawnDimension>('overworld');
+  let spawnTimeDraft = $state<SpawnTime>('any');
+  let spawnLightDraft = $state<SpawnLight>('any');
   let biomesDraft = $state('');
   let dropsDraft = $state<MobDrop[]>([]);
   let addDropId = $state('');
@@ -175,6 +196,9 @@
       spawnWeightDraft = m.spawn.weight;
       spawnMinDraft = m.spawn.minGroup;
       spawnMaxDraft = m.spawn.maxGroup;
+      spawnDimensionDraft = m.spawn.dimension ?? 'overworld';
+      spawnTimeDraft = m.spawn.time ?? 'any';
+      spawnLightDraft = m.spawn.light ?? 'any';
       biomesDraft = m.spawn.biomes.join(', ');
       dropsDraft = m.drops.map((d) => ({ ...d }));
       tameItemDraft = m.tameItem ?? '';
@@ -290,6 +314,9 @@
       weight: overrides.weight ?? spawnWeightDraft,
       minGroup: overrides.minGroup ?? spawnMinDraft,
       maxGroup: overrides.maxGroup ?? spawnMaxDraft,
+      dimension: overrides.dimension ?? spawnDimensionDraft,
+      time: overrides.time ?? spawnTimeDraft,
+      light: overrides.light ?? spawnLightDraft,
       biomes: overrides.biomes ?? biomes
     };
     await setField({ field: 'spawn', value: next });
@@ -318,6 +345,9 @@
     const next = dropsDraft.map((d, i) => (i === index ? { ...d, ...patch } : d));
     void commitDrops(next);
   }
+
+  const spawnPreview = $derived(app.snapshot?.spawnPreview ?? { rows: [], explanationFa: '', totalEntries: 0, activeEntries: 0 });
+  const currentSpawnRow = $derived(spawnPreview.rows.find((r) => r.mobUuid === mob?.uuid) ?? null);
 
   const allowedActions = $derived(ALLOWED[triggerDraft] ?? []);
   const sentenceError = $derived(
@@ -742,6 +772,12 @@
             data-field="spawn.weight"
           />
           <span class="hint">۱ تا ۱۰۰۰؛ عدد بیشتر یعنی شانس بیشتر.</span>
+          {#if currentSpawnRow}
+            <span class="hint weight-explain" data-testid="mob-weight-chance">
+              وزن یعنی شانس نسبی: بین موجودهای «{currentSpawnRow.groupLabelFa}» توی «{currentSpawnRow.dimensionLabelFa}»، سهم این موجود حدود
+              {fa(currentSpawnRow.relativePercent)}٪ ـه (از مجموع وزن {fa(currentSpawnRow.bucketWeight)}). وزن بیشتر یعنی بیشتر پیداش می‌شه، نه تعداد بیشتر.
+            </span>
+          {/if}
           {#each errorsFor('spawn.weight') as e (e.code + e.messageFa)}
             <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
           {/each}
@@ -777,6 +813,60 @@
           {/each}
         </div>
       </div>
+      <div class="three-col">
+        <div class="field">
+          <label for="mob-spawn-dimension">بُعد اسپاون</label>
+          <select
+            id="mob-spawn-dimension"
+            class="select"
+            value={spawnDimensionDraft}
+            onchange={(e) => {
+              spawnDimensionDraft = (e.currentTarget as HTMLSelectElement).value as SpawnDimension;
+              void commitSpawn({ dimension: spawnDimensionDraft });
+            }}
+            data-testid="mob-spawn-dimension"
+          >
+            {#each SPAWN_DIMENSIONS as d (d.id)}
+              <option value={d.id}>{d.label}</option>
+            {/each}
+          </select>
+          <span class="hint">پیش‌فرض فقط توی همین بُعد اسپاون می‌شه.</span>
+        </div>
+        <div class="field">
+          <label for="mob-spawn-time">ساعت اسپاون</label>
+          <select
+            id="mob-spawn-time"
+            class="select"
+            value={spawnTimeDraft}
+            onchange={(e) => {
+              spawnTimeDraft = (e.currentTarget as HTMLSelectElement).value as SpawnTime;
+              void commitSpawn({ time: spawnTimeDraft });
+            }}
+            data-testid="mob-spawn-time"
+          >
+            {#each SPAWN_TIMES as t (t.id)}
+              <option value={t.id}>{t.label}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="field">
+          <label for="mob-spawn-light">نور اسپاون</label>
+          <select
+            id="mob-spawn-light"
+            class="select"
+            value={spawnLightDraft}
+            onchange={(e) => {
+              spawnLightDraft = (e.currentTarget as HTMLSelectElement).value as SpawnLight;
+              void commitSpawn({ light: spawnLightDraft });
+            }}
+            data-testid="mob-spawn-light"
+          >
+            {#each SPAWN_LIGHTS as l (l.id)}
+              <option value={l.id}>{l.label}</option>
+            {/each}
+          </select>
+        </div>
+      </div>
       <div class="field">
         <label for="mob-spawn-biomes">بایوم‌های اسپاون <span class="faint">(با ویرگول جدا کن)</span></label>
         <input
@@ -787,11 +877,74 @@
           data-testid="mob-spawn-biomes"
           data-field="spawn.biomes"
         />
-        <span class="hint">مثل minecraft:plains, minecraft:the_nether یا #minecraft:is_forest</span>
-        {#each errorsFor('spawn.biomes').concat(issues.filter((i) => i.field.startsWith('spawn.biomes[') && i.severity === 'error')) as e (e.code + e.field + e.messageFa)}
-          <div class="field-error"><Icon name="warning" size={12} /> {e.messageFa}</div>
+        <span class="hint">مثل minecraft:plains, minecraft:the_nether یا #minecraft:is_forest؛ بایوم بُعد دیگه پیش‌فرض نادیده گرفته می‌شه.</span>
+        {#each issues.filter((i) => i.field === 'spawn.biomes' || i.field.startsWith('spawn.biomes[')) as e (e.code + e.field + e.messageFa)}
+          <div class={e.severity === 'error' ? 'field-error' : 'field-warning'} data-testid={`mob-spawn-biome-${e.severity}`}>
+            <Icon name="warning" size={12} /> {e.messageFa}
+          </div>
         {/each}
       </div>
+    </section>
+
+    <section class="card" data-testid="mob-spawn-table-section">
+      <div class="section-title">جدول اسپاون پروژه</div>
+      <span class="hint" data-testid="spawn-table-explanation">{spawnPreview.explanationFa}</span>
+      <div class="spawn-table-wrap">
+        <table class="spawn-table" data-testid="spawn-preview-table">
+          <thead>
+            <tr>
+              <th>موجود</th>
+              <th>بُعد</th>
+              <th>بایوم‌ها</th>
+              <th>وزن</th>
+              <th>شانس نسبی</th>
+              <th>گروه</th>
+              <th>تعداد</th>
+              <th>ساعت</th>
+              <th>نور</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each spawnPreview.rows as row (row.mobUuid)}
+              <tr
+                class:current={mob && row.mobUuid === mob.uuid}
+                class:inactive={!row.active}
+                data-testid={`spawn-row-${row.mobId}`}
+                onclick={() => app.select(row.mobUuid, 'mobs')}
+              >
+                <td>
+                  <strong>{row.nameFa}</strong>
+                  <div class="ltr mono faint tiny">{row.mobId}</div>
+                </td>
+                <td>{row.dimensionLabelFa}</td>
+                <td class="ltr tiny">
+                  {row.effectiveBiomes.join(' , ')}
+                  {#if row.ignoredBiomes.length}
+                    <span class="faint">({row.ignoredBiomes.join(' , ')} نادیده)</span>
+                  {/if}
+                </td>
+                <td>{fa(row.weight)}</td>
+                <td>
+                  <strong>{fa(row.relativePercent)}٪</strong>
+                  <div class="faint tiny">از {fa(row.bucketWeight)}</div>
+                </td>
+                <td>{row.groupLabelFa}</td>
+                <td>{fa(row.minGroup)} تا {fa(row.maxGroup)}</td>
+                <td>{row.timeLabelFa}</td>
+                <td>{row.lightLabelFa}</td>
+              </tr>
+              {#if row.noteFa}
+                <tr class="note-row">
+                  <td colspan="9">{row.noteFa}</td>
+                </tr>
+              {/if}
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <span class="hint" data-testid="spawn-table-summary">
+        {fa(spawnPreview.activeEntries)} از {fa(spawnPreview.totalEntries)} موجود اسپاون طبیعی دارن؛ بقیه فقط با تخم یا دستور میان.
+      </span>
     </section>
 
     <section class="card" data-testid="mob-behavior-section">
@@ -1204,5 +1357,60 @@
     gap: 6px;
     font-size: 12px;
     font-weight: 600;
+  }
+  .field-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    color: #ffd38a;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .weight-explain {
+    color: #ffe1b3;
+    line-height: 1.7;
+  }
+  .spawn-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(5, 9, 15, 0.4);
+  }
+  .spawn-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+  .spawn-table th,
+  .spawn-table td {
+    padding: 6px 8px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    vertical-align: top;
+  }
+  .spawn-table th {
+    color: var(--muted);
+    font-weight: 600;
+    background: rgba(255, 180, 84, 0.06);
+  }
+  .spawn-table tbody tr {
+    cursor: pointer;
+  }
+  .spawn-table tbody tr.current {
+    background: rgba(255, 180, 84, 0.1);
+  }
+  .spawn-table tbody tr.inactive {
+    opacity: 0.6;
+  }
+  .spawn-table tr.note-row td {
+    white-space: normal;
+    color: #ffd38a;
+    font-size: 10.5px;
+    line-height: 1.6;
+    background: rgba(255, 180, 84, 0.04);
   }
 </style>

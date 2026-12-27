@@ -7,6 +7,7 @@ use ts_rs::TS;
 use crate::bus::{ApplyOutcome, BusError, TransactionLabels};
 use crate::command::{Actor, Command};
 use crate::ir::ModProject;
+use crate::spawn::SpawnPreview;
 use crate::validate::ValidationReport;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -203,6 +204,8 @@ pub struct Snapshot {
     pub tag_files: std::collections::BTreeMap<String, String>,
     /// Derived fa/en language table and explicit missing translation list.
     pub lang_report: LangReport,
+    /// Derived spawn preview table with relative weight chances (view only).
+    pub spawn_preview: SpawnPreview,
     pub last_error: Option<BusError>,
 }
 

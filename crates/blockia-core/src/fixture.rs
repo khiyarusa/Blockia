@@ -1164,6 +1164,101 @@ pub fn behavior_project() -> ModProject {
     project
 }
 
+pub fn fixed_spawn_wraith_uuid() -> String {
+    "ac444444-4444-4444-8444-444444444444".to_string()
+}
+
+/// Stage 24 fixture: three overworld mobs with different weights, times and
+/// light rules plus one nether-tagged mob so the spawn preview table shows
+/// relative chances and dimension selection.
+pub fn spawn_project() -> ModProject {
+    use crate::ir::{
+        MobBehavior, MobNode, MobSpawn, SpawnDimension, SpawnGroup, SpawnLight, SpawnTime,
+    };
+    let mut project = behavior_project();
+    if let Some(Node::Mob(golem)) = project.nodes.get_mut(&fixed_mob_uuid()) {
+        golem.spawn = MobSpawn {
+            group: SpawnGroup::Monster,
+            weight: 8,
+            min_group: 1,
+            max_group: 2,
+            biomes: vec![
+                "minecraft:plains".to_string(),
+                "#minecraft:is_forest".to_string(),
+            ],
+            dimension: SpawnDimension::Overworld,
+            time: SpawnTime::Night,
+            light: SpawnLight::Dark,
+        };
+    }
+    if let Some(Node::Mob(sheep)) = project.nodes.get_mut(&fixed_behavior_sheep_uuid()) {
+        sheep.spawn = MobSpawn {
+            group: SpawnGroup::Creature,
+            weight: 6,
+            min_group: 1,
+            max_group: 3,
+            biomes: vec![
+                "minecraft:plains".to_string(),
+                "minecraft:meadow".to_string(),
+            ],
+            dimension: SpawnDimension::Overworld,
+            time: SpawnTime::Day,
+            light: SpawnLight::Bright,
+        };
+    }
+    if let Some(Node::Mob(hound)) = project.nodes.get_mut(&fixed_behavior_hound_uuid()) {
+        hound.spawn = MobSpawn {
+            group: SpawnGroup::Creature,
+            weight: 4,
+            min_group: 1,
+            max_group: 2,
+            biomes: vec!["minecraft:forest".to_string()],
+            dimension: SpawnDimension::Overworld,
+            time: SpawnTime::Day,
+            light: SpawnLight::Bright,
+        };
+    }
+    let wraith = MobNode {
+        uuid: fixed_spawn_wraith_uuid(),
+        id: "firecraft:ember_wraith".to_string(),
+        name_fa: "روح اخگری".to_string(),
+        name_en: "Ember Wraith".to_string(),
+        behavior: MobBehavior::Hostile,
+        max_health: 24.0,
+        attack_damage: 5.0,
+        movement_speed: 0.28,
+        armor: 1.0,
+        knockback_resistance: 0.1,
+        width: 0.7,
+        height: 2.0,
+        eye_height: 1.7,
+        ambient_sound: "minecraft:entity.blaze.ambient".to_string(),
+        hurt_sound: "minecraft:entity.generic.hurt".to_string(),
+        death_sound: "minecraft:entity.generic.death".to_string(),
+        texture_ref: Some(fixed_texture_uuid()),
+        model_ref: None,
+        spawn: MobSpawn {
+            group: SpawnGroup::Monster,
+            weight: 10,
+            min_group: 1,
+            max_group: 2,
+            biomes: vec!["#minecraft:is_nether".to_string()],
+            dimension: SpawnDimension::Nether,
+            time: SpawnTime::Any,
+            light: SpawnLight::Dark,
+        },
+        drops: Vec::new(),
+        sentences: Vec::new(),
+        tameable: false,
+        breedable: false,
+        rideable: false,
+        tame_item: String::new(),
+        breed_item: String::new(),
+    };
+    project.nodes.insert(wraith.uuid.clone(), Node::Mob(wraith));
+    project
+}
+
 pub fn fixed_loot_uuid() -> String {
     "f1111111-1111-4111-8111-111111111111".to_string()
 }

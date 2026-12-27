@@ -7,6 +7,7 @@ import type { FocusHint } from "./FocusHint";
 import type { HistoryItem } from "./HistoryItem";
 import type { LangReport } from "./LangReport";
 import type { ModProject } from "./ModProject";
+import type { SpawnPreview } from "./SpawnPreview";
 import type { ValidationReport } from "./ValidationReport";
 
 export type Snapshot = { project: ModProject, revision: number, validation: ValidationReport, history: Array<HistoryItem>, redo: Array<HistoryItem>, canUndo: boolean, canRedo: boolean, target: string, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
@@ -29,4 +30,8 @@ tagFiles: { [key in string]: string },
 /**
  * Derived fa/en language table and explicit missing translation list.
  */
-langReport: LangReport, lastError: BusError | null, };
+langReport: LangReport, 
+/**
+ * Derived spawn preview table with relative weight chances (view only).
+ */
+spawnPreview: SpawnPreview, lastError: BusError | null, };

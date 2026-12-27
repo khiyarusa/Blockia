@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import com.blockia.firecraft.registry.ModItems;
 import com.blockia.firecraft.registry.ModBlocks;
 import com.blockia.firecraft.registry.ModEntities;
+import com.blockia.firecraft.registry.ModSpawns;
 
 public class FirecraftMod implements ModInitializer {
 	public static final String MOD_ID = "firecraft";
@@ -16,6 +17,7 @@ public class FirecraftMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		ModEntities.register();
+		ModSpawns.register();
 		ModBlocks.register();
 		ModItems.register();
 		LOGGER.info("Loaded {} {}", "firecraft", "1.0.0");

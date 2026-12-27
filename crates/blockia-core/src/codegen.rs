@@ -1116,7 +1116,10 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     let has_mobs = !sorted_mobs(project).is_empty();
     if has_mobs {
-        calls.insert_str(0, "\t\tModEntities.register();\n");
+        calls.insert_str(
+            0,
+            "\t\tModEntities.register();\n\t\tModSpawns.register();\n",
+        );
     }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
@@ -1131,6 +1134,7 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_mobs {
         imports.push_str(&format!("import {pkg}.registry.ModEntities;\n"));
+        imports.push_str(&format!("import {pkg}.registry.ModSpawns;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2601,6 +2605,143 @@ public final class ModEntities {{\n\
     )
 }
 
+fn biome_java_ref(biome: &str) -> (String, String) {
+    let body = biome.trim().strip_prefix('#').unwrap_or(biome.trim());
+    let (ns, path) = body.split_once(':').unwrap_or(("minecraft", body));
+    (ns.to_string(), path.to_string())
+}
+
+fn biome_selector_java(biomes: &[String]) -> String {
+    let mut expr = String::new();
+    for (i, biome) in biomes.iter().enumerate() {
+        let (ns, path) = biome_java_ref(biome);
+        let part = if biome.trim().starts_with('#') {
+            format!(
+                "BiomeSelectors.tag(TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\")))"
+            )
+        } else {
+            format!(
+                "BiomeSelectors.includeByKey(ResourceKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\")))"
+            )
+        };
+        if i == 0 {
+            expr = part;
+        } else {
+            expr.push_str(&format!(".or({part})"));
+        }
+    }
+    expr
+}
+
+fn mod_spawns_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let mobs = sorted_mobs(project);
+    let mut summary_entries = Vec::new();
+    let mut calls = String::new();
+    let mut helpers = String::new();
+    for mob in &mobs {
+        let path = registry_path(&mob.id).unwrap_or(&mob.id);
+        let class = pascal_case(path);
+        let field = upper_snake(path);
+        let (effective, _) = crate::spawn::split_effective_biomes(&mob.spawn);
+        if effective.is_empty() {
+            calls.push_str(&format!(
+                "\t\t// {} skipped: no biome in the selected dimension.\n",
+                mob.id
+            ));
+            continue;
+        }
+        let selector = format!("BiomeSelectors.{}", mob.spawn.dimension.selector_java());
+        let biome_clause = biome_selector_java(&effective);
+        let combined = format!("{selector}\n\t\t\t.and({biome_clause})");
+        let mut checks = String::new();
+        match mob.spawn.time {
+            crate::ir::SpawnTime::Any => {}
+            crate::ir::SpawnTime::Day => {
+                checks.push_str(
+                    "\t\tif (!level.getLevel().isBrightOutside()) {\n\t\t\treturn false;\n\t\t}\n",
+                );
+            }
+            crate::ir::SpawnTime::Night => {
+                checks.push_str(
+                    "\t\tif (!level.getLevel().isDarkOutside()) {\n\t\t\treturn false;\n\t\t}\n",
+                );
+            }
+        }
+        match mob.spawn.light {
+            crate::ir::SpawnLight::Any => {}
+            crate::ir::SpawnLight::Bright => {
+                checks.push_str("\t\tif (level.getMaxLocalRawBrightness(pos) < 8) {\n\t\t\treturn false;\n\t\t}\n");
+            }
+            crate::ir::SpawnLight::Dark => {
+                checks.push_str("\t\tif (level.getMaxLocalRawBrightness(pos) >= 8) {\n\t\t\treturn false;\n\t\t}\n");
+            }
+        }
+        calls.push_str(&format!("\t\tregister{class}();\n"));
+        helpers.push_str(&format!(
+            "\n\tprivate static void register{class}() {{\n\
+\t\tPredicate<BiomeSelectionContext> selector = {combined};\n\
+\t\tBiomeModifications.addSpawn(selector, {category}, ModEntities.{field}, {weight}, {min}, {max});\n\
+\t\tSpawnPlacements.register(ModEntities.{field}, SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ModSpawns::canSpawn{class});\n\
+\t}}\n\n\
+\tprivate static boolean canSpawn{class}(EntityType<?> type, ServerLevelAccessor level, EntitySpawnReason reason, BlockPos pos, RandomSource random) {{\n\
+\t\tif (EntitySpawnReason.ignoresLightRequirements(reason)) {{\n\t\t\treturn true;\n\t\t}}\n\
+{checks}\t\treturn true;\n\
+\t}}\n",
+            combined = combined,
+            category = mob.spawn.group.mc_const(),
+            field = field,
+            weight = mob.spawn.weight,
+            min = mob.spawn.min_group,
+            max = mob.spawn.max_group,
+            checks = checks
+        ));
+        summary_entries.push(format!("\"{}\"", crate::spawn::spawn_entry_summary(mob)));
+    }
+    let entries = summary_entries.join(", ");
+    format!(
+        "package {pkg}.registry;\n\n\
+import java.util.function.Predicate;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectionContext;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;\n\
+import net.minecraft.core.BlockPos;\n\
+import net.minecraft.core.registries.Registries;\n\
+import net.minecraft.resources.Identifier;\n\
+import net.minecraft.resources.ResourceKey;\n\
+import net.minecraft.tags.TagKey;\n\
+import net.minecraft.util.RandomSource;\n\
+import net.minecraft.world.entity.EntitySpawnReason;\n\
+import net.minecraft.world.entity.EntityType;\n\
+import net.minecraft.world.entity.SpawnPlacementTypes;\n\
+import net.minecraft.world.entity.SpawnPlacements;\n\
+import net.minecraft.world.level.ServerLevelAccessor;\n\
+import net.minecraft.world.level.levelgen.Heightmap;\n\
+import {pkg}.{main};\n\n\
+/**\n\
+* Spawn rules generated by Blockia.\n\
+* Weight is relative chance inside the same spawn group in a dimension.\n\
+* Dimension selectors keep each mob inside its chosen dimension by default.\n\
+*/\n\
+public final class ModSpawns {{\n\
+\tprivate ModSpawns() {{}}\n\
+\tpublic static final int ENTRY_COUNT = {count};\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\n\
+\tpublic static void register() {{\n{calls}\
+\t\t{main}.LOGGER.info(\"Blockia spawns: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+{helpers}}}\n",
+        pkg = pkg,
+        main = main,
+        count = summary_entries.len(),
+        entries = entries,
+        calls = calls,
+        helpers = helpers
+    )
+}
+
 fn mob_loot_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
     let mod_id = &project.meta.mod_id;
     let mut files = BTreeMap::new();
@@ -2817,6 +2958,10 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         files.insert(
             format!("{mod_path}/registry/ModEntities.java"),
             mod_entities_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{mod_path}/registry/ModSpawns.java"),
+            mod_spawns_java(project).into_bytes(),
         );
         for mob in sorted_mobs(project) {
             let path = registry_path(&mob.id).unwrap_or(&mob.id);
@@ -3851,5 +3996,66 @@ mod tests {
         )
         .unwrap();
         assert!(!plain_entity.contains("registerGoals"));
+    }
+
+    #[test]
+    fn spawn_project_generates_biome_modifications_and_dimension_selectors() {
+        let project = crate::fixture::spawn_project();
+        let files = project_files(&project).expect("spawn files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let spawns = get("src/main/java/com/blockia/firecraft/registry/ModSpawns.java");
+        assert!(spawns.contains("public final class ModSpawns"));
+        assert!(spawns.contains("ENTRY_COUNT = 4"));
+        assert!(spawns.contains(
+            "\"firecraft:ember_golem|overworld|monster|minecraft:plains+#minecraft:is_forest|8|1-2|night|dark\""
+        ));
+        assert!(spawns.contains(
+            "\"firecraft:ember_wraith|nether|monster|#minecraft:is_nether|10|1-2|any|dark\""
+        ));
+        assert!(spawns.contains("BiomeModifications.addSpawn(selector, MobCategory.MONSTER, ModEntities.EMBER_GOLEM, 8, 1, 2);"));
+        assert!(spawns.contains("BiomeSelectors.foundInOverworld()"));
+        assert!(spawns.contains("BiomeSelectors.foundInTheNether()"));
+        assert!(spawns.contains(
+            "BiomeSelectors.tag(TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(\"minecraft\", \"is_forest\")))"
+        ));
+        assert!(spawns.contains(
+            "BiomeSelectors.tag(TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath(\"minecraft\", \"is_nether\")))"
+        ));
+        assert!(spawns.contains("SpawnPlacements.register(ModEntities.EMBER_GOLEM, SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ModSpawns::canSpawnEmberGolem);"));
+        assert!(spawns.contains("isDarkOutside()"));
+        assert!(spawns.contains("getMaxLocalRawBrightness(pos) >= 8"));
+        assert!(spawns.contains("isBrightOutside()"));
+        assert!(spawns.contains("getMaxLocalRawBrightness(pos) < 8"));
+        assert!(spawns.contains("LOGGER.info(\"Blockia spawns: {}\""));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModSpawns.register();"));
+        assert_eq!(project_files(&project).unwrap(), files);
+    }
+
+    #[test]
+    fn spawn_entries_in_wrong_dimension_are_skipped_by_default() {
+        let mut project = crate::fixture::spawn_project();
+        for uuid in [
+            crate::fixture::fixed_mob_uuid(),
+            crate::fixture::fixed_behavior_sheep_uuid(),
+            crate::fixture::fixed_behavior_hound_uuid(),
+            crate::fixture::fixed_spawn_wraith_uuid(),
+        ] {
+            if let Some(Node::Mob(mob)) = project.nodes.get_mut(&uuid) {
+                mob.spawn.dimension = crate::ir::SpawnDimension::Overworld;
+                mob.spawn.biomes = vec!["minecraft:the_nether".to_string()];
+            }
+        }
+        let files = project_files(&project).expect("wrong dimension files");
+        let spawns = String::from_utf8(
+            files
+                .get("src/main/java/com/blockia/firecraft/registry/ModSpawns.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(spawns.contains("ENTRY_COUNT = 0"));
+        assert!(spawns.contains("skipped: no biome in the selected dimension."));
+        assert!(!spawns.contains("BiomeModifications.addSpawn("));
     }
 }

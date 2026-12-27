@@ -1805,6 +1805,17 @@ fn apply_step_inner(
                 ));
             }
             let behavior = behavior.unwrap_or(MobBehavior::Neutral);
+            let default_group = match behavior {
+                MobBehavior::Hostile => SpawnGroup::Monster,
+                MobBehavior::Neutral | MobBehavior::Passive => SpawnGroup::Creature,
+            };
+            // Anti-flooding defaults: hostile mobs only at night/dark, passive
+            // creatures only by day/bright, ambient mobs in the dark any time.
+            let (default_time, default_light) = match default_group {
+                SpawnGroup::Monster => (crate::ir::SpawnTime::Night, crate::ir::SpawnLight::Dark),
+                SpawnGroup::Creature => (crate::ir::SpawnTime::Day, crate::ir::SpawnLight::Bright),
+                SpawnGroup::Ambient => (crate::ir::SpawnTime::Any, crate::ir::SpawnLight::Dark),
+            };
             let node = MobNode {
                 uuid: create_uuid(),
                 id: id.clone(),
@@ -1825,17 +1836,14 @@ fn apply_step_inner(
                 texture_ref,
                 model_ref: None,
                 spawn: MobSpawn {
-                    group: match behavior {
-                        MobBehavior::Hostile => SpawnGroup::Monster,
-                        MobBehavior::Neutral | MobBehavior::Passive => SpawnGroup::Creature,
-                    },
+                    group: default_group,
                     weight: 10,
                     min_group: 1,
                     max_group: 3,
                     biomes: vec!["minecraft:plains".to_string()],
                     dimension: crate::ir::SpawnDimension::Overworld,
-                    time: crate::ir::SpawnTime::Any,
-                    light: crate::ir::SpawnLight::Any,
+                    time: default_time,
+                    light: default_light,
                 },
                 drops: Vec::new(),
                 sentences: Vec::new(),

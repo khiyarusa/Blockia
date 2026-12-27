@@ -24,6 +24,7 @@ pub mod language;
 pub mod loot;
 pub mod project_io;
 pub mod search;
+pub mod spawn;
 pub mod suggest;
 pub mod texture;
 pub mod validate;

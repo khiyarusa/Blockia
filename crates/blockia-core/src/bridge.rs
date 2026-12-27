@@ -77,6 +77,9 @@ impl Bridge {
     pub fn new_behavior_demo() -> Self {
         Self::with_project(crate::fixture::behavior_project())
     }
+    pub fn new_spawn_demo() -> Self {
+        Self::with_project(crate::fixture::spawn_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -386,6 +389,7 @@ impl Bridge {
             loot_json,
             tag_files,
             lang_report: crate::language::lang_report(project),
+            spawn_preview: crate::spawn::spawn_preview(project),
             last_error: self.last_error.clone(),
         }
     }

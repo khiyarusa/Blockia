@@ -63,6 +63,7 @@ fn main() {
     let mut mob_demo = false;
     let mut mob_model_demo = false;
     let mut behavior_demo = false;
+    let mut spawn_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -113,6 +114,9 @@ fn main() {
             "--behavior-demo" => {
                 behavior_demo = true;
             }
+            "--spawn-demo" => {
+                spawn_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -125,7 +129,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if behavior_demo {
+    let mut bridge = if spawn_demo {
+        Bridge::new_spawn_demo()
+    } else if behavior_demo {
         Bridge::new_behavior_demo()
     } else if mob_model_demo {
         Bridge::new_mob_model_demo()
