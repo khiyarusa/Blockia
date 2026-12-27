@@ -938,19 +938,15 @@ impl SpawnGroup {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SpawnDimension {
+    #[default]
     Overworld,
     Nether,
     End,
 }
 
-impl Default for SpawnDimension {
-    fn default() -> Self {
-        SpawnDimension::Overworld
-    }
-}
 impl SpawnDimension {
     pub fn label_fa(self) -> &'static str {
         match self {
@@ -968,19 +964,15 @@ impl SpawnDimension {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SpawnTime {
+    #[default]
     Any,
     Day,
     Night,
 }
 
-impl Default for SpawnTime {
-    fn default() -> Self {
-        SpawnTime::Any
-    }
-}
 impl SpawnTime {
     pub fn label_fa(self) -> &'static str {
         match self {
@@ -991,19 +983,15 @@ impl SpawnTime {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SpawnLight {
+    #[default]
     Any,
     Bright,
     Dark,
 }
 
-impl Default for SpawnLight {
-    fn default() -> Self {
-        SpawnLight::Any
-    }
-}
 impl SpawnLight {
     pub fn label_fa(self) -> &'static str {
         match self {
