@@ -1001,5 +1001,73 @@
       "screen": "موجودها"
     },
     "pass": true
+  },
+  {
+    "name": "stage24-spawn-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "موجودها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage24-spawn-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "موجودها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage24-spawn-table-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "موجودها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage24-spawn-table-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "موجودها"
+    },
+    "pass": true
   }
 ]

@@ -747,3 +747,41 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   boot test `boot-logs/stage23-behavior-boot.json` proves all three golden
   mobs register/summon/attributes and behavior classes compile on real
   headless Fabric 26.4.1.
+
+## Stage 24 — spawning and biome hooks
+
+- `MobSpawn` gains `dimension` (`overworld`/`nether`/`end`, default
+  overworld), `time` (`any`/`day`/`night`, default any) and `light`
+  (`any`/`bright`/`dark`, default any); `CreateMob` picks anti-flooding
+  defaults per group (monster night+dark, creature day+bright, ambient
+  any+dark) and `SetMobField` updates them through the Command Bus with
+  inverse/undo; existing API payloads without the new fields stay valid via
+  serde defaults.
+- `spawn.rs` owns biome-dimension classification (`minecraft:the_nether`/
+  `#minecraft:is_nether`, End ids/tag, overworld ids/tags), effective vs
+  ignored biome splitting, relative weight chance buckets per (dimension,
+  group), the Persian weight explanation «وزن یعنی شانس نسبی…» and the derived
+  `Snapshot.spawnPreview` table rows (`relativePercent`, `bucketWeight`,
+  `dimensionSelectorJava`, labels, notes).
+- Validation adds warning `spawn.dimension_mismatch` at exact field
+  `spawn.biomes[i]` in human Persian when every chosen biome belongs to a
+  different dimension than the chosen spawn dimension; mixed lists keep the
+  valid biomes and note the ignored ones in the preview table.
+- Codegen writes `registry/ModSpawns.java`: Fabric `BiomeModifications.addSpawn`
+  with `BiomeSelectors.foundInOverworld/TheNether/TheEnd()` combined with
+  `includeByKey`/`tag` biome selectors (so a mob never spawns in the wrong
+  dimension by default, and mismatched biomes are skipped), `SpawnPlacements`
+  predicate enforcing time (`isBrightOutside`/`isDarkOutside`) and light
+  (`getMaxLocalRawBrightness` >= 8 or < 8), plus a deterministic
+  `Blockia spawns: …` summary line logged on startup; initializer calls
+  `ModSpawns.register()`.
+- `MobPanel.svelte` spawn section adds dimension/time/light selects, contextual
+  relative-chance explanation and a project spawn preview table with biome,
+  weight, relative percent, group size, time/light and note rows;
+  `--spawn-demo` fixture `spawn_project()` has three overworld mobs (different
+  weights/time/light) plus a nether-tagged Ember Wraith.
+- `scripts/spawn-test.mjs` covers fixture, table, weight explanation, selector
+  edits and undo, mismatch warning/undo, Persian rejects, exported Java;
+  `scripts/spawn-boot-test.mjs` builds the exported mod and asserts on a real
+  headless Fabric 26.4.1 server that `ModSpawns.class` is in the jar and the
+  logged spawn entries match the fixture (`boot-logs/stage24-spawn-boot.json`).

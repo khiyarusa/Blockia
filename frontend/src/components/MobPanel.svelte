@@ -221,6 +221,17 @@
     return Number(n).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
   }
 
+  function shortPath(id: string): string {
+    const idx = id.indexOf(':');
+    return idx >= 0 ? id.slice(idx + 1) : id;
+  }
+
+  function shortBiome(biome: string): string {
+    const tag = biome.startsWith('#') ? '#' : '';
+    const body = tag ? biome.slice(1) : biome;
+    return tag + shortPath(body);
+  }
+
   function errorsFor(field: string): ValidationIssue[] {
     const out = issues.filter((i) => i.field === field && i.severity === 'error');
     const local = app.errorField;
@@ -774,8 +785,8 @@
           <span class="hint">۱ تا ۱۰۰۰؛ عدد بیشتر یعنی شانس بیشتر.</span>
           {#if currentSpawnRow}
             <span class="hint weight-explain" data-testid="mob-weight-chance">
-              وزن یعنی شانس نسبی: بین موجودهای «{currentSpawnRow.groupLabelFa}» توی «{currentSpawnRow.dimensionLabelFa}»، سهم این موجود حدود
-              {fa(currentSpawnRow.relativePercent)}٪ ـه (از مجموع وزن {fa(currentSpawnRow.bucketWeight)}). وزن بیشتر یعنی بیشتر پیداش می‌شه، نه تعداد بیشتر.
+              وزن یعنی شانس نسبی: بین موجودهای «{currentSpawnRow.groupLabelFa}» توی «{currentSpawnRow.dimensionLabelFa}» سهم این موجود حدود
+              {fa(currentSpawnRow.relativePercent)}٪ ـه (وزن {fa(currentSpawnRow.weight)} از {fa(currentSpawnRow.bucketWeight)}). وزن بیشتر یعنی بیشتر پیداش می‌شه، نه تعداد.
             </span>
           {/if}
           {#each errorsFor('spawn.weight') as e (e.code + e.messageFa)}
@@ -893,15 +904,10 @@
         <table class="spawn-table" data-testid="spawn-preview-table">
           <thead>
             <tr>
-              <th>موجود</th>
-              <th>بُعد</th>
-              <th>بایوم‌ها</th>
-              <th>وزن</th>
-              <th>شانس نسبی</th>
-              <th>گروه</th>
-              <th>تعداد</th>
-              <th>ساعت</th>
-              <th>نور</th>
+              <th>موجود و بایوم‌ها</th>
+              <th>وزن و شانس</th>
+              <th>بُعد، ساعت، نور</th>
+              <th>تعداد و گروه</th>
             </tr>
           </thead>
           <tbody>
@@ -912,30 +918,32 @@
                 data-testid={`spawn-row-${row.mobId}`}
                 onclick={() => app.select(row.mobUuid, 'mobs')}
               >
-                <td>
+                <td class="col-mob" title={row.mobId + ' · ' + row.effectiveBiomes.join(', ')}>
                   <strong>{row.nameFa}</strong>
-                  <div class="ltr mono faint tiny">{row.mobId}</div>
-                </td>
-                <td>{row.dimensionLabelFa}</td>
-                <td class="ltr tiny">
-                  {row.effectiveBiomes.join(' , ')}
+                  <div class="ltr mono faint tiny id-line">{shortPath(row.mobId)}</div>
+                  <div class="ltr tiny biome-line">{row.effectiveBiomes.map(shortBiome).join(', ')}</div>
                   {#if row.ignoredBiomes.length}
-                    <span class="faint">({row.ignoredBiomes.join(' , ')} نادیده)</span>
+                    <div class="ltr tiny ignored-line">{row.ignoredBiomes.map(shortBiome).join(', ')} نادیده</div>
                   {/if}
                 </td>
-                <td>{fa(row.weight)}</td>
-                <td>
-                  <strong>{fa(row.relativePercent)}٪</strong>
+                <td class="col-weight">
+                  <strong>{fa(row.weight)}</strong>
+                  <div>{fa(row.relativePercent)}٪</div>
                   <div class="faint tiny">از {fa(row.bucketWeight)}</div>
                 </td>
-                <td>{row.groupLabelFa}</td>
-                <td>{fa(row.minGroup)} تا {fa(row.maxGroup)}</td>
-                <td>{row.timeLabelFa}</td>
-                <td>{row.lightLabelFa}</td>
+                <td class="col-dim">
+                  <div>{row.dimensionLabelFa}</div>
+                  <div class="faint tiny">{row.timeLabelFa}</div>
+                  <div class="faint tiny">{row.lightLabelFa}</div>
+                </td>
+                <td class="col-group">
+                  <div>{fa(row.minGroup)} تا {fa(row.maxGroup)}</div>
+                  <div class="faint tiny">{row.groupLabelFa}</div>
+                </td>
               </tr>
               {#if row.noteFa}
                 <tr class="note-row">
-                  <td colspan="9">{row.noteFa}</td>
+                  <td colspan="4">{row.noteFa}</td>
                 </tr>
               {/if}
             {/each}
@@ -1373,29 +1381,59 @@
   .spawn-table-wrap {
     width: 100%;
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: hidden;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: rgba(5, 9, 15, 0.4);
   }
   .spawn-table {
     width: 100%;
-    min-width: 640px;
+    table-layout: fixed;
     border-collapse: collapse;
-    font-size: 11px;
+    font-size: 10.5px;
   }
   .spawn-table th,
   .spawn-table td {
-    padding: 6px 8px;
+    padding: 6px 6px;
     text-align: right;
     border-bottom: 1px solid var(--border);
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     vertical-align: top;
+    line-height: 1.55;
   }
   .spawn-table th {
     color: var(--muted);
     font-weight: 600;
     background: rgba(255, 180, 84, 0.06);
+  }
+  .spawn-table .col-mob {
+    width: 35%;
+  }
+  .spawn-table .col-weight {
+    width: 15%;
+  }
+  .spawn-table .col-dim {
+    width: 27%;
+  }
+  .spawn-table .col-group {
+    width: 23%;
+  }
+  .spawn-table .id-line,
+  .spawn-table .biome-line,
+  .spawn-table .ignored-line {
+    font-size: 9.5px;
+    line-height: 1.5;
+    margin-top: 2px;
+    overflow-wrap: break-word;
+  }
+  .spawn-table .id-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spawn-table .ignored-line {
+    color: #ffd38a;
   }
   .spawn-table tbody tr {
     cursor: pointer;

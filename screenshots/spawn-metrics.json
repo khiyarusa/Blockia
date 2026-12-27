@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "humanCopy": true,
+  "tableRowsOk": true,
+  "dimensionOk": true,
+  "dimensionUndoOk": true,
+  "timeOk": true,
+  "timeUndoOk": true,
+  "lightOk": true,
+  "lightUndoOk": true,
+  "weightRelativeOk": true,
+  "weightUndoOk": true,
+  "rejectsOk": true,
+  "mismatchOk": true,
+  "mismatchUndoOk": true,
+  "exportOk": true,
+  "weightText": "وزن یعنی شانس نسبی: بین موجودهای «هیولا (شب و تاریکی)» توی «دنیای معمولی (Overworld)» سهم این موجود حدود ۱۰۰٪ ـه (وزن ۸ از ۸). وزن بیشتر یعنی بیشتر پیداش می‌شه، نه تعداد.",
+  "tableRows": 4
+}
