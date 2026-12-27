@@ -9,16 +9,16 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate,
-    MobFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, StructureFieldUpdate,
-    TagFieldUpdate, ToolFieldUpdate,
+    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate,
+    LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate,
+    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect, FoodProfileNode,
-    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode,
-    MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
-    SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
+    CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
+    FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
+    MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode,
+    RecipeType, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
     ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
@@ -945,6 +945,39 @@ fn validate_enchant_core(
         ));
     }
     Ok(())
+}
+
+fn validate_effect_core(project: &ModProject, effect: &EffectNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::effect::effect_issues(project, effect)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_effect_update(effect: &mut EffectNode, update: &EffectFieldUpdate) {
+    match update {
+        EffectFieldUpdate::NameFa(v) => effect.name_fa = v.trim().to_string(),
+        EffectFieldUpdate::NameEn(v) => effect.name_en = v.trim().to_string(),
+        EffectFieldUpdate::Category(v) => effect.category = *v,
+        EffectFieldUpdate::Color(v) => effect.color = v.trim().to_string(),
+        EffectFieldUpdate::Attribute(v) => effect.attribute = *v,
+        EffectFieldUpdate::ModifierAmount(v) => effect.modifier_amount = *v,
+        EffectFieldUpdate::ModifierOperation(v) => effect.modifier_operation = *v,
+        EffectFieldUpdate::TickAction(v) => effect.tick_action = *v,
+        EffectFieldUpdate::TickAmount(v) => effect.tick_amount = *v,
+        EffectFieldUpdate::TickIntervalTicks(v) => effect.tick_interval_ticks = *v,
+        EffectFieldUpdate::DurationSeconds(v) => effect.duration_seconds = *v,
+        EffectFieldUpdate::IconTextureRef(v) => effect.icon_texture_ref = v.clone(),
+        EffectFieldUpdate::BrewBasePotion(v) => effect.brew_base_potion = v.trim().to_string(),
+        EffectFieldUpdate::BrewReagent(v) => effect.brew_reagent = v.trim().to_string(),
+    }
 }
 
 fn apply_enchant_update(enchantment: &mut EnchantmentNode, update: &EnchantFieldUpdate) {
@@ -2761,6 +2794,112 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateEffect {
+            id,
+            name_fa,
+            name_en,
+            category,
+        } => {
+            unique_registry_id(project, "effect", &id, None)?;
+            require_mod_namespace(project, &id, "effect")?;
+            let node = crate::effect::default_effect(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                category.unwrap_or(crate::ir::EffectCategory::Beneficial),
+            );
+            validate_effect_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Effect(node.clone()));
+            let label_fa = format!("افکت «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetEffectField { uuid, update } => {
+            let Some(existing) = project.effect(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این افکت پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("effect {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                EffectFieldUpdate::NameFa(_) => EffectFieldUpdate::NameFa(existing.name_fa.clone()),
+                EffectFieldUpdate::NameEn(_) => EffectFieldUpdate::NameEn(existing.name_en.clone()),
+                EffectFieldUpdate::Category(_) => EffectFieldUpdate::Category(existing.category),
+                EffectFieldUpdate::Color(_) => EffectFieldUpdate::Color(existing.color.clone()),
+                EffectFieldUpdate::Attribute(_) => EffectFieldUpdate::Attribute(existing.attribute),
+                EffectFieldUpdate::ModifierAmount(_) => {
+                    EffectFieldUpdate::ModifierAmount(existing.modifier_amount)
+                }
+                EffectFieldUpdate::ModifierOperation(_) => {
+                    EffectFieldUpdate::ModifierOperation(existing.modifier_operation)
+                }
+                EffectFieldUpdate::TickAction(_) => {
+                    EffectFieldUpdate::TickAction(existing.tick_action)
+                }
+                EffectFieldUpdate::TickAmount(_) => {
+                    EffectFieldUpdate::TickAmount(existing.tick_amount)
+                }
+                EffectFieldUpdate::TickIntervalTicks(_) => {
+                    EffectFieldUpdate::TickIntervalTicks(existing.tick_interval_ticks)
+                }
+                EffectFieldUpdate::DurationSeconds(_) => {
+                    EffectFieldUpdate::DurationSeconds(existing.duration_seconds)
+                }
+                EffectFieldUpdate::IconTextureRef(_) => {
+                    EffectFieldUpdate::IconTextureRef(existing.icon_texture_ref.clone())
+                }
+                EffectFieldUpdate::BrewBasePotion(_) => {
+                    EffectFieldUpdate::BrewBasePotion(existing.brew_base_potion.clone())
+                }
+                EffectFieldUpdate::BrewReagent(_) => {
+                    EffectFieldUpdate::BrewReagent(existing.brew_reagent.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_effect_update(&mut next, &update);
+            validate_effect_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Effect(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetEffectField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreEffectState { effect } => {
+            let existing = project.effect(&effect.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreEffectState { effect: old },
+                None => Command::DeleteNode {
+                    uuid: effect.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(effect.uuid.clone(), Node::Effect(effect.clone()));
+            let label_fa = format!("افکت «{}» برگشت", effect.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3052,6 +3191,7 @@ fn apply_step_inner(
                 Node::Feature(_) => "feature",
                 Node::Structure(_) => "structure",
                 Node::Enchantment(_) => "enchantment",
+                Node::Effect(_) => "effect",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3080,6 +3220,7 @@ fn apply_step_inner(
                 Node::Feature(n) => n.id = new_id.clone(),
                 Node::Structure(n) => n.id = new_id.clone(),
                 Node::Enchantment(n) => n.id = new_id.clone(),
+                Node::Effect(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

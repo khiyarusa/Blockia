@@ -28,6 +28,7 @@
   import FeaturePanel from './components/FeaturePanel.svelte';
   import StructurePanel from './components/StructurePanel.svelte';
   import EnchantPanel from './components/EnchantPanel.svelte';
+  import EffectPanel from './components/EffectPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -44,6 +45,7 @@
     { id: 'features', icon: 'feature', label: 'سنگ‌ها و گیاه‌ها' },
     { id: 'structures', icon: 'structure', label: 'سازه‌ها' },
     { id: 'enchantments', icon: 'enchant', label: 'طلسم‌ها' },
+    { id: 'effects', icon: 'effect', label: 'افکت‌ها' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -65,6 +67,7 @@
     features: { title: 'سنگ‌ها، درخت‌ها و گل‌ها', icon: 'feature' },
     structures: { title: 'سازه‌ها و جای‌گذاری', icon: 'structure' },
     enchantments: { title: 'طلسم‌ها و منحنی هزینه', icon: 'enchant' },
+    effects: { title: 'افکت‌ها و معجون‌ها', icon: 'effect' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -91,6 +94,7 @@
     { label: 'سنگ معدن و درخت', hint: 'فیچر دنیایی با نمودار عمق و تعداد', icon: 'feature', run: () => app.open('features') },
     { label: 'سازه‌ها', hint: 'قالب سازه، جای‌گذاری و صندوق لوت', icon: 'structure', run: () => app.open('structures') },
     { label: 'طلسم‌ها', hint: 'طلسم داده‌محور با هزینه و ناسازگاری', icon: 'enchant', run: () => app.open('enchantments') },
+    { label: 'افکت‌ها', hint: 'افکت معجون با ویژگی، آیکون و کار دوره‌ای', icon: 'effect', run: () => app.open('effects') },
     { label: 'خروجی گرفتن', hint: 'ساختن فایل jar', icon: 'export', run: () => app.open('export') },
     { label: 'باز کردن دستیار', hint: 'تغییر زنده با مرور', icon: 'agent', run: () => app.open('agent') },
     { label: 'ذخیرهٔ پروژه', hint: 'Ctrl + S', icon: 'save', run: () => app.save() },
@@ -127,7 +131,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
@@ -171,6 +175,8 @@
         return 'سازه';
       case 'enchantment':
         return 'طلسم';
+      case 'effect':
+        return 'افکت';
     }
   }
 
@@ -334,7 +340,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -522,6 +528,8 @@
             <StructurePanel />
           {:else if app.screen === 'enchantments'}
             <EnchantPanel />
+          {:else if app.screen === 'effects'}
+            <EffectPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

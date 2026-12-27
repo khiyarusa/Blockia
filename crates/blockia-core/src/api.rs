@@ -115,6 +115,7 @@ pub struct BootView {
     pub mobs_ok: bool,
     pub worldgen_ok: bool,
     pub enchantments_ok: bool,
+    pub effects_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,

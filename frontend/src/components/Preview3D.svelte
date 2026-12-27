@@ -269,6 +269,40 @@
     return group;
   }
 
+  function buildEffectOrb(effect: Extract<Node, { kind: 'effect' }>): THREE.Group {
+    const group = new THREE.Group();
+    const color = /^#[0-9a-fA-F]{6}$/.test(effect.color) ? effect.color : '#ff8a3c';
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.38, 28, 20),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(color),
+        emissive: new THREE.Color(color),
+        emissiveIntensity: 0.55,
+        roughness: 0.28,
+        metalness: 0.18
+      })
+    );
+    orb.position.y = 0.62;
+    orb.castShadow = true;
+    orb.receiveShadow = true;
+    group.add(orb);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.024, 10, 56),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.7 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.62;
+    group.add(halo);
+    const baseRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.72, 0.12, 32),
+      new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.6, metalness: 0.35 })
+    );
+    baseRing.position.y = 0.22;
+    baseRing.receiveShadow = true;
+    group.add(baseRing);
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -416,7 +450,9 @@
                   ? `${node.skyColor}:${node.fogColor}:${node.waterColor}:${node.grassColor}:${node.foliageColor}:${node.dimension}`
                   : node?.kind === 'structure'
                     ? `${JSON.stringify(node.blocks)}:${node.dimension}`
-                    : '';
+                    : node?.kind === 'effect'
+                      ? `${node.color}:${node.category}:${node.tickAction}`
+                      : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -463,6 +499,17 @@
       if (accentLight) {
         accentLight.intensity = 1.25;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.grassColor) ? node.grassColor : '#79c05a');
+      }
+      return;
+    }
+
+    if (node.kind === 'effect') {
+      const orb = buildEffectOrb(node);
+      mesh = orb;
+      spin.add(orb);
+      if (accentLight) {
+        accentLight.intensity = 1.4;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.color) ? node.color : '#ff8a3c');
       }
       return;
     }

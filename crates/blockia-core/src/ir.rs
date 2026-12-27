@@ -1630,6 +1630,184 @@ impl EnchantmentNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectCategory {
+    Beneficial,
+    Harmful,
+    Neutral,
+}
+
+impl EffectCategory {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EffectCategory::Beneficial => "مفید (سبز/آبی)",
+            EffectCategory::Harmful => "مضر (قرمز)",
+            EffectCategory::Neutral => "خنثی (خاکستری)",
+        }
+    }
+    pub fn mc_const(self) -> &'static str {
+        match self {
+            EffectCategory::Beneficial => "MobEffectCategory.BENEFICIAL",
+            EffectCategory::Harmful => "MobEffectCategory.HARMFUL",
+            EffectCategory::Neutral => "MobEffectCategory.NEUTRAL",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectAttribute {
+    MaxHealth,
+    MovementSpeed,
+    AttackDamage,
+    AttackSpeed,
+    Armor,
+    ArmorToughness,
+    MiningEfficiency,
+    KnockbackResistance,
+    JumpStrength,
+    SafeFallDistance,
+}
+
+impl EffectAttribute {
+    pub const ALL: [EffectAttribute; 10] = [
+        EffectAttribute::MaxHealth,
+        EffectAttribute::MovementSpeed,
+        EffectAttribute::AttackDamage,
+        EffectAttribute::AttackSpeed,
+        EffectAttribute::Armor,
+        EffectAttribute::ArmorToughness,
+        EffectAttribute::MiningEfficiency,
+        EffectAttribute::KnockbackResistance,
+        EffectAttribute::JumpStrength,
+        EffectAttribute::SafeFallDistance,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EffectAttribute::MaxHealth => "جان بیشتر (max_health)",
+            EffectAttribute::MovementSpeed => "سرعت راه رفتن (movement_speed)",
+            EffectAttribute::AttackDamage => "قدرت حمله (attack_damage)",
+            EffectAttribute::AttackSpeed => "سرعت حمله (attack_speed)",
+            EffectAttribute::Armor => "زره (armor)",
+            EffectAttribute::ArmorToughness => "سختی زره (armor_toughness)",
+            EffectAttribute::MiningEfficiency => "سرعت کندن (mining_efficiency)",
+            EffectAttribute::KnockbackResistance => "مقاومت به پرتاب (knockback_resistance)",
+            EffectAttribute::JumpStrength => "قدرت پرش (jump_strength)",
+            EffectAttribute::SafeFallDistance => "ارتفاع سقوط امن (safe_fall_distance)",
+        }
+    }
+    pub fn mc_const(self) -> &'static str {
+        match self {
+            EffectAttribute::MaxHealth => "Attributes.MAX_HEALTH",
+            EffectAttribute::MovementSpeed => "Attributes.MOVEMENT_SPEED",
+            EffectAttribute::AttackDamage => "Attributes.ATTACK_DAMAGE",
+            EffectAttribute::AttackSpeed => "Attributes.ATTACK_SPEED",
+            EffectAttribute::Armor => "Attributes.ARMOR",
+            EffectAttribute::ArmorToughness => "Attributes.ARMOR_TOUGHNESS",
+            EffectAttribute::MiningEfficiency => "Attributes.MINING_EFFICIENCY",
+            EffectAttribute::KnockbackResistance => "Attributes.KNOCKBACK_RESISTANCE",
+            EffectAttribute::JumpStrength => "Attributes.JUMP_STRENGTH",
+            EffectAttribute::SafeFallDistance => "Attributes.SAFE_FALL_DISTANCE",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectModifierOperation {
+    AddValue,
+    AddMultipliedBase,
+    AddMultipliedTotal,
+}
+
+impl EffectModifierOperation {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EffectModifierOperation::AddValue => "اضافه/کم کردن عدد ثابت (add_value)",
+            EffectModifierOperation::AddMultipliedBase => {
+                "درصدی از مقدار پایه (add_multiplied_base)"
+            }
+            EffectModifierOperation::AddMultipliedTotal => {
+                "درصدی از مقدار نهایی (add_multiplied_total)"
+            }
+        }
+    }
+    pub fn explanation_fa(self) -> &'static str {
+        match self {
+            EffectModifierOperation::AddValue => {
+                "مثلاً ۴ یعنی ۴ واحد مستقیم به مقدار اضافه می‌شه (چهار قلب بیشتر برای جان)."
+            }
+            EffectModifierOperation::AddMultipliedBase => {
+                "عدد رو به‌صورت ضریب روی مقدار پایهٔ بازی اعمال می‌کنه؛ ۰٫۲ یعنی ۲۰٪ بیشتر از پایه."
+            }
+            EffectModifierOperation::AddMultipliedTotal => {
+                "عدد رو روی مقدار نهایی (بعد از بقیهٔ تغییرها) اعمال می‌کنه؛ ۰٫۲ یعنی ۲۰٪ بیشتر از کل."
+            }
+        }
+    }
+    pub fn mc_const(self) -> &'static str {
+        match self {
+            EffectModifierOperation::AddValue => "AttributeModifier.Operation.ADD_VALUE",
+            EffectModifierOperation::AddMultipliedBase => {
+                "AttributeModifier.Operation.ADD_MULTIPLIED_BASE"
+            }
+            EffectModifierOperation::AddMultipliedTotal => {
+                "AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL"
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectTickAction {
+    None,
+    Heal,
+    Harm,
+}
+
+impl EffectTickAction {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EffectTickAction::None => "بدون کار دوره‌ای",
+            EffectTickAction::Heal => "ترمیم جان (مثل بازسازی)",
+            EffectTickAction::Harm => "آسیب دوره‌ای (مثل مسمومیت)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub category: EffectCategory,
+    pub color: String,
+    pub attribute: EffectAttribute,
+    pub modifier_amount: f32,
+    pub modifier_operation: EffectModifierOperation,
+    pub tick_action: EffectTickAction,
+    pub tick_amount: f32,
+    pub tick_interval_ticks: u32,
+    pub duration_seconds: u32,
+    pub icon_texture_ref: Option<NodeId>,
+    pub brew_base_potion: String,
+    pub brew_reagent: String,
+}
+
+impl EffectNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1659,6 +1837,7 @@ pub enum Node {
     Feature(FeatureNode),
     Structure(StructureNode),
     Enchantment(EnchantmentNode),
+    Effect(EffectNode),
 }
 
 impl Node {
@@ -1681,6 +1860,7 @@ impl Node {
             Node::Feature(n) => &n.uuid,
             Node::Structure(n) => &n.uuid,
             Node::Enchantment(n) => &n.uuid,
+            Node::Effect(n) => &n.uuid,
         }
     }
 
@@ -1703,6 +1883,7 @@ impl Node {
             Node::Feature(n) => &n.id,
             Node::Structure(n) => &n.id,
             Node::Enchantment(n) => &n.id,
+            Node::Effect(n) => &n.id,
         }
     }
 
@@ -1725,6 +1906,7 @@ impl Node {
             Node::Feature(_) => "feature",
             Node::Structure(_) => "structure",
             Node::Enchantment(_) => "enchantment",
+            Node::Effect(_) => "effect",
         }
     }
 
@@ -1747,6 +1929,7 @@ impl Node {
             Node::Feature(_) => "فیچر دنیا",
             Node::Structure(_) => "سازه",
             Node::Enchantment(_) => "طلسم",
+            Node::Effect(_) => "افکت",
         }
     }
 
@@ -1781,6 +1964,7 @@ impl Node {
             Node::Feature(n) => n.display_name(),
             Node::Structure(n) => n.display_name(),
             Node::Enchantment(n) => n.display_name(),
+            Node::Effect(n) => n.display_name(),
         }
     }
 }
@@ -2021,6 +2205,30 @@ impl ModProject {
         self.enchantments().into_iter().find(|e| e.id == id)
     }
 
+    pub fn effect(&self, uuid: &str) -> Option<&EffectNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Effect(e)) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn effects(&self) -> Vec<&EffectNode> {
+        let mut out: Vec<&EffectNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Effect(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn effect_by_id(&self, id: &str) -> Option<&EffectNode> {
+        self.effects().into_iter().find(|e| e.id == id)
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -2196,6 +2404,18 @@ impl ModProject {
                                 self.meta.mod_id,
                                 path.replace('/', ".")
                             ),
+                            (e.name_fa.clone(), e.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Effect(e) => {
+                    if let Some(path) = registry_path(&e.id) {
+                        map.insert(
+                            format!("effect.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (e.name_fa.clone(), e.name_en.clone()),
+                        );
+                        map.insert(
+                            format!("potion.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (e.name_fa.clone(), e.name_en.clone()),
                         );
                     }

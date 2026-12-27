@@ -20,6 +20,7 @@ export type ScreenName =
   | 'features'
   | 'structures'
   | 'enchantments'
+  | 'effects'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -99,6 +100,7 @@ class AppStore {
           'features',
           'structures',
           'enchantments',
+          'effects',
           'block',
           'painter',
           'recipe',
@@ -148,6 +150,7 @@ class AppStore {
       feature: 2.8,
       structure: 2.9,
       enchantment: 3.0,
+      effect: 3.1,
       texture: 8,
       lang_entry: 9
     };

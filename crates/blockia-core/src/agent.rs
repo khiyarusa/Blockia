@@ -658,6 +658,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Feature(_) => "features",
         Node::Structure(_) => "structures",
         Node::Enchantment(_) => "enchantments",
+        Node::Effect(_) => "effects",
     }
 }
 
@@ -680,6 +681,7 @@ fn describe_node(node: &Node) -> String {
         Node::Feature(f) => format!("feature:{}", f.id),
         Node::Structure(s) => format!("structure:{}", s.id),
         Node::Enchantment(e) => format!("enchantment:{}", e.id),
+        Node::Effect(e) => format!("effect:{}", e.id),
     }
 }
 
@@ -1627,6 +1629,11 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "enchantment", "uuid": e.uuid, "id": e.id, "nameFa": e.name_fa,
                 "maxLevel": e.max_level, "weight": e.weight, "effectKind": e.effect_kind,
                 "supportedItems": e.supported_items, "exclusiveWith": e.exclusive_with
+            }),
+            Node::Effect(e) => json!({
+                "kind": "effect", "uuid": e.uuid, "id": e.id, "nameFa": e.name_fa,
+                "category": e.category, "color": e.color, "attribute": e.attribute,
+                "modifierAmount": e.modifier_amount, "tickAction": e.tick_action
             }),
         };
         nodes.push(value);

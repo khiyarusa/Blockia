@@ -2680,6 +2680,23 @@ fn validate_structure(
     }
 }
 
+fn validate_effect(
+    project: &ModProject,
+    effect: &crate::ir::EffectNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::effect::effect_issues(project, effect) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&effect.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_enchantment(
     project: &ModProject,
     enchantment: &crate::ir::EnchantmentNode,
@@ -2963,6 +2980,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Enchantment(enchantment) => {
                 validate_enchantment(project, enchantment, &mut report)
             }
+            Node::Effect(effect) => validate_effect(project, effect, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -5864,6 +5882,218 @@ mod tests {
         assert_eq!(dup.field.as_deref(), Some("id"));
         bus.undo().expect("undo create");
         assert!(bus.project().enchantments().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn effect_commands_validate_modifiers_icons_brewing_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, EffectFieldUpdate};
+        use crate::ir::{EffectAttribute, EffectCategory, EffectModifierOperation};
+        let project = crate::fixture::effect_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "effect fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "effect fixture warnings: {:?}",
+            report.warnings
+        );
+        let warm_uuid = crate::fixture::fixed_effect_warmth_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::Color("#00ff88".to_string()),
+            },
+            Actor::User,
+        )
+        .expect("color");
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::Attribute(EffectAttribute::MovementSpeed),
+            },
+            Actor::User,
+        )
+        .expect("attribute");
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::ModifierOperation(
+                    EffectModifierOperation::AddMultipliedTotal,
+                ),
+            },
+            Actor::User,
+        )
+        .expect("operation");
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::ModifierAmount(0.25),
+            },
+            Actor::User,
+        )
+        .expect("amount");
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::TickIntervalTicks(0),
+            },
+            Actor::User,
+        )
+        .expect_err("tick interval 0");
+        assert_eq!(
+            bus.project()
+                .effect(&warm_uuid)
+                .unwrap()
+                .tick_interval_ticks,
+            10
+        );
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::TickIntervalTicks(15),
+            },
+            Actor::User,
+        )
+        .expect("tick interval 15");
+        let warm = bus.project().effect(&warm_uuid).unwrap().clone();
+        assert_eq!(warm.tick_interval_ticks, 15);
+        assert_eq!(warm.color, "#00ff88");
+        assert_eq!(warm.attribute, EffectAttribute::MovementSpeed);
+        assert_eq!(
+            warm.modifier_operation,
+            EffectModifierOperation::AddMultipliedTotal
+        );
+        assert_eq!(warm.modifier_amount, 0.25);
+
+        for (update, field) in [
+            (
+                EffectFieldUpdate::ModifierAmount(0.0),
+                "modifierAmount".to_string(),
+            ),
+            (EffectFieldUpdate::TickAmount(0.0), "tickAmount".to_string()),
+            (
+                EffectFieldUpdate::DurationSeconds(0),
+                "durationSeconds".to_string(),
+            ),
+            (
+                EffectFieldUpdate::Color("orange".to_string()),
+                "color".to_string(),
+            ),
+            (
+                EffectFieldUpdate::IconTextureRef(Some("missing".to_string())),
+                "iconTextureRef".to_string(),
+            ),
+            (
+                EffectFieldUpdate::BrewReagent("firecraft:missing_item".to_string()),
+                "brewReagent".to_string(),
+            ),
+            (
+                EffectFieldUpdate::BrewBasePotion("BAD POTION".to_string()),
+                "brewBasePotion".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetEffectField {
+                        uuid: warm_uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid effect field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo effect");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // Icon texture workflow: create texture via command then attach to effect.
+        bus.apply(
+            Command::CreateTexture {
+                id: "firecraft:warm_icon".to_string(),
+                size: 16,
+                fill_rgba: [255, 138, 60, 255],
+                provenance: None,
+            },
+            Actor::User,
+        )
+        .expect("create icon texture");
+        let texture_uuid = bus
+            .project()
+            .nodes
+            .values()
+            .find_map(|n| match n {
+                Node::Texture(t) if t.id == "firecraft:warm_icon" => Some(t.uuid.clone()),
+                _ => None,
+            })
+            .unwrap();
+        bus.apply(
+            Command::SetEffectField {
+                uuid: warm_uuid.clone(),
+                update: EffectFieldUpdate::IconTextureRef(Some(texture_uuid.clone())),
+            },
+            Actor::User,
+        )
+        .expect("attach icon");
+        assert_eq!(
+            bus.project()
+                .effect(&warm_uuid)
+                .unwrap()
+                .icon_texture_ref
+                .as_deref(),
+            Some(texture_uuid.as_str())
+        );
+        bus.undo().expect("undo attach icon");
+        assert_eq!(
+            bus.project().effect(&warm_uuid).unwrap().icon_texture_ref,
+            Some(crate::fixture::fixed_texture_uuid())
+        );
+        bus.undo().expect("undo create texture");
+        assert!(
+            !bus.project()
+                .nodes
+                .values()
+                .any(|n| matches!(n, Node::Texture(t) if t.id == "firecraft:warm_icon"))
+        );
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateEffect {
+                id: "firecraft:test_effect".to_string(),
+                name_fa: "افکت تست".to_string(),
+                name_en: "Test Effect".to_string(),
+                category: Some(EffectCategory::Harmful),
+            },
+            Actor::User,
+        )
+        .expect("create effect");
+        let created = bus.project().effect_by_id("firecraft:test_effect").unwrap();
+        assert_eq!(created.category, EffectCategory::Harmful);
+        assert_eq!(created.modifier_amount, 4.0);
+        let dup = bus
+            .apply(
+                Command::CreateEffect {
+                    id: "firecraft:test_effect".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    category: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate effect");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        bus.undo().expect("undo create");
+        assert!(bus.project().effects().is_empty());
         empty.nodes.clear();
     }
 }

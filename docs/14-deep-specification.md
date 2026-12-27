@@ -903,3 +903,38 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   enchant-boot-test.mjs` boots the real Fabric 26.4.1 server and asserts
   enchantmentsOk, jar enchantment JSON/tags/ModEnchantments.class, logged
   entries and clean enchantment log (`boot-logs/stage27-enchant-boot.json`).
+
+## Stage 28 — potion effects and brewing
+
+- `EffectNode` IR (category beneficial/harmful/neutral, color, `EffectAttribute`
+  in 10 game attributes, `EffectModifierOperation` add_value /
+  add_multiplied_base / add_multiplied_total with Persian explanations,
+  periodic `EffectTickAction` none/heal/harm + amount + interval ticks,
+  duration seconds, icon texture ref, brewing base potion + reagent) with
+  `CreateEffect`, `SetEffectField` (`EffectFieldUpdate`) and
+  `RestoreEffectState` commands (requires/ensures/inverse, Persian labels).
+- `effect.rs` shared exact-field Persian validation (`numeric.effect_color/
+  modifier/tick_amount/tick_interval/duration`, `reference.effect_icon`,
+  `reference.effect_brew/reagent`), deterministic 16x16 fallback effect icon
+  generator, pinned 26.4.1 `minecraft:brewing` recipe JSON and summary.
+- Codegen generates per-effect `<Effect>Effect.java` classes extending
+  `MobEffect` with attribute modifiers (`Attributes.*`, `AttributeModifier.
+  Operation.*`), period tick overrides (`entity.heal`, `entity.hurtServer(...,
+  level.damageSources().magic(), ...)`), `ModEffects.java` registering
+  `BuiltInRegistries.MOB_EFFECT` via `Registry.registerForHolder` and custom
+  `Potion`s via `Registry.register(BuiltInRegistries.POTION, ...)`, icon PNGs
+  under `assets/<mod>/textures/mob_effect/` (user texture or generated
+  fallback), brewing recipe under `data/<mod>/recipe/brewing/`, lang keys
+  `effect.<mod>.<path>` + `potion.<mod>.<path>`, initializer call and
+  `Blockia effects:` log; golden `golden/effect-mod` committed.
+- `EffectPanel.svelte` form with Persian modifier-operation explanation, tick
+  sentence preview, icon texture workflow (select project texture, create 16x16
+  icon texture in one click, open painter, fallback swatch), brewing section;
+  `Preview3D` lit colored effect orb; `boot.rs` effect harness summons zombies,
+  applies each effect, asserts `active_effects` contains the effect id and
+  observes real tick health changes (`BootView.effectsOk`); `scripts/
+  effect-test.mjs` covers form/operation/tick/icon/brewing edits + undo,
+  Persian rejects, create/duplicate/undo and exported files; `scripts/
+  effect-boot-test.mjs` asserts jar classes/icons/brewing recipe, entries and
+  clean effect log on real headless Fabric 26.4.1 (`boot-logs/
+  stage28-effect-boot.json`).

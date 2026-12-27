@@ -1,0 +1,9 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "effect.firecraft.ember_scorch": "Ember Scorch",
+  "effect.firecraft.ember_warmth": "Ember Warmth",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!",
+  "potion.firecraft.ember_scorch": "Ember Scorch",
+  "potion.firecraft.ember_warmth": "Ember Warmth"
+}

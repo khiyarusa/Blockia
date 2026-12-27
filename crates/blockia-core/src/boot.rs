@@ -241,6 +241,21 @@ fn find_jar(export_dir: &Path, mod_id: &str) -> Option<PathBuf> {
         .or_else(|| jars.last().cloned())
 }
 
+fn parse_first_float(text: &str) -> Option<f32> {
+    let body = text.rsplit_once(':').map(|(_, b)| b).unwrap_or(text);
+    let mut token = String::new();
+    let mut started = false;
+    for ch in body.chars() {
+        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && !started) {
+            token.push(ch);
+            started = true;
+        } else if started {
+            break;
+        }
+    }
+    token.parse::<f32>().ok()
+}
+
 fn failed(
     message_fa: impl Into<String>,
     log_lines: Vec<String>,
@@ -530,6 +545,7 @@ pub fn run_boot_test(
         let mut mobs_ok = true;
         let mut worldgen_ok = true;
         let mut enchantments_ok = true;
+        let mut effects_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -691,6 +707,144 @@ pub fn run_boot_test(
                     enchantment.id,
                     applied.trim(),
                     data.trim()
+                ));
+            }
+        }
+        // Mob-effect harness: apply each custom effect to a summoned mob,
+        // assert it appears in active_effects and (for tick effects) observe
+        // health change from real server ticking.
+        let mut effect_index = 0usize;
+        for effect in project.effects() {
+            let tag = format!("blockia_effect_{effect_index}");
+            effect_index += 1;
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} minecraft:stone"),
+                Duration::from_secs(30),
+            );
+            let mut summon = String::new();
+            let mut exists = String::new();
+            for attempt in 0..5u32 {
+                summon = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("summon zombie {x} 101 {z} {{NoGravity:1b,Tags:[\"{tag}\"]}}"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if !summon.contains("Summoned") {
+                    thread::sleep(Duration::from_millis(400));
+                    continue;
+                }
+                for _ in 0..8u32 {
+                    exists = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("execute if entity @e[tag={tag},limit=1]"),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if exists.contains("Test passed") {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                }
+                if exists.contains("Test passed") {
+                    break;
+                }
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("kill @e[tag={tag}]"),
+                    Duration::from_secs(30),
+                );
+                if attempt < 4 {
+                    thread::sleep(Duration::from_millis(400));
+                }
+            }
+            if effect.tick_action == crate::ir::EffectTickAction::Heal {
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("damage @e[tag={tag},limit=1] 6 minecraft:generic"),
+                    Duration::from_secs(30),
+                );
+            }
+            let before_resp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("data get entity @e[tag={tag},limit=1] Health"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let before_hp = parse_first_float(&before_resp);
+            let applied = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("effect give @e[tag={tag},limit=1] {} 10 0", effect.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let active = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("data get entity @e[tag={tag},limit=1] active_effects"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let applied_ok = applied.contains("Applied")
+                || applied.contains("Gave")
+                || applied.to_ascii_lowercase().contains("success");
+            let active_ok = active.contains(&effect.id);
+            let mut tick_ok = true;
+            if effect.tick_action != crate::ir::EffectTickAction::None {
+                thread::sleep(Duration::from_millis(1600));
+                let after_resp = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get entity @e[tag={tag},limit=1] Health"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let after_hp = parse_first_float(&after_resp);
+                tick_ok = match (effect.tick_action, before_hp, after_hp) {
+                    (crate::ir::EffectTickAction::Heal, Some(b), Some(a)) => a > b,
+                    (crate::ir::EffectTickAction::Harm, Some(b), Some(a)) => a < b,
+                    (crate::ir::EffectTickAction::Harm, Some(_), None) => true,
+                    _ => false,
+                };
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("kill @e[tag={tag}]"),
+                Duration::from_secs(30),
+            );
+            if !exists.contains("Test passed") || !applied_ok || !active_ok || !tick_ok {
+                effects_ok = false;
+                failures.push(format!(
+                    "{}: effect failed (summon={} applied={} active={} tick={} before={:?} activeData={})",
+                    effect.id,
+                    summon.trim(),
+                    applied.trim(),
+                    active.trim(),
+                    tick_ok,
+                    before_hp,
+                    active.trim()
                 ));
             }
         }
@@ -1104,6 +1258,7 @@ pub fn run_boot_test(
             && mobs_ok
             && worldgen_ok
             && enchantments_ok
+            && effects_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1135,6 +1290,9 @@ pub fn run_boot_test(
             if !enchantments_ok {
                 problems.push("طلسم‌ها لود یا روی آیتم اعمال نشدن".to_string());
             }
+            if !effects_ok {
+                problems.push("افکت‌ها اعمال یا تیک نخوردن".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -1158,6 +1316,7 @@ pub fn run_boot_test(
             mobs_ok,
             worldgen_ok,
             enchantments_ok,
+            effects_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

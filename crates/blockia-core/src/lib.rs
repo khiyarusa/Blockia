@@ -17,6 +17,7 @@ pub mod bridge;
 pub mod bus;
 pub mod codegen;
 pub mod command;
+pub mod effect;
 pub mod enchant;
 pub mod export;
 pub mod family;

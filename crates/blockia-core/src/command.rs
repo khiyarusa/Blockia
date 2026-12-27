@@ -282,6 +282,25 @@ pub enum EnchantFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum EffectFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Category(crate::ir::EffectCategory),
+    Color(String),
+    Attribute(crate::ir::EffectAttribute),
+    ModifierAmount(f32),
+    ModifierOperation(crate::ir::EffectModifierOperation),
+    TickAction(crate::ir::EffectTickAction),
+    TickAmount(f32),
+    TickIntervalTicks(u32),
+    DurationSeconds(u32),
+    IconTextureRef(Option<String>),
+    BrewBasePotion(String),
+    BrewReagent(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -475,6 +494,20 @@ pub enum Command {
     /// Internal inverse patch: restore an enchantment verbatim.
     RestoreEnchantState {
         enchantment: crate::ir::EnchantmentNode,
+    },
+    CreateEffect {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        category: Option<crate::ir::EffectCategory>,
+    },
+    SetEffectField {
+        uuid: String,
+        update: EffectFieldUpdate,
+    },
+    /// Internal inverse patch: restore an effect verbatim.
+    RestoreEffectState {
+        effect: crate::ir::EffectNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1024,6 +1057,35 @@ impl Command {
                 label_fa: "طلسم برگشت",
                 requires: vec!["enchantment uuid matches"],
                 ensures: vec!["exact previous enchantment restored"],
+            },
+            Command::CreateEffect { .. } => CommandSpec {
+                name_en: "CreateEffect",
+                label_fa: "افکت ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique effect id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "effect node exists with valid default modifier",
+                    "inverse deletes effect",
+                ],
+            },
+            Command::SetEffectField { .. } => CommandSpec {
+                name_en: "SetEffectField",
+                label_fa: "تنظیم افکت عوض شد",
+                requires: vec![
+                    "effect exists",
+                    "color/modifier/tick/duration fields in range",
+                    "icon texture and brew reagent resolve",
+                ],
+                ensures: vec!["effect field updated", "inverse restores previous value"],
+            },
+            Command::RestoreEffectState { .. } => CommandSpec {
+                name_en: "RestoreEffectState",
+                label_fa: "افکت برگشت",
+                requires: vec!["effect uuid matches"],
+                ensures: vec!["exact previous effect restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1670,6 +1732,33 @@ impl Command {
             }
             Command::RestoreEnchantState { enchantment } => {
                 format!("طلسم «{}» برگشت", enchantment.display_name())
+            }
+            Command::CreateEffect { id, .. } => format!("افکت «{id}» ساخته شد"),
+            Command::SetEffectField { uuid, update } => {
+                let name = project
+                    .effect(uuid)
+                    .map(|e| e.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    EffectFieldUpdate::NameFa(_) => "اسم فارسی",
+                    EffectFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    EffectFieldUpdate::Category(_) => "دستهٔ افکت",
+                    EffectFieldUpdate::Color(_) => "رنگ افکت",
+                    EffectFieldUpdate::Attribute(_) => "ویژگی متأثر",
+                    EffectFieldUpdate::ModifierAmount(_) => "مقدار تغییر ویژگی",
+                    EffectFieldUpdate::ModifierOperation(_) => "روش اعمال تغییر",
+                    EffectFieldUpdate::TickAction(_) => "کار دوره‌ای",
+                    EffectFieldUpdate::TickAmount(_) => "مقدار کار دوره‌ای",
+                    EffectFieldUpdate::TickIntervalTicks(_) => "فاصلهٔ تکرار",
+                    EffectFieldUpdate::DurationSeconds(_) => "مدت اثر معجون",
+                    EffectFieldUpdate::IconTextureRef(_) => "بافت آیکون",
+                    EffectFieldUpdate::BrewBasePotion(_) => "معجون پایه",
+                    EffectFieldUpdate::BrewReagent(_) => "آیتم معجون‌ساز",
+                };
+                format!("{field} افکت «{name}» عوض شد")
+            }
+            Command::RestoreEffectState { effect } => {
+                format!("افکت «{}» برگشت", effect.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

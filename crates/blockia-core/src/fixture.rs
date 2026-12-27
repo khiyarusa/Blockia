@@ -1476,6 +1476,65 @@ pub fn feature_project() -> ModProject {
     project
 }
 
+pub fn fixed_effect_warmth_uuid() -> String {
+    "b1111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_effect_scorch_uuid() -> String {
+    "b1222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 28 fixture: beneficial heal/attribute effect with brewing recipe +
+/// icon texture reference, and a harmful periodic-damage effect with fallback
+/// generated icon.
+pub fn effect_project() -> ModProject {
+    use crate::ir::EffectAttribute;
+    use crate::ir::{EffectCategory, EffectModifierOperation, EffectNode, EffectTickAction};
+    let mut project = slice_project();
+    let warmth = EffectNode {
+        uuid: fixed_effect_warmth_uuid(),
+        id: "firecraft:ember_warmth".to_string(),
+        name_fa: "گرمای اخگر".to_string(),
+        name_en: "Ember Warmth".to_string(),
+        category: EffectCategory::Beneficial,
+        color: "#ff8a3c".to_string(),
+        attribute: EffectAttribute::MaxHealth,
+        modifier_amount: 4.0,
+        modifier_operation: EffectModifierOperation::AddValue,
+        tick_action: EffectTickAction::Heal,
+        tick_amount: 1.0,
+        tick_interval_ticks: 10,
+        duration_seconds: 30,
+        icon_texture_ref: Some(fixed_texture_uuid()),
+        brew_base_potion: "minecraft:awkward".to_string(),
+        brew_reagent: "firecraft:ember_shard".to_string(),
+    };
+    let scorch = EffectNode {
+        uuid: fixed_effect_scorch_uuid(),
+        id: "firecraft:ember_scorch".to_string(),
+        name_fa: "سوختگی اخگر".to_string(),
+        name_en: "Ember Scorch".to_string(),
+        category: EffectCategory::Harmful,
+        color: "#c22a1a".to_string(),
+        attribute: EffectAttribute::MovementSpeed,
+        modifier_amount: -0.2,
+        modifier_operation: EffectModifierOperation::AddMultipliedBase,
+        tick_action: EffectTickAction::Harm,
+        tick_amount: 2.0,
+        tick_interval_ticks: 20,
+        duration_seconds: 10,
+        icon_texture_ref: None,
+        brew_base_potion: String::new(),
+        brew_reagent: String::new(),
+    };
+    project
+        .nodes
+        .insert(warmth.uuid.clone(), Node::Effect(warmth));
+    project
+        .nodes
+        .insert(scorch.uuid.clone(), Node::Effect(scorch));
+    project
+}
+
 pub fn fixed_enchant_touch_uuid() -> String {
     "b0111111-1111-4111-8111-111111111111".to_string()
 }
