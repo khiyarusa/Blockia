@@ -2715,6 +2715,7 @@ import net.minecraft.tags.TagKey;\n\
 import net.minecraft.util.RandomSource;\n\
 import net.minecraft.world.entity.EntitySpawnReason;\n\
 import net.minecraft.world.entity.EntityType;\n\
+import net.minecraft.world.entity.MobCategory;\n\
 import net.minecraft.world.entity.SpawnPlacementTypes;\n\
 import net.minecraft.world.entity.SpawnPlacements;\n\
 import net.minecraft.world.level.ServerLevelAccessor;\n\
