@@ -1,0 +1,37 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "cleanShutdown": true,
+  "durationMs": 20140,
+  "seed": "blockia",
+  "worldgenClassInJar": true,
+  "oreCfgInJar": true,
+  "orePlacedInJar": true,
+  "treeInJar": true,
+  "flowerInJar": true,
+  "structureInJar": true,
+  "structureSetInJar": true,
+  "poolInJar": true,
+  "tagInJar": true,
+  "nbtInJar": true,
+  "nbtOk": true,
+  "featuresOk": true,
+  "structuresOk": true,
+  "cleanWorldgenLog": true,
+  "featureEntries": [
+    "firecraft:ember_flower|flower|block:minecraft:poppy|count:6|biomes:#minecraft:is_overworld|overworld",
+    "firecraft:ember_ore|ore|block:firecraft:ember_ore_block|replace:minecraft:stone|y:0..48|veins:4|size:5|discard:0.00|biomes:#minecraft:is_overworld|overworld",
+    "firecraft:ember_tree|tree|block:minecraft:oak_log|leaves:minecraft:oak_leaves|height:4|count:1|biomes:#minecraft:is_overworld|overworld"
+  ],
+  "structureEntries": [
+    "firecraft:ember_ruin|structure|spacing:32|separation:8|salt:1234567|size:1|template:2x2x2|blocks:4|loot:minecraft:chests/simple_dungeon|biomes:#minecraft:is_overworld|overworld"
+  ],
+  "featureLine": "[20:40:55] [main/INFO]: Blockia features: firecraft:ember_flower|flower|block:minecraft:poppy|count:6|biomes:#minecraft:is_overworld|overworld;firecraft:ember_ore|ore|block:firecraft:ember_ore_block|replace:minecraft:stone|y:0..48|veins:4|size:5|discard:0.00|biomes:#minecraft:is_overworld|overworld;firecraft:ember_tree|tree|block:minecraft:oak_log|leaves:minecraft:oak_leaves|height:4|count:1|biomes:#minecraft:is_overworld|overworld",
+  "structureLine": "[20:40:55] [main/INFO]: Blockia structures: firecraft:ember_ruin|structure|spacing:32|separation:8|salt:1234567|size:1|template:2x2x2|blocks:4|loot:minecraft:chests/simple_dungeon|biomes:#minecraft:is_overworld|overworld"
+}
