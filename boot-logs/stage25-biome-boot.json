@@ -1,0 +1,27 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 13183,
+  "biomesClassInJar": true,
+  "groveInJar": true,
+  "wastesInJar": true,
+  "groveJarJsonOk": true,
+  "wastesJarJsonOk": true,
+  "entriesOk": true,
+  "cleanBiomeLog": true,
+  "biomeEntries": [
+    "firecraft:ember_grove|end|end_highlands:4.00|spawns:1|features:1",
+    "firecraft:ember_wastes|nether|nether_climate|spawns:1|features:1"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_grove|end|end_highlands:4.00|spawns:1|features:1",
+    "firecraft:ember_wastes|nether|nether_climate|spawns:1|features:1"
+  ],
+  "biomeLogLine": "[18:02:09] [main/INFO]: Blockia biomes: firecraft:ember_grove|end|end_highlands:4.00|spawns:1|features:1;firecraft:ember_wastes|nether|nether_climate|spawns:1|features:1"
+}
