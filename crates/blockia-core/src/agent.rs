@@ -654,6 +654,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::TagSet(_) => "tags",
         Node::CreativeTab(_) => "tabs",
         Node::Mob(_) => "mobs",
+        Node::Biome(_) => "biomes",
     }
 }
 
@@ -672,6 +673,7 @@ fn describe_node(node: &Node) -> String {
         Node::TagSet(t) => format!("tag:{}", t.id),
         Node::CreativeTab(t) => format!("tab:{}", t.id),
         Node::Mob(m) => format!("mob:{}", m.id),
+        Node::Biome(b) => format!("biome:{}", b.id),
     }
 }
 
@@ -1598,6 +1600,11 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "mob", "uuid": m.uuid, "id": m.id, "nameFa": m.name_fa,
                 "behavior": m.behavior, "maxHealth": m.max_health,
                 "width": m.width, "height": m.height
+            }),
+            Node::Biome(b) => json!({
+                "kind": "biome", "uuid": b.uuid, "id": b.id, "nameFa": b.name_fa,
+                "dimension": b.dimension, "temperature": b.temperature,
+                "downfall": b.downfall, "spawns": b.spawns.len(), "features": b.features.len()
             }),
         };
         nodes.push(value);

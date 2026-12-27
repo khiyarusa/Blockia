@@ -16,6 +16,7 @@ export type ScreenName =
   | 'language'
   | 'tabs'
   | 'mobs'
+  | 'biomes'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -91,6 +92,7 @@ class AppStore {
           'language',
           'tabs',
           'mobs',
+          'biomes',
           'block',
           'painter',
           'recipe',
@@ -136,6 +138,7 @@ class AppStore {
       tag_set: 6,
       creative_tab: 7,
       mob: 2.5,
+      biome: 2.7,
       texture: 8,
       lang_entry: 9
     };

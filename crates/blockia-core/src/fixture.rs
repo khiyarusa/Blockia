@@ -1259,6 +1259,89 @@ pub fn spawn_project() -> ModProject {
     project
 }
 
+pub fn fixed_biome_grove_uuid() -> String {
+    "ad111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_biome_wastes_uuid() -> String {
+    "ad222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 25 fixture: an End highlands biome and a Nether climate biome with
+/// colors, spawns, a placed feature, music and ambient settings.
+pub fn biome_project() -> ModProject {
+    use crate::ir::{
+        BiomeFeature, BiomeFeatureStep, BiomeNode, BiomeSpawnEntry, SpawnDimension, SpawnGroup,
+    };
+    let mut project = slice_project();
+    let grove = BiomeNode {
+        uuid: fixed_biome_grove_uuid(),
+        id: "firecraft:ember_grove".to_string(),
+        name_fa: "بیشهٔ اخگر".to_string(),
+        name_en: "Ember Grove".to_string(),
+        dimension: SpawnDimension::End,
+        temperature: 0.5,
+        downfall: 0.5,
+        has_precipitation: true,
+        sky_color: "#ffb36b".to_string(),
+        fog_color: "#7a3418".to_string(),
+        water_color: "#ff8a3c".to_string(),
+        grass_color: "#ffcf5a".to_string(),
+        foliage_color: "#d96a2b".to_string(),
+        music_sound: "minecraft:music.overworld.grove".to_string(),
+        music_min_delay: 12000,
+        music_max_delay: 24000,
+        ambient_sound: "minecraft:ambient.cave".to_string(),
+        placement_weight: 4.0,
+        spawns: vec![BiomeSpawnEntry {
+            mob: "minecraft:enderman".to_string(),
+            group: SpawnGroup::Monster,
+            weight: 10,
+            min_count: 1,
+            max_count: 2,
+        }],
+        features: vec![BiomeFeature {
+            step: BiomeFeatureStep::VegetalDecoration,
+            id: "minecraft:patch_grass_plain".to_string(),
+        }],
+    };
+    let wastes = BiomeNode {
+        uuid: fixed_biome_wastes_uuid(),
+        id: "firecraft:ember_wastes".to_string(),
+        name_fa: "بیابان اخگر".to_string(),
+        name_en: "Ember Wastes".to_string(),
+        dimension: SpawnDimension::Nether,
+        temperature: 1.2,
+        downfall: 0.0,
+        has_precipitation: false,
+        sky_color: "#3b0f0f".to_string(),
+        fog_color: "#5a1512".to_string(),
+        water_color: "#ff4d1a".to_string(),
+        grass_color: "#a33a1f".to_string(),
+        foliage_color: "#7a2a14".to_string(),
+        music_sound: "minecraft:music.nether.soul_sand_valley".to_string(),
+        music_min_delay: 12000,
+        music_max_delay: 24000,
+        ambient_sound: String::new(),
+        placement_weight: 2.0,
+        spawns: vec![BiomeSpawnEntry {
+            mob: "minecraft:magma_cube".to_string(),
+            group: SpawnGroup::Monster,
+            weight: 12,
+            min_count: 1,
+            max_count: 3,
+        }],
+        features: vec![BiomeFeature {
+            step: BiomeFeatureStep::FluidSprings,
+            id: "minecraft:spring_lava".to_string(),
+        }],
+    };
+    project.nodes.insert(grove.uuid.clone(), Node::Biome(grove));
+    project
+        .nodes
+        .insert(wastes.uuid.clone(), Node::Biome(wastes));
+    project
+}
+
 pub fn fixed_loot_uuid() -> String {
     "f1111111-1111-4111-8111-111111111111".to_string()
 }

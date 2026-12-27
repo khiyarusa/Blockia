@@ -2563,6 +2563,50 @@ fn validate_mob(project: &ModProject, mob: &crate::ir::MobNode, report: &mut Val
     }
 }
 
+fn validate_biome(
+    project: &ModProject,
+    biome: &crate::ir::BiomeNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::biome::biome_issues(project, biome) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&biome.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    if biome.dimension == crate::ir::SpawnDimension::Overworld {
+        report.push(issue(
+            Severity::Warning,
+            "biome.placement_overworld_limit",
+            Some(&biome.uuid),
+            "dimension",
+            crate::biome::OVERWORLD_LIMIT_FA,
+            "fabric has no stable overworld biome insertion API; registry-only",
+        ));
+    }
+    for (i, feature) in biome.features.iter().enumerate() {
+        if biome
+            .features
+            .iter()
+            .enumerate()
+            .any(|(j, other)| j < i && other.step == feature.step && other.id == feature.id)
+        {
+            report.push(issue(
+                Severity::Warning,
+                "biome.duplicate_feature",
+                Some(&biome.uuid),
+                &format!("features[{i}].id"),
+                "این فیچر یه بار دیگه هم توی همین مرحله هست؛ شاید بخوای یکی‌شون رو برداری.",
+                "duplicate biome feature in same step",
+            ));
+        }
+    }
+}
+
 fn validate_creative_tab(
     project: &ModProject,
     tab: &crate::ir::CreativeTabNode,
@@ -2782,6 +2826,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::TagSet(tag) => validate_tag_set(project, tag, &mut report),
             Node::CreativeTab(tab) => validate_creative_tab(project, tab, &mut report),
             Node::Mob(mob) => validate_mob(project, mob, &mut report),
+            Node::Biome(biome) => validate_biome(project, biome, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -5095,5 +5140,187 @@ mod tests {
             bus.undo().expect("undo create");
         }
         assert!(bus.project().mobs().is_empty());
+    }
+
+    #[test]
+    fn biome_commands_validate_undo_and_report_exact_fields() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, BiomeFieldUpdate, Command};
+        use crate::ir::{
+            BiomeFeature, BiomeFeatureStep, BiomeSpawnEntry, SpawnDimension, SpawnGroup,
+        };
+        let project = crate::fixture::biome_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "biome fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "biome fixture warnings: {:?}",
+            report.warnings
+        );
+        let uuid = crate::fixture::fixed_biome_grove_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetBiomeField {
+                uuid: uuid.clone(),
+                update: BiomeFieldUpdate::Temperature(1.1),
+            },
+            Actor::User,
+        )
+        .expect("set temp");
+        bus.apply(
+            Command::SetBiomeField {
+                uuid: uuid.clone(),
+                update: BiomeFieldUpdate::SkyColor("#123456".to_string()),
+            },
+            Actor::User,
+        )
+        .expect("set sky");
+        bus.apply(
+            Command::SetBiomeField {
+                uuid: uuid.clone(),
+                update: BiomeFieldUpdate::MusicSound("minecraft:music.overworld.grove".to_string()),
+            },
+            Actor::User,
+        )
+        .expect("set music");
+        bus.apply(
+            Command::SetBiomeField {
+                uuid: uuid.clone(),
+                update: BiomeFieldUpdate::Spawns(vec![BiomeSpawnEntry {
+                    mob: "minecraft:bat".to_string(),
+                    group: SpawnGroup::Ambient,
+                    weight: 4,
+                    min_count: 2,
+                    max_count: 4,
+                }]),
+            },
+            Actor::User,
+        )
+        .expect("set spawns");
+        bus.apply(
+            Command::SetBiomeField {
+                uuid: uuid.clone(),
+                update: BiomeFieldUpdate::Features(vec![BiomeFeature {
+                    step: BiomeFeatureStep::VegetalDecoration,
+                    id: "minecraft:patch_grass_plain".to_string(),
+                }]),
+            },
+            Actor::User,
+        )
+        .expect("set features");
+        let after = bus.project().biome(&uuid).unwrap().clone();
+        assert_eq!(after.temperature, 1.1);
+        assert_eq!(after.sky_color, "#123456");
+        assert_eq!(after.spawns[0].mob, "minecraft:bat");
+        assert_eq!(after.features.len(), 1);
+        let json = crate::biome::biome_json(&after);
+        assert_eq!(json["attributes"]["minecraft:visual/sky_color"], "#123456");
+        assert!((json["temperature"].as_f64().unwrap() - 1.1).abs() < 0.001);
+
+        // Wrong-dimension field errors are Persian at the exact field.
+        for (update, field) in [
+            (
+                BiomeFieldUpdate::Temperature(9.0),
+                "temperature".to_string(),
+            ),
+            (
+                BiomeFieldUpdate::SkyColor("blue".to_string()),
+                "skyColor".to_string(),
+            ),
+            (
+                BiomeFieldUpdate::MusicSound("nope".to_string()),
+                "musicSound".to_string(),
+            ),
+            (
+                BiomeFieldUpdate::Spawns(vec![BiomeSpawnEntry {
+                    mob: "BAD MOB".to_string(),
+                    group: SpawnGroup::Monster,
+                    weight: 1,
+                    min_count: 1,
+                    max_count: 1,
+                }]),
+                "spawns[0].mob".to_string(),
+            ),
+            (
+                BiomeFieldUpdate::Spawns(vec![BiomeSpawnEntry {
+                    mob: "firecraft:ghost".to_string(),
+                    group: SpawnGroup::Monster,
+                    weight: 1,
+                    min_count: 1,
+                    max_count: 1,
+                }]),
+                "spawns[0].mob".to_string(),
+            ),
+            (
+                BiomeFieldUpdate::Features(vec![BiomeFeature {
+                    step: BiomeFeatureStep::Lakes,
+                    id: "BAD FEATURE".to_string(),
+                }]),
+                "features[0].id".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetBiomeField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid biome field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+            assert!(!err.message_fa.contains("temperature"));
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo biome");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // CreateBiome defaults, duplicate refusal and overworld honest-limit warning.
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateBiome {
+                id: "firecraft:test_biome".to_string(),
+                name_fa: "بایوم تست".to_string(),
+                name_en: "Test Biome".to_string(),
+                dimension: Some(SpawnDimension::Overworld),
+            },
+            Actor::User,
+        )
+        .expect("create biome");
+        let created = bus.project().biome_by_id("firecraft:test_biome").unwrap();
+        assert_eq!(created.sky_color, "#78a7ff");
+        assert_eq!(created.music_min_delay, 12000);
+        assert_eq!(created.spawns.len(), 0);
+        let report = crate::validate::validate_project(bus.project());
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "biome.placement_overworld_limit" && w.field == "dimension")
+        );
+        let dup = bus
+            .apply(
+                Command::CreateBiome {
+                    id: "firecraft:test_biome".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    dimension: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate biome");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        assert!(dup.message_fa.contains("شناسه"));
+        bus.undo().expect("undo create biome");
+        assert!(bus.project().biomes().is_empty());
+        empty.nodes.clear();
     }
 }

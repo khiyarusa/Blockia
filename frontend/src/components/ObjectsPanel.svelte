@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -32,6 +32,7 @@
     { id: 'all', label: 'همه' },
     { id: 'item', label: 'آیتم‌ها' },
     { id: 'mob', label: 'موجودها' },
+    { id: 'biome', label: 'بایوم‌ها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -167,6 +168,7 @@
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'creative_tab') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'mob') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'biome') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -201,6 +203,8 @@
         return 'تب کریتیو';
       case 'mob':
         return 'موجود';
+      case 'biome':
+        return 'بایوم';
     }
   }
 
@@ -216,6 +220,7 @@
     else if (node.kind === 'tag_set') app.open('tags');
     else if (node.kind === 'creative_tab') app.open('tabs');
     else if (node.kind === 'mob') app.open('mobs');
+    else if (node.kind === 'biome') app.open('biomes');
   }
 
   async function createQuickModel() {
@@ -462,6 +467,8 @@
               </div>
             {:else if node.kind === 'mob'}
               <Icon name="mob" size={22} />
+            {:else if node.kind === 'biome'}
+              <Icon name="biome" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

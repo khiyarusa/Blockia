@@ -1303,6 +1303,125 @@ impl MobNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum BiomeFeatureStep {
+    RawGeneration,
+    Lakes,
+    LocalModifications,
+    UndergroundStructures,
+    SurfaceStructures,
+    Strongholds,
+    UndergroundOres,
+    UndergroundDecoration,
+    FluidSprings,
+    VegetalDecoration,
+    TopLayerModification,
+}
+
+impl BiomeFeatureStep {
+    pub const ALL: [BiomeFeatureStep; 11] = [
+        BiomeFeatureStep::RawGeneration,
+        BiomeFeatureStep::Lakes,
+        BiomeFeatureStep::LocalModifications,
+        BiomeFeatureStep::UndergroundStructures,
+        BiomeFeatureStep::SurfaceStructures,
+        BiomeFeatureStep::Strongholds,
+        BiomeFeatureStep::UndergroundOres,
+        BiomeFeatureStep::UndergroundDecoration,
+        BiomeFeatureStep::FluidSprings,
+        BiomeFeatureStep::VegetalDecoration,
+        BiomeFeatureStep::TopLayerModification,
+    ];
+    pub fn index(self) -> usize {
+        match self {
+            BiomeFeatureStep::RawGeneration => 0,
+            BiomeFeatureStep::Lakes => 1,
+            BiomeFeatureStep::LocalModifications => 2,
+            BiomeFeatureStep::UndergroundStructures => 3,
+            BiomeFeatureStep::SurfaceStructures => 4,
+            BiomeFeatureStep::Strongholds => 5,
+            BiomeFeatureStep::UndergroundOres => 6,
+            BiomeFeatureStep::UndergroundDecoration => 7,
+            BiomeFeatureStep::FluidSprings => 8,
+            BiomeFeatureStep::VegetalDecoration => 9,
+            BiomeFeatureStep::TopLayerModification => 10,
+        }
+    }
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            BiomeFeatureStep::RawGeneration => "تولید خام",
+            BiomeFeatureStep::Lakes => "دریاچه‌ها",
+            BiomeFeatureStep::LocalModifications => "تغییرات محلی",
+            BiomeFeatureStep::UndergroundStructures => "سازه‌های زیرزمینی",
+            BiomeFeatureStep::SurfaceStructures => "سازه‌های سطحی",
+            BiomeFeatureStep::Strongholds => "قلعه‌ها",
+            BiomeFeatureStep::UndergroundOres => "سنگ‌ها و فلزها",
+            BiomeFeatureStep::UndergroundDecoration => "تزئین زیرزمین",
+            BiomeFeatureStep::FluidSprings => "چشمه‌ها",
+            BiomeFeatureStep::VegetalDecoration => "گیاه‌ها و درخت‌ها",
+            BiomeFeatureStep::TopLayerModification => "لایهٔ رویی",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BiomeSpawnEntry {
+    /// Entity registry id (vanilla or project mob).
+    pub mob: String,
+    pub group: SpawnGroup,
+    pub weight: u32,
+    pub min_count: u32,
+    pub max_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BiomeFeature {
+    pub step: BiomeFeatureStep,
+    /// Placed feature registry id referenced by the biome JSON.
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BiomeNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    /// Placement target: end and nether are wired through Fabric biome APIs;
+    /// overworld is registry-only because Fabric has no stable overworld insert.
+    pub dimension: SpawnDimension,
+    pub temperature: f32,
+    pub downfall: f32,
+    pub has_precipitation: bool,
+    pub sky_color: String,
+    pub fog_color: String,
+    pub water_color: String,
+    pub grass_color: String,
+    pub foliage_color: String,
+    pub music_sound: String,
+    pub music_min_delay: u32,
+    pub music_max_delay: u32,
+    pub ambient_sound: String,
+    /// End highlands placement weight (also used for future placement rules).
+    pub placement_weight: f32,
+    pub spawns: Vec<BiomeSpawnEntry>,
+    pub features: Vec<BiomeFeature>,
+}
+
+impl BiomeNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1328,6 +1447,7 @@ pub enum Node {
     TagSet(TagSetNode),
     CreativeTab(CreativeTabNode),
     Mob(MobNode),
+    Biome(BiomeNode),
 }
 
 impl Node {
@@ -1346,6 +1466,7 @@ impl Node {
             Node::TagSet(n) => &n.uuid,
             Node::CreativeTab(n) => &n.uuid,
             Node::Mob(n) => &n.uuid,
+            Node::Biome(n) => &n.uuid,
         }
     }
 
@@ -1364,6 +1485,7 @@ impl Node {
             Node::TagSet(n) => &n.id,
             Node::CreativeTab(n) => &n.id,
             Node::Mob(n) => &n.id,
+            Node::Biome(n) => &n.id,
         }
     }
 
@@ -1382,6 +1504,7 @@ impl Node {
             Node::TagSet(_) => "tag_set",
             Node::CreativeTab(_) => "creative_tab",
             Node::Mob(_) => "mob",
+            Node::Biome(_) => "biome",
         }
     }
 
@@ -1400,6 +1523,7 @@ impl Node {
             Node::TagSet(_) => "تگ",
             Node::CreativeTab(_) => "تب کریتیو",
             Node::Mob(_) => "موجود",
+            Node::Biome(_) => "بایوم",
         }
     }
 
@@ -1430,6 +1554,7 @@ impl Node {
             Node::TagSet(n) => n.id.clone(),
             Node::CreativeTab(n) => n.display_name(),
             Node::Mob(n) => n.display_name(),
+            Node::Biome(n) => n.display_name(),
         }
     }
 }
@@ -1574,6 +1699,30 @@ impl ModProject {
         self.mobs().into_iter().find(|m| m.id == id)
     }
 
+    pub fn biome(&self, uuid: &str) -> Option<&BiomeNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Biome(b)) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn biomes(&self) -> Vec<&BiomeNode> {
+        let mut biomes: Vec<&BiomeNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Biome(b) => Some(b),
+                _ => None,
+            })
+            .collect();
+        biomes.sort_by(|a, b| a.id.cmp(&b.id));
+        biomes
+    }
+
+    pub fn biome_by_id(&self, id: &str) -> Option<&BiomeNode> {
+        self.biomes().into_iter().find(|b| b.id == id)
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -1714,6 +1863,14 @@ impl ModProject {
                                 path.replace('/', ".")
                             ),
                             (m.spawn_egg_name_fa(), m.spawn_egg_name_en()),
+                        );
+                    }
+                }
+                Node::Biome(b) => {
+                    if let Some(path) = registry_path(&b.id) {
+                        map.insert(
+                            format!("biome.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (b.name_fa.clone(), b.name_en.clone()),
                         );
                     }
                 }

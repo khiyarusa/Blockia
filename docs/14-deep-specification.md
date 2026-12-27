@@ -785,3 +785,41 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `scripts/spawn-boot-test.mjs` builds the exported mod and asserts on a real
   headless Fabric 26.4.1 server that `ModSpawns.class` is in the jar and the
   logged spawn entries match the fixture (`boot-logs/stage24-spawn-boot.json`).
+
+## Stage 25 — biome editor
+
+- `BiomeNode` IR (id, fa/en names, placement dimension, temperature, downfall,
+  hasPrecipitation, sky/fog/water/grass/foliage colors, music sound + min/max
+  delay, ambient sound loop, placement weight, `BiomeSpawnEntry[]`,
+  `BiomeFeature[]` with 11-step `BiomeFeatureStep`) plus `CreateBiome`,
+  `SetBiomeField` (`BiomeFieldUpdate`) and internal `RestoreBiomeState`
+  commands with requires/ensures/inverse and Persian history labels.
+- `biome.rs` owns exact-field Persian validation shared by Command Bus and
+  validation engine (`numeric.biome_temperature/downfall/color/music_delay/
+  placement_weight/spawn_weight/spawn_count`, `biome.sound_invalid`,
+  `reference.biome_spawn_mob`, `reference.biome_feature`, duplicate-feature
+  warning and the honest `biome.placement_overworld_limit` warning), plus the
+  deterministic pinned 26.4.1 biome JSON writer (top-level `attributes`
+  with `minecraft:gameplay/natural_mob_spawns` overlay + visual colors +
+  music/ambient, `effects`, 11 `features` slots, `has_precipitation`,
+  `temperature`, `downfall`, `carvers`).
+- Codegen emits `data/<mod>/worldgen/biome/<id>.json` and
+  `registry/ModBiomes.java`: End custom biomes use
+  `TheEndBiomes.addHighlandsBiome(key, weight)`, Nether uses
+  `NetherBiomes.addNetherBiome(key, Climate.target(...))` derived from the
+  climate fields, Overworld is explicitly registry-only with a comment and
+  UI/validation explanation; `Blockia biomes:` startup log lists placed
+  summaries; initializer calls `ModBiomes.register()`; lang adds
+  `biome.<mod>.<path>` in fa/en; golden `golden/biome-mod` committed.
+- `BiomePanel.svelte` + `--biome-demo` fixture (`firecraft:ember_grove` End,
+  `firecraft:ember_wastes` Nether): live color swatch strip + five color
+  pickers/hex fields, climate/dimension form with honest limit note,
+  spawn and feature lists with add/remove/edit + undo, advanced
+  music/ambient section, raw JSON preview; `Preview3D` renders a lit biome
+  diorama using the sky/fog/water/grass/foliage colors.
+- `scripts/biome-test.mjs` covers fixture, swatches, Persian limit warning,
+  climate/color/music edits + undo, spawn/feature add/remove + undo, API
+  rejects, create/duplicate/undo, exported files/Java; `scripts/
+  biome-boot-test.mjs` boots the exported mod on real headless Fabric 26.4.1
+  and asserts biome JSON + `ModBiomes.class` in the jar, logged biome entries
+  and clean biome registry log (`boot-logs/stage25-biome-boot.json`).

@@ -44,6 +44,8 @@
         return 'تب کریتیو';
       case 'mob':
         return 'موجود';
+      case 'biome':
+        return 'بایوم';
     }
   }
 
@@ -55,7 +57,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab' || node.kind === 'mob') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -80,7 +82,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -99,6 +101,8 @@
         return 'tabs';
       case 'mob':
         return 'mobs';
+      case 'biome':
+        return 'biomes';
       case 'block':
         return 'block';
       case 'texture':

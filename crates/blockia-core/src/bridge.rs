@@ -80,6 +80,9 @@ impl Bridge {
     pub fn new_spawn_demo() -> Self {
         Self::with_project(crate::fixture::spawn_project())
     }
+    pub fn new_biome_demo() -> Self {
+        Self::with_project(crate::fixture::biome_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -371,6 +374,13 @@ impl Bridge {
                 .unwrap_or_default(),
             );
         }
+        let mut biome_json = std::collections::BTreeMap::new();
+        for biome in project.biomes() {
+            biome_json.insert(
+                biome.uuid.clone(),
+                serde_json::to_string_pretty(&crate::biome::biome_json(biome)).unwrap_or_default(),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -390,6 +400,7 @@ impl Bridge {
             tag_files,
             lang_report: crate::language::lang_report(project),
             spawn_preview: crate::spawn::spawn_preview(project),
+            biome_json,
             last_error: self.last_error.clone(),
         }
     }

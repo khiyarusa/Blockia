@@ -206,6 +206,8 @@ pub struct Snapshot {
     pub lang_report: LangReport,
     /// Derived spawn preview table with relative weight chances (view only).
     pub spawn_preview: SpawnPreview,
+    /// Derived pinned-schema biome JSON per biome uuid (view only in UI).
+    pub biome_json: std::collections::BTreeMap<String, String>,
     pub last_error: Option<BusError>,
 }
 

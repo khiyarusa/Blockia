@@ -203,6 +203,72 @@
     currentExtraMaterials = [];
   }
 
+  function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
+    const group = new THREE.Group();
+    const grass = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(biome.grassColor),
+      roughness: 0.9,
+      metalness: 0.04
+    });
+    const foliage = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(biome.foliageColor),
+      roughness: 0.85,
+      metalness: 0.04
+    });
+    const water = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(biome.waterColor),
+      roughness: 0.18,
+      metalness: 0.12,
+      emissive: new THREE.Color(biome.waterColor),
+      emissiveIntensity: 0.12
+    });
+    const trunk = new THREE.MeshStandardMaterial({ color: 0x5a3b28, roughness: 0.88, metalness: 0.03 });
+
+    const ground = new THREE.Mesh(new THREE.CylinderGeometry(1.34, 1.42, 0.16, 40), grass);
+    ground.position.y = 0.25;
+    ground.castShadow = true;
+    ground.receiveShadow = true;
+    group.add(ground);
+
+    const lake = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.035, 28), water);
+    lake.position.set(-0.42, 0.345, 0.34);
+    lake.receiveShadow = true;
+    group.add(lake);
+
+    const mound = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.52, 14), grass);
+    mound.position.set(0.66, 0.58, -0.38);
+    mound.castShadow = true;
+    mound.receiveShadow = true;
+    group.add(mound);
+
+    const treeAt = (x: number, z: number, scale: number) => {
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52 * scale, 0.11), trunk);
+      stem.position.set(x, 0.33 + 0.26 * scale, z);
+      stem.castShadow = true;
+      group.add(stem);
+      const leaves = new THREE.Mesh(new THREE.BoxGeometry(0.46 * scale, 0.44 * scale, 0.46 * scale), foliage);
+      leaves.position.set(x, 0.33 + 0.62 * scale, z);
+      leaves.castShadow = true;
+      leaves.receiveShadow = true;
+      group.add(leaves);
+    };
+    treeAt(0.55, 0.45, 1.0);
+    treeAt(0.18, -0.52, 0.78);
+    treeAt(0.98, -0.05, 0.66);
+
+    const fogMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(biome.fogColor),
+      transparent: true,
+      opacity: 0.28
+    });
+    const haze = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.15, 48), fogMat);
+    haze.rotation.x = -Math.PI / 2;
+    haze.position.y = 0.19;
+    group.add(haze);
+
+    return group;
+  }
+
   function buildArmorStand(armor: Extract<Node, { kind: 'armor_set' }>): THREE.Group {
     const group = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4433, roughness: 0.78, metalness: 0.05 });
@@ -295,18 +361,26 @@
               ? `${node.parent}:${node.textureRef}:${JSON.stringify(node.elements)}:${JSON.stringify(node.display)}:${node.entity ?? false}:${JSON.stringify(node.bones ?? [])}:${JSON.stringify(node.resolution ?? null)}:${JSON.stringify(node.animations ?? [])}`
               : node?.kind === 'mob'
                 ? `${node.width}:${node.height}:${node.behavior}:${node.textureRef}`
-                : '';
+                : node?.kind === 'biome'
+                  ? `${node.skyColor}:${node.fogColor}:${node.waterColor}:${node.grassColor}:${node.foliageColor}:${node.dimension}`
+                  : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
-    if (key === currentMeshKey && mesh && currentDataTexture && texture && texture.uuid === currentTextureUuid) {
-      applyPixelsToTexture(currentDataTexture, texture.pixels, texture.size);
+    if (key === currentMeshKey && mesh) {
+      if (texture && currentDataTexture && texture.uuid === currentTextureUuid) {
+        applyPixelsToTexture(currentDataTexture, texture.pixels, texture.size);
+      }
       return;
     }
 
     disposeMesh();
     currentMeshKey = key;
     currentTextureUuid = texture?.uuid ?? '';
+    if (scene && node?.kind !== 'biome') {
+      scene.background = null;
+      scene.fog = null;
+    }
 
     if (currentDataTexture) {
       currentDataTexture.dispose();
@@ -318,6 +392,27 @@
       return;
     }
     spin.visible = true;
+
+    if (node.kind === 'biome') {
+      if (scene) {
+        scene.background = new THREE.Color(
+          /^#[0-9a-fA-F]{6}$/.test(node.skyColor) ? node.skyColor : '#78a7ff'
+        );
+        scene.fog = new THREE.Fog(
+          /^#[0-9a-fA-F]{6}$/.test(node.fogColor) ? node.fogColor : '#c0d8ff',
+          4.2,
+          12.5
+        );
+      }
+      const diorama = buildBiomeDiorama(node);
+      mesh = diorama;
+      spin.add(diorama);
+      if (accentLight) {
+        accentLight.intensity = 1.25;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.grassColor) ? node.grassColor : '#79c05a');
+      }
+      return;
+    }
 
     if (node.kind === 'model') {
       currentMeshKey = key;
@@ -609,6 +704,9 @@
 
   onMount(() => {
     if (!host) return;
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('blockia.skipPreview3d') === '1') {
+      return;
+    }
     basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     if (app.weakMode) basePixelRatio = Math.min(basePixelRatio, 1);
     const rendererInstance = new THREE.WebGLRenderer({

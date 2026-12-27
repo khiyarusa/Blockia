@@ -148,6 +148,7 @@ jobs:
           node scripts/animation-boot-test.mjs
           node scripts/behavior-boot-test.mjs
           node scripts/spawn-boot-test.mjs
+          node scripts/biome-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -184,6 +185,8 @@ jobs:
             boot-logs/stage23-behavior-boot.json
             boot-logs/stage24-spawn-boot.log
             boot-logs/stage24-spawn-boot.json
+            boot-logs/stage25-biome-boot.log
+            boot-logs/stage25-biome-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -232,6 +235,7 @@ jobs:
           node scripts/animation-test.mjs
           node scripts/behavior-test.mjs
           node scripts/spawn-test.mjs
+          node scripts/biome-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

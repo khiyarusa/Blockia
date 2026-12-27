@@ -8,16 +8,16 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, ArmorFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate, FoodFieldUpdate,
-    ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, PixelPatch,
-    ProjectMetaUpdate, TagFieldUpdate, ToolFieldUpdate,
+    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
+    FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
+    PixelPatch, ProjectMetaUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
-    ArmorSetNode, BlockNode, BlockShape, BlockTool, CreativeTabNode, FoodEffect, FoodProfileNode,
-    ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode,
-    MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType,
-    SpawnGroup, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
-    registry_path, validate_registry_id,
+    ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
+    CreativeTabNode, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry,
+    LootPool, LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode,
+    Node, Rarity, RecipeNode, RecipeType, SpawnGroup, TagRegistry, TagSetNode, TextureNode,
+    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -860,6 +860,62 @@ fn apply_mob_update(
     }
     let _ = _project;
     Ok(())
+}
+
+fn validate_biome_core(project: &ModProject, biome: &BiomeNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::biome::biome_issues(project, biome)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_biome_update(biome: &mut BiomeNode, update: &BiomeFieldUpdate) {
+    match update {
+        BiomeFieldUpdate::NameFa(v) => biome.name_fa = v.trim().to_string(),
+        BiomeFieldUpdate::NameEn(v) => biome.name_en = v.trim().to_string(),
+        BiomeFieldUpdate::Dimension(v) => biome.dimension = *v,
+        BiomeFieldUpdate::Temperature(v) => biome.temperature = *v,
+        BiomeFieldUpdate::Downfall(v) => biome.downfall = *v,
+        BiomeFieldUpdate::HasPrecipitation(v) => biome.has_precipitation = *v,
+        BiomeFieldUpdate::SkyColor(v) => biome.sky_color = v.trim().to_string(),
+        BiomeFieldUpdate::FogColor(v) => biome.fog_color = v.trim().to_string(),
+        BiomeFieldUpdate::WaterColor(v) => biome.water_color = v.trim().to_string(),
+        BiomeFieldUpdate::GrassColor(v) => biome.grass_color = v.trim().to_string(),
+        BiomeFieldUpdate::FoliageColor(v) => biome.foliage_color = v.trim().to_string(),
+        BiomeFieldUpdate::MusicSound(v) => biome.music_sound = v.trim().to_string(),
+        BiomeFieldUpdate::MusicMinDelay(v) => biome.music_min_delay = *v,
+        BiomeFieldUpdate::MusicMaxDelay(v) => biome.music_max_delay = *v,
+        BiomeFieldUpdate::AmbientSound(v) => biome.ambient_sound = v.trim().to_string(),
+        BiomeFieldUpdate::PlacementWeight(v) => biome.placement_weight = *v,
+        BiomeFieldUpdate::Spawns(v) => {
+            biome.spawns = v
+                .iter()
+                .map(|entry| BiomeSpawnEntry {
+                    mob: entry.mob.trim().to_string(),
+                    group: entry.group,
+                    weight: entry.weight,
+                    min_count: entry.min_count,
+                    max_count: entry.max_count,
+                })
+                .collect();
+        }
+        BiomeFieldUpdate::Features(v) => {
+            biome.features = v
+                .iter()
+                .map(|feature| BiomeFeature {
+                    step: feature.step,
+                    id: feature.id.trim().to_string(),
+                })
+                .collect();
+        }
+    }
 }
 
 fn valid_version(value: &str) -> bool {
@@ -2140,6 +2196,124 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateBiome {
+            id,
+            name_fa,
+            name_en,
+            dimension,
+        } => {
+            unique_registry_id(project, "biome", &id, None)?;
+            require_mod_namespace(project, &id, "biome")?;
+            let node = crate::biome::default_biome(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                dimension.unwrap_or(crate::ir::SpawnDimension::Overworld),
+            );
+            validate_biome_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Biome(node.clone()));
+            let label_fa = format!("بایوم «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetBiomeField { uuid, update } => {
+            let Some(existing) = project.biome(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بایوم پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("biome {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                BiomeFieldUpdate::NameFa(_) => BiomeFieldUpdate::NameFa(existing.name_fa.clone()),
+                BiomeFieldUpdate::NameEn(_) => BiomeFieldUpdate::NameEn(existing.name_en.clone()),
+                BiomeFieldUpdate::Dimension(_) => BiomeFieldUpdate::Dimension(existing.dimension),
+                BiomeFieldUpdate::Temperature(_) => {
+                    BiomeFieldUpdate::Temperature(existing.temperature)
+                }
+                BiomeFieldUpdate::Downfall(_) => BiomeFieldUpdate::Downfall(existing.downfall),
+                BiomeFieldUpdate::HasPrecipitation(_) => {
+                    BiomeFieldUpdate::HasPrecipitation(existing.has_precipitation)
+                }
+                BiomeFieldUpdate::SkyColor(_) => {
+                    BiomeFieldUpdate::SkyColor(existing.sky_color.clone())
+                }
+                BiomeFieldUpdate::FogColor(_) => {
+                    BiomeFieldUpdate::FogColor(existing.fog_color.clone())
+                }
+                BiomeFieldUpdate::WaterColor(_) => {
+                    BiomeFieldUpdate::WaterColor(existing.water_color.clone())
+                }
+                BiomeFieldUpdate::GrassColor(_) => {
+                    BiomeFieldUpdate::GrassColor(existing.grass_color.clone())
+                }
+                BiomeFieldUpdate::FoliageColor(_) => {
+                    BiomeFieldUpdate::FoliageColor(existing.foliage_color.clone())
+                }
+                BiomeFieldUpdate::MusicSound(_) => {
+                    BiomeFieldUpdate::MusicSound(existing.music_sound.clone())
+                }
+                BiomeFieldUpdate::MusicMinDelay(_) => {
+                    BiomeFieldUpdate::MusicMinDelay(existing.music_min_delay)
+                }
+                BiomeFieldUpdate::MusicMaxDelay(_) => {
+                    BiomeFieldUpdate::MusicMaxDelay(existing.music_max_delay)
+                }
+                BiomeFieldUpdate::AmbientSound(_) => {
+                    BiomeFieldUpdate::AmbientSound(existing.ambient_sound.clone())
+                }
+                BiomeFieldUpdate::PlacementWeight(_) => {
+                    BiomeFieldUpdate::PlacementWeight(existing.placement_weight)
+                }
+                BiomeFieldUpdate::Spawns(_) => BiomeFieldUpdate::Spawns(existing.spawns.clone()),
+                BiomeFieldUpdate::Features(_) => {
+                    BiomeFieldUpdate::Features(existing.features.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_biome_update(&mut next, &update);
+            validate_biome_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Biome(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetBiomeField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreBiomeState { biome } => {
+            let existing = project.biome(&biome.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreBiomeState { biome: old },
+                None => Command::DeleteNode {
+                    uuid: biome.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(biome.uuid.clone(), Node::Biome(biome.clone()));
+            let label_fa = format!("بایوم «{}» برگشت", biome.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -2427,6 +2601,7 @@ fn apply_step_inner(
                 Node::TagSet(_) => "tag",
                 Node::CreativeTab(_) => "itemGroup",
                 Node::Mob(_) => "entity",
+                Node::Biome(_) => "biome",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -2451,6 +2626,7 @@ fn apply_step_inner(
                 Node::TagSet(n) => n.id = new_id.clone(),
                 Node::CreativeTab(n) => n.id = new_id.clone(),
                 Node::Mob(n) => n.id = new_id.clone(),
+                Node::Biome(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

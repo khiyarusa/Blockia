@@ -204,6 +204,29 @@ pub enum MobFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum BiomeFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Dimension(crate::ir::SpawnDimension),
+    Temperature(f32),
+    Downfall(f32),
+    HasPrecipitation(bool),
+    SkyColor(String),
+    FogColor(String),
+    WaterColor(String),
+    GrassColor(String),
+    FoliageColor(String),
+    MusicSound(String),
+    MusicMinDelay(u32),
+    MusicMaxDelay(u32),
+    AmbientSound(String),
+    PlacementWeight(f32),
+    Spawns(Vec<crate::ir::BiomeSpawnEntry>),
+    Features(Vec<crate::ir::BiomeFeature>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -341,6 +364,20 @@ pub enum Command {
         preset: crate::ir::MobPresetKind,
         enabled: bool,
         item: Option<String>,
+    },
+    CreateBiome {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        dimension: Option<crate::ir::SpawnDimension>,
+    },
+    SetBiomeField {
+        uuid: String,
+        update: BiomeFieldUpdate,
+    },
+    /// Internal inverse patch: restore a biome verbatim.
+    RestoreBiomeState {
+        biome: crate::ir::BiomeNode,
     },
     CreateCreativeTab {
         id: String,
@@ -771,6 +808,35 @@ impl Command {
                 label_fa: "پیش‌تنظیم موجود عوض شد",
                 requires: vec!["mob exists", "tame/breed item registry id valid"],
                 ensures: vec!["preset flag/item updated", "inverse restores previous mob"],
+            },
+            Command::CreateBiome { .. } => CommandSpec {
+                name_en: "CreateBiome",
+                label_fa: "بایوم ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique biome id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "biome node exists with schema-valid defaults",
+                    "inverse deletes biome",
+                ],
+            },
+            Command::SetBiomeField { .. } => CommandSpec {
+                name_en: "SetBiomeField",
+                label_fa: "تنظیم بایوم عوض شد",
+                requires: vec![
+                    "biome exists",
+                    "climate/color/sound/spawn/feature fields valid",
+                    "project mob refs resolve",
+                ],
+                ensures: vec!["biome field updated", "inverse restores previous value"],
+            },
+            Command::RestoreBiomeState { .. } => CommandSpec {
+                name_en: "RestoreBiomeState",
+                label_fa: "بایوم برگشت",
+                requires: vec!["biome uuid matches"],
+                ensures: vec!["exact previous biome restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1307,6 +1373,37 @@ impl Command {
                     preset.label_fa(),
                     if *enabled { "روشن" } else { "خاموش" }
                 )
+            }
+            Command::CreateBiome { id, .. } => format!("بایوم «{id}» ساخته شد"),
+            Command::SetBiomeField { uuid, update } => {
+                let name = project
+                    .biome(uuid)
+                    .map(|b| b.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    BiomeFieldUpdate::NameFa(_) => "اسم فارسی",
+                    BiomeFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    BiomeFieldUpdate::Dimension(_) => "بُعد جای‌گذاری",
+                    BiomeFieldUpdate::Temperature(_) => "دما",
+                    BiomeFieldUpdate::Downfall(_) => "بارش",
+                    BiomeFieldUpdate::HasPrecipitation(_) => "بارش دارد",
+                    BiomeFieldUpdate::SkyColor(_) => "رنگ آسمان",
+                    BiomeFieldUpdate::FogColor(_) => "رنگ مه",
+                    BiomeFieldUpdate::WaterColor(_) => "رنگ آب",
+                    BiomeFieldUpdate::GrassColor(_) => "رنگ چمن",
+                    BiomeFieldUpdate::FoliageColor(_) => "رنگ برگ",
+                    BiomeFieldUpdate::MusicSound(_) => "موسیقی",
+                    BiomeFieldUpdate::MusicMinDelay(_) => "کمترین فاصلهٔ موسیقی",
+                    BiomeFieldUpdate::MusicMaxDelay(_) => "بیشترین فاصلهٔ موسیقی",
+                    BiomeFieldUpdate::AmbientSound(_) => "صدای محیطی",
+                    BiomeFieldUpdate::PlacementWeight(_) => "وزن جای‌گذاری",
+                    BiomeFieldUpdate::Spawns(_) => "اسپاون‌ها",
+                    BiomeFieldUpdate::Features(_) => "فیچرها",
+                };
+                format!("{field} بایوم «{name}» عوض شد")
+            }
+            Command::RestoreBiomeState { biome } => {
+                format!("بایوم «{}» برگشت", biome.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

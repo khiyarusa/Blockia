@@ -34,4 +34,8 @@ langReport: LangReport,
 /**
  * Derived spawn preview table with relative weight chances (view only).
  */
-spawnPreview: SpawnPreview, lastError: BusError | null, };
+spawnPreview: SpawnPreview, 
+/**
+ * Derived pinned-schema biome JSON per biome uuid (view only in UI).
+ */
+biomeJson: { [key in string]: string }, lastError: BusError | null, };

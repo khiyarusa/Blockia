@@ -11,6 +11,7 @@
 pub mod agent;
 pub mod api;
 pub mod bbmodel;
+pub mod biome;
 pub mod boot;
 pub mod bridge;
 pub mod bus;
