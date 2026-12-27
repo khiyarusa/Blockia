@@ -1,0 +1,33 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 15980,
+  "modEffectsClass": true,
+  "warmthClass": true,
+  "scorchClass": true,
+  "warmPng": true,
+  "scorchPng": true,
+  "brewInJar": true,
+  "brewOk": true,
+  "entriesOk": true,
+  "cleanEffectLog": true,
+  "effectEntries": [
+    "firecraft:ember_scorch|harmful|color:#c22a1a|attr:MovementSpeed|amount:-0.20|op:add_multiplied_base|tick:harm:2.00:20|duration:10|icon:generated|brew:none+none",
+    "firecraft:ember_warmth|beneficial|color:#ff8a3c|attr:MaxHealth|amount:4.00|op:add_value|tick:heal:1.00:10|duration:30|icon:texture|brew:minecraft:awkward+firecraft:ember_shard"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_scorch|harmful|color:#c22a1a|attr:MovementSpeed|amount:-0.20|op:add_multiplied_base|tick:harm:2.00:20|duration:10|icon:generated|brew:none+none",
+    "firecraft:ember_warmth|beneficial|color:#ff8a3c|attr:MaxHealth|amount:4.00|op:add_value|tick:heal:1.00:10|duration:30|icon:texture|brew:minecraft:awkward+firecraft:ember_shard"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "effectLogLine": "[22:57:18] [main/INFO]: Blockia effects: firecraft:ember_scorch|harmful|color:#c22a1a|attr:MovementSpeed|amount:-0.20|op:add_multiplied_base|tick:harm:2.00:20|duration:10|icon:generated|brew:none+none;firecraft:ember_warmth|beneficial|color:#ff8a3c|attr:MaxHealth|amount:4.00|op:add_value|tick:heal:1.00:10|duration:30|icon:texture|brew:minecraft:awkward+firecraft:ember_shard"
+}
