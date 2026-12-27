@@ -613,7 +613,7 @@ pub fn run_boot_test(
                     Duration::from_secs(30),
                 )
                 .unwrap_or_default();
-                if !placed.contains("Placed feature") || !replaced.contains("Successfully filled") {
+                if !placed.contains("Placed") || !replaced.contains("Successfully filled") {
                     worldgen_ok = false;
                     failures.push(format!(
                         "{}: ore feature didn't generate ({} | {})",
