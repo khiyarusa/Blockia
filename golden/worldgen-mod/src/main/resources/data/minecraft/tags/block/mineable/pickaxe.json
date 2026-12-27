@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "firecraft:ember_block",
+    "firecraft:ember_ore_block"
+  ]
+}

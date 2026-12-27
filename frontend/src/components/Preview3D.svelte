@@ -269,6 +269,57 @@
     return group;
   }
 
+  function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
+    const group = new THREE.Group();
+    if (structure.blocks.length === 0) return group;
+    const sx = Math.max(...structure.blocks.map((b) => b.x)) + 1;
+    const sy = Math.max(...structure.blocks.map((b) => b.y)) + 1;
+    const sz = Math.max(...structure.blocks.map((b) => b.z)) + 1;
+    const unit = Math.min(1.7 / sx, 1.15 / sy, 1.7 / sz);
+    const box = unit * 0.86;
+    const mats = new Map<string, THREE.MeshStandardMaterial>();
+    const matFor = (id: string): THREE.MeshStandardMaterial => {
+      const cached = mats.get(id);
+      if (cached) return cached;
+      let color = new THREE.Color(0x8a8f99);
+      if (id === 'minecraft:chest') color = new THREE.Color(0xb87a32);
+      else {
+        let h = 0;
+        for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        color = new THREE.Color().setHSL(((h % 360) / 360) * 0.8 + 0.03, 0.45, 0.5);
+      }
+      let map: THREE.DataTexture | null = null;
+      const block = app.sortedNodes().find((n) => n.kind === 'block' && n.id === id);
+      if (block && block.kind === 'block' && block.textureRef) {
+        const texNode = app.snapshot?.project.nodes[block.textureRef];
+        if (texNode && texNode.kind === 'texture') {
+          map = makeDataTexture(texNode.pixels, texNode.size);
+          currentArmorTextures.push(map);
+        }
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        color: map ? new THREE.Color(0xffffff) : color,
+        map,
+        roughness: 0.72,
+        metalness: 0.08
+      });
+      mats.set(id, mat);
+      return mat;
+    };
+    for (const block of structure.blocks) {
+      const meshBlock = new THREE.Mesh(new THREE.BoxGeometry(box, box, box), matFor(block.block));
+      meshBlock.position.set(
+        (block.x + 0.5 - sx / 2) * unit,
+        0.18 + (block.y + 0.5) * unit,
+        (block.z + 0.5 - sz / 2) * unit
+      );
+      meshBlock.castShadow = true;
+      meshBlock.receiveShadow = true;
+      group.add(meshBlock);
+    }
+    return group;
+  }
+
   function buildArmorStand(armor: Extract<Node, { kind: 'armor_set' }>): THREE.Group {
     const group = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4433, roughness: 0.78, metalness: 0.05 });
@@ -363,7 +414,9 @@
                 ? `${node.width}:${node.height}:${node.behavior}:${node.textureRef}`
                 : node?.kind === 'biome'
                   ? `${node.skyColor}:${node.fogColor}:${node.waterColor}:${node.grassColor}:${node.foliageColor}:${node.dimension}`
-                  : '';
+                  : node?.kind === 'structure'
+                    ? `${JSON.stringify(node.blocks)}:${node.dimension}`
+                    : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -410,6 +463,17 @@
       if (accentLight) {
         accentLight.intensity = 1.25;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.grassColor) ? node.grassColor : '#79c05a');
+      }
+      return;
+    }
+
+    if (node.kind === 'structure') {
+      const template = buildStructureTemplate(node);
+      mesh = template;
+      spin.add(template);
+      if (accentLight) {
+        accentLight.intensity = 1.1;
+        accentLight.color.set(0xffb454);
       }
       return;
     }

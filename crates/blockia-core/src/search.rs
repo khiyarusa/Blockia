@@ -43,6 +43,8 @@ pub fn search_project(project: &ModProject, query: &str, kind: Option<&str>) -> 
             Node::CreativeTab(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Mob(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Biome(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
+            Node::Feature(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
+            Node::Structure(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
         };
         let score = if needle.is_empty() {
             1

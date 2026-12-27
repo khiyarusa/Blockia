@@ -2607,6 +2607,79 @@ fn validate_biome(
     }
 }
 
+fn validate_feature(
+    project: &ModProject,
+    feature: &crate::ir::FeatureNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::worldgen::feature_issues(project, feature) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&feature.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    let (effective, ignored) =
+        crate::spawn::split_biomes_for_dimension(&feature.target_biomes, feature.dimension);
+    if !ignored.is_empty() && effective.is_empty() {
+        report.push(issue(
+            Severity::Warning,
+            "feature.dimension_mismatch",
+            Some(&feature.uuid),
+            "targetBiomes",
+            "همهٔ بایوم‌های هدف مال بُعد دیگه‌ان؛ پیش‌فرض فیچر توی بُعد اشتباه اسپاون نمی‌شه. بُعدش رو عوض کن.",
+            "all feature target biomes belong to another dimension",
+        ));
+    }
+}
+
+fn validate_structure(
+    project: &ModProject,
+    structure: &crate::ir::StructureNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::worldgen::structure_issues(project, structure) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&structure.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    let (effective, ignored) =
+        crate::spawn::split_biomes_for_dimension(&structure.biomes, structure.dimension);
+    if !ignored.is_empty() && effective.is_empty() {
+        report.push(issue(
+            Severity::Warning,
+            "structure.dimension_mismatch",
+            Some(&structure.uuid),
+            "biomes",
+            "همهٔ بایوم‌های سازه مال بُعد دیگه‌ان؛ سازه توی بُعد انتخابی ظاهر نمی‌شه. بُعدش رو عوض کن.",
+            "all structure biomes belong to another dimension",
+        ));
+    }
+    if !structure.loot_table.trim().is_empty()
+        && !structure
+            .blocks
+            .iter()
+            .any(|b| b.block.trim() == "minecraft:chest")
+    {
+        report.push(issue(
+            Severity::Warning,
+            "structure.loot_no_chest",
+            Some(&structure.uuid),
+            "lootTable",
+            "جدول لوت انتخاب کردی ولی توی قالب سازه صندوقی (minecraft:chest) نیست؛ لوت جایی گذاشته نمی‌شه.",
+            "structure loot table set but no chest block in template",
+        ));
+    }
+}
+
 fn validate_creative_tab(
     project: &ModProject,
     tab: &crate::ir::CreativeTabNode,
@@ -2827,6 +2900,8 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::CreativeTab(tab) => validate_creative_tab(project, tab, &mut report),
             Node::Mob(mob) => validate_mob(project, mob, &mut report),
             Node::Biome(biome) => validate_biome(project, biome, &mut report),
+            Node::Feature(feature) => validate_feature(project, feature, &mut report),
+            Node::Structure(structure) => validate_structure(project, structure, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -5321,6 +5396,238 @@ mod tests {
         assert!(dup.message_fa.contains("شناسه"));
         bus.undo().expect("undo create biome");
         assert!(bus.project().biomes().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn feature_and_structure_commands_validate_undo_and_report_exact_fields() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, FeatureFieldUpdate, StructureFieldUpdate};
+        use crate::ir::{FeatureKind, SpawnDimension, StructureBlock};
+        let project = crate::fixture::feature_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "worldgen fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "worldgen fixture warnings: {:?}",
+            report.warnings
+        );
+        let ore_uuid = crate::fixture::fixed_feature_ore_uuid();
+        let ruin_uuid = crate::fixture::fixed_structure_ruin_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetFeatureField {
+                uuid: ore_uuid.clone(),
+                update: FeatureFieldUpdate::MinY(-20),
+            },
+            Actor::User,
+        )
+        .expect("set min_y");
+        bus.apply(
+            Command::SetFeatureField {
+                uuid: ore_uuid.clone(),
+                update: FeatureFieldUpdate::MaxY(64),
+            },
+            Actor::User,
+        )
+        .expect("set max_y");
+        bus.apply(
+            Command::SetFeatureField {
+                uuid: ore_uuid.clone(),
+                update: FeatureFieldUpdate::VeinsPerChunk(6),
+            },
+            Actor::User,
+        )
+        .expect("set veins");
+        bus.apply(
+            Command::SetFeatureField {
+                uuid: ore_uuid.clone(),
+                update: FeatureFieldUpdate::DiscardChance(0.2),
+            },
+            Actor::User,
+        )
+        .expect("set discard");
+        let ore = bus.project().feature(&ore_uuid).unwrap().clone();
+        assert_eq!(ore.min_y, -20);
+        assert_eq!(ore.max_y, 64);
+        assert_eq!(ore.veins_per_chunk, 6);
+        assert_eq!(ore.discard_chance, 0.2);
+        let preview = crate::worldgen::feature_placed_json(&ore, "firecraft");
+        assert_eq!(preview["placement"][0]["count"], 6);
+
+        for (update, field) in [
+            (
+                FeatureFieldUpdate::VeinsPerChunk(0),
+                "veinsPerChunk".to_string(),
+            ),
+            (FeatureFieldUpdate::MinY(-999), "minY".to_string()),
+            (
+                FeatureFieldUpdate::Block("BAD BLOCK".to_string()),
+                "block".to_string(),
+            ),
+            (
+                FeatureFieldUpdate::Block("firecraft:missing_block".to_string()),
+                "block".to_string(),
+            ),
+            (
+                FeatureFieldUpdate::Kind(FeatureKind::Tree),
+                // changing ore to tree with empty leaf_block is rejected
+                "leafBlock".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetFeatureField {
+                        uuid: ore_uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid feature field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+        }
+
+        bus.apply(
+            Command::SetStructureField {
+                uuid: ruin_uuid.clone(),
+                update: StructureFieldUpdate::Spacing(48),
+            },
+            Actor::User,
+        )
+        .expect("set spacing");
+        bus.apply(
+            Command::SetStructureField {
+                uuid: ruin_uuid.clone(),
+                update: StructureFieldUpdate::Separation(12),
+            },
+            Actor::User,
+        )
+        .expect("set separation");
+        bus.apply(
+            Command::SetStructureField {
+                uuid: ruin_uuid.clone(),
+                update: StructureFieldUpdate::Blocks(vec![
+                    StructureBlock {
+                        block: "firecraft:ember_block".to_string(),
+                        x: 0,
+                        y: 0,
+                        z: 0,
+                    },
+                    StructureBlock {
+                        block: "minecraft:chest".to_string(),
+                        x: 1,
+                        y: 0,
+                        z: 0,
+                    },
+                ]),
+            },
+            Actor::User,
+        )
+        .expect("set blocks");
+        let ruin = bus.project().structure(&ruin_uuid).unwrap().clone();
+        assert_eq!(ruin.spacing, 48);
+        assert_eq!(ruin.separation, 12);
+        assert_eq!(ruin.template_size(), [2, 1, 1]);
+        let nbt = crate::worldgen::structure_nbt_gzip(&ruin);
+        assert_eq!(&nbt[..2], &[0x1f, 0x8b]);
+        assert!(String::from_utf8_lossy(&nbt).contains("minecraft:chests/simple_dungeon"));
+
+        for (update, field) in [
+            (
+                StructureFieldUpdate::Separation(48),
+                "separation".to_string(),
+            ),
+            (StructureFieldUpdate::Size(9), "size".to_string()),
+            (StructureFieldUpdate::Blocks(vec![]), "blocks".to_string()),
+            (
+                StructureFieldUpdate::Blocks(vec![StructureBlock {
+                    block: "firecraft:ember_block".to_string(),
+                    x: 16,
+                    y: 0,
+                    z: 0,
+                }]),
+                "blocks[0].x".to_string(),
+            ),
+            (
+                StructureFieldUpdate::LootTable("bad loot".to_string()),
+                "lootTable".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetStructureField {
+                        uuid: ruin_uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid structure field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo worldgen");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateFeature {
+                id: "firecraft:test_feature".to_string(),
+                name_fa: "فیچر تست".to_string(),
+                name_en: "Test Feature".to_string(),
+                kind: Some(FeatureKind::Ore),
+            },
+            Actor::User,
+        )
+        .expect("create feature");
+        let created = bus
+            .project()
+            .feature_by_id("firecraft:test_feature")
+            .unwrap();
+        assert_eq!(created.veins_per_chunk, 3);
+        assert_eq!(created.vein_size, 5);
+        assert_eq!(created.dimension, SpawnDimension::Overworld);
+        bus.apply(
+            Command::CreateStructure {
+                id: "firecraft:test_structure".to_string(),
+                name_fa: "سازهٔ تست".to_string(),
+                name_en: "Test Structure".to_string(),
+                dimension: Some(SpawnDimension::Overworld),
+            },
+            Actor::User,
+        )
+        .expect("create structure");
+        let structure = bus
+            .project()
+            .structure_by_id("firecraft:test_structure")
+            .unwrap();
+        assert_eq!(structure.blocks.len(), 1);
+        assert_eq!(structure.blocks[0].block, "minecraft:stone_bricks");
+        let dup = bus
+            .apply(
+                Command::CreateFeature {
+                    id: "firecraft:test_feature".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    kind: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate feature");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        while bus.can_undo() {
+            bus.undo().expect("undo creates");
+        }
+        assert!(bus.project().features().is_empty());
+        assert!(bus.project().structures().is_empty());
         empty.nodes.clear();
     }
 }

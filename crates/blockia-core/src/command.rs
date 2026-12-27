@@ -227,6 +227,40 @@ pub enum BiomeFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum FeatureFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Kind(crate::ir::FeatureKind),
+    Block(String),
+    Replace(String),
+    LeafBlock(String),
+    MinY(i32),
+    MaxY(i32),
+    VeinsPerChunk(u32),
+    VeinSize(u32),
+    DiscardChance(f32),
+    TreeHeight(u32),
+    TargetBiomes(Vec<String>),
+    Dimension(crate::ir::SpawnDimension),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum StructureFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Dimension(crate::ir::SpawnDimension),
+    Biomes(Vec<String>),
+    Spacing(u32),
+    Separation(u32),
+    Salt(u32),
+    Size(u32),
+    LootTable(String),
+    Blocks(Vec<crate::ir::StructureBlock>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -378,6 +412,34 @@ pub enum Command {
     /// Internal inverse patch: restore a biome verbatim.
     RestoreBiomeState {
         biome: crate::ir::BiomeNode,
+    },
+    CreateFeature {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        kind: Option<crate::ir::FeatureKind>,
+    },
+    SetFeatureField {
+        uuid: String,
+        update: FeatureFieldUpdate,
+    },
+    /// Internal inverse patch: restore a feature verbatim.
+    RestoreFeatureState {
+        feature: crate::ir::FeatureNode,
+    },
+    CreateStructure {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        dimension: Option<crate::ir::SpawnDimension>,
+    },
+    SetStructureField {
+        uuid: String,
+        update: StructureFieldUpdate,
+    },
+    /// Internal inverse patch: restore a structure verbatim.
+    RestoreStructureState {
+        structure: crate::ir::StructureNode,
     },
     CreateCreativeTab {
         id: String,
@@ -837,6 +899,64 @@ impl Command {
                 label_fa: "بایوم برگشت",
                 requires: vec!["biome uuid matches"],
                 ensures: vec!["exact previous biome restored"],
+            },
+            Command::CreateFeature { .. } => CommandSpec {
+                name_en: "CreateFeature",
+                label_fa: "فیچر دنیا ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique feature id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "feature node exists with anti-flooding defaults",
+                    "inverse deletes feature",
+                ],
+            },
+            Command::SetFeatureField { .. } => CommandSpec {
+                name_en: "SetFeatureField",
+                label_fa: "تنظیم فیچر عوض شد",
+                requires: vec![
+                    "feature exists",
+                    "block/leaf/replace ids valid and in project when custom",
+                    "depth, veins, size, height and discard chance in range",
+                ],
+                ensures: vec!["feature field updated", "inverse restores previous value"],
+            },
+            Command::RestoreFeatureState { .. } => CommandSpec {
+                name_en: "RestoreFeatureState",
+                label_fa: "فیچر برگشت",
+                requires: vec!["feature uuid matches"],
+                ensures: vec!["exact previous feature restored"],
+            },
+            Command::CreateStructure { .. } => CommandSpec {
+                name_en: "CreateStructure",
+                label_fa: "سازه ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique structure id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "structure node exists with 1-block default template",
+                    "inverse deletes structure",
+                ],
+            },
+            Command::SetStructureField { .. } => CommandSpec {
+                name_en: "SetStructureField",
+                label_fa: "تنظیم سازه عوض شد",
+                requires: vec![
+                    "structure exists",
+                    "biomes/loot ids valid",
+                    "spacing/separation/size and block coordinates in range",
+                ],
+                ensures: vec!["structure field updated", "inverse restores previous value"],
+            },
+            Command::RestoreStructureState { .. } => CommandSpec {
+                name_en: "RestoreStructureState",
+                label_fa: "سازه برگشت",
+                requires: vec!["structure uuid matches"],
+                ensures: vec!["exact previous structure restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1404,6 +1524,56 @@ impl Command {
             }
             Command::RestoreBiomeState { biome } => {
                 format!("بایوم «{}» برگشت", biome.display_name())
+            }
+            Command::CreateFeature { id, .. } => format!("فیچر «{id}» ساخته شد"),
+            Command::SetFeatureField { uuid, update } => {
+                let name = project
+                    .feature(uuid)
+                    .map(|f| f.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    FeatureFieldUpdate::NameFa(_) => "اسم فارسی",
+                    FeatureFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    FeatureFieldUpdate::Kind(_) => "نوع فیچر",
+                    FeatureFieldUpdate::Block(_) => "بلوک اصلی",
+                    FeatureFieldUpdate::Replace(_) => "بلوک میزبان",
+                    FeatureFieldUpdate::LeafBlock(_) => "بلوک برگ",
+                    FeatureFieldUpdate::MinY(_) => "کمترین عمق",
+                    FeatureFieldUpdate::MaxY(_) => "بیشترین عمق",
+                    FeatureFieldUpdate::VeinsPerChunk(_) => "تعداد در هر چانک",
+                    FeatureFieldUpdate::VeinSize(_) => "اندازهٔ رگه",
+                    FeatureFieldUpdate::DiscardChance(_) => "احتمال حذف در هوا",
+                    FeatureFieldUpdate::TreeHeight(_) => "ارتفاع درخت",
+                    FeatureFieldUpdate::TargetBiomes(_) => "بایوم‌های هدف",
+                    FeatureFieldUpdate::Dimension(_) => "بُعد",
+                };
+                format!("{field} فیچر «{name}» عوض شد")
+            }
+            Command::RestoreFeatureState { feature } => {
+                format!("فیچر «{}» برگشت", feature.display_name())
+            }
+            Command::CreateStructure { id, .. } => format!("سازهٔ «{id}» ساخته شد"),
+            Command::SetStructureField { uuid, update } => {
+                let name = project
+                    .structure(uuid)
+                    .map(|s| s.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    StructureFieldUpdate::NameFa(_) => "اسم فارسی",
+                    StructureFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    StructureFieldUpdate::Dimension(_) => "بُعد",
+                    StructureFieldUpdate::Biomes(_) => "بایوم‌های سازه",
+                    StructureFieldUpdate::Spacing(_) => "فاصلهٔ سازه‌ها",
+                    StructureFieldUpdate::Separation(_) => "فاصلهٔ جداکننده",
+                    StructureFieldUpdate::Salt(_) => "نمک تصادفی",
+                    StructureFieldUpdate::Size(_) => "عمق سازه",
+                    StructureFieldUpdate::LootTable(_) => "جدول لوت صندوق",
+                    StructureFieldUpdate::Blocks(_) => "قالب بلوک‌ها",
+                };
+                format!("{field} سازهٔ «{name}» عوض شد")
+            }
+            Command::RestoreStructureState { structure } => {
+                format!("سازهٔ «{}» برگشت", structure.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

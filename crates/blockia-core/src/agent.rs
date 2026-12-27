@@ -655,6 +655,8 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::CreativeTab(_) => "tabs",
         Node::Mob(_) => "mobs",
         Node::Biome(_) => "biomes",
+        Node::Feature(_) => "features",
+        Node::Structure(_) => "structures",
     }
 }
 
@@ -674,6 +676,8 @@ fn describe_node(node: &Node) -> String {
         Node::CreativeTab(t) => format!("tab:{}", t.id),
         Node::Mob(m) => format!("mob:{}", m.id),
         Node::Biome(b) => format!("biome:{}", b.id),
+        Node::Feature(f) => format!("feature:{}", f.id),
+        Node::Structure(s) => format!("structure:{}", s.id),
     }
 }
 
@@ -1605,6 +1609,17 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "biome", "uuid": b.uuid, "id": b.id, "nameFa": b.name_fa,
                 "dimension": b.dimension, "temperature": b.temperature,
                 "downfall": b.downfall, "spawns": b.spawns.len(), "features": b.features.len()
+            }),
+            Node::Feature(f) => json!({
+                "kind": "feature", "uuid": f.uuid, "id": f.id, "nameFa": f.name_fa,
+                "featureKind": f.feature_kind, "block": f.block, "replace": f.replace,
+                "minY": f.min_y, "maxY": f.max_y, "veinsPerChunk": f.veins_per_chunk,
+                "veinSize": f.vein_size, "dimension": f.dimension, "biomes": f.target_biomes
+            }),
+            Node::Structure(s) => json!({
+                "kind": "structure", "uuid": s.uuid, "id": s.id, "nameFa": s.name_fa,
+                "dimension": s.dimension, "spacing": s.spacing, "separation": s.separation,
+                "blocks": s.blocks.len(), "lootTable": s.loot_table
             }),
         };
         nodes.push(value);

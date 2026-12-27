@@ -796,6 +796,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    min-width: 0;
     padding: 10px;
     border-radius: 12px;
     border: 1px solid var(--border);
@@ -1038,6 +1039,10 @@
     font-size: 11.5px;
   }
   .json-preview {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     margin: 0;
     padding: 8px;
     max-height: 220px;
@@ -1050,7 +1055,8 @@
     color: #cfe3ff;
     text-align: left;
     direction: ltr;
-    white-space: pre;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 1100px) {
     .three-col {

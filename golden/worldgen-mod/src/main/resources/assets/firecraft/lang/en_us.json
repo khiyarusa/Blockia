@@ -1,0 +1,10 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "block.firecraft.ember_ore_block": "Ember Ore Block",
+  "feature.firecraft.ember_flower": "Ember Flower",
+  "feature.firecraft.ember_ore": "Ember Ore",
+  "feature.firecraft.ember_tree": "Ember Tree",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!",
+  "structure.firecraft.ember_ruin": "Ember Ruin"
+}

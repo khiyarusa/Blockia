@@ -1137,5 +1137,73 @@
       "screen": "بایوم‌ها و دنیای مود"
     },
     "pass": true
+  },
+  {
+    "name": "stage26-feature-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "سنگ‌ها، درخت‌ها و گل‌ها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage26-feature-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "سنگ‌ها، درخت‌ها و گل‌ها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage26-structure-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "سازه‌ها و جای‌گذاری"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage26-structure-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "سازه‌ها و جای‌گذاری"
+    },
+    "pass": true
   }
 ]

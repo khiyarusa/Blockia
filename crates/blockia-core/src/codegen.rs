@@ -1125,6 +1125,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_biomes {
         calls.push_str("\t\tModBiomes.register();\n");
     }
+    let has_worldgen = !project.features().is_empty() || !project.structures().is_empty();
+    if has_worldgen {
+        calls.push_str("\t\tModWorldgen.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1142,6 +1146,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_biomes {
         imports.push_str(&format!("import {pkg}.registry.ModBiomes;\n"));
+    }
+    if has_worldgen {
+        imports.push_str(&format!("import {pkg}.registry.ModWorldgen;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2734,6 +2741,125 @@ public final class ModBiomes {{\n\
     )
 }
 
+pub fn feature_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for feature in project.features() {
+        let path = registry_path(&feature.id).unwrap_or(&feature.id);
+        files.insert(
+            format!("data/{mod_id}/worldgen/feature/{path}.json"),
+            pretty_json(&crate::worldgen::feature_configured_json(feature)),
+        );
+        files.insert(
+            format!("data/{mod_id}/worldgen/placed_feature/{path}.json"),
+            pretty_json(&crate::worldgen::feature_placed_json(feature, mod_id)),
+        );
+    }
+    files
+}
+
+pub fn structure_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for structure in project.structures() {
+        for (path, bytes) in crate::worldgen::structure_json_files(structure, mod_id) {
+            files.insert(path, bytes);
+        }
+    }
+    files
+}
+
+fn mod_worldgen_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let features = project.features();
+    let structures = project.structures();
+    let mut feature_fields = String::new();
+    let mut feature_calls = String::new();
+    let mut feature_helpers = String::new();
+    let mut feature_entries = Vec::new();
+    for feature in &features {
+        let path = registry_path(&feature.id).unwrap_or(&feature.id);
+        let field = upper_snake(path);
+        let class = pascal_case(path);
+        feature_fields.push_str(&format!(
+            "\tpublic static final ResourceKey<PlacedFeature> {field} = ResourceKey.create(Registries.PLACED_FEATURE, {main}.id(\"{path}\"));\n"
+        ));
+        let (effective, _) =
+            crate::spawn::split_biomes_for_dimension(&feature.target_biomes, feature.dimension);
+        feature_entries.push(format!("\"{}\"", crate::worldgen::feature_summary(feature)));
+        if effective.is_empty() {
+            feature_calls.push_str(&format!(
+                "\t\t// {} skipped: no target biome in the selected dimension.\n",
+                feature.id
+            ));
+            continue;
+        }
+        let selector = format!(
+            "BiomeSelectors.{}.and({})",
+            feature.dimension.selector_java(),
+            biome_selector_java(&effective)
+        );
+        let step = match feature.feature_kind {
+            crate::ir::FeatureKind::Ore => "GenerationStep.Decoration.UNDERGROUND_ORES",
+            crate::ir::FeatureKind::Tree | crate::ir::FeatureKind::Flower => {
+                "GenerationStep.Decoration.VEGETAL_DECORATION"
+            }
+        };
+        feature_calls.push_str(&format!("\t\tregisterFeature{class}();\n"));
+        feature_helpers.push_str(&format!(
+            "\n\tprivate static void registerFeature{class}() {{\n\
+\t\tPredicate<BiomeSelectionContext> selector = {selector};\n\
+\t\tBiomeModifications.addFeature(selector, {step}, {field});\n\
+\t}}\n",
+            class = class,
+            selector = selector,
+            step = step,
+            field = field
+        ));
+    }
+    let structure_entries: Vec<String> = structures
+        .iter()
+        .map(|s| format!("\"{}\"", crate::worldgen::structure_summary(s)))
+        .collect();
+    format!(
+        "package {pkg}.registry;\n\n\
+import java.util.function.Predicate;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectionContext;\n\
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;\n\
+import net.minecraft.core.registries.Registries;\n\
+import net.minecraft.resources.Identifier;\n\
+import net.minecraft.resources.ResourceKey;\n\
+import net.minecraft.tags.TagKey;\n\
+import net.minecraft.world.level.levelgen.GenerationStep;\n\
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;\n\
+import {pkg}.{main};\n\n\
+/**\n\
+* Worldgen features and structures generated by Blockia.\n\
+* Placement hooks use Fabric's stable biome modification API; structures are data-driven.\n\
+*/\n\
+public final class ModWorldgen {{\n\
+\tprivate ModWorldgen() {{}}\n\
+\tpublic static final String[] FEATURES = {{{feature_entries}}};\n\
+\tpublic static final String[] STRUCTURES = {{{structure_entries}}};\n\
+{feature_fields}\n\
+\tpublic static void register() {{\n{feature_calls}\
+\t\t{main}.LOGGER.info(\"Blockia features: {{}}\", FEATURES.length == 0 ? \"(none)\" : String.join(\";\", FEATURES));\n\
+\t\t{main}.LOGGER.info(\"Blockia structures: {{}}\", STRUCTURES.length == 0 ? \"(none)\" : String.join(\";\", STRUCTURES));\n\
+\t}}\n\
+{feature_helpers}}}\n",
+        pkg = pkg,
+        main = main,
+        feature_entries = feature_entries.join(", "),
+        structure_entries = structure_entries.join(", "),
+        feature_fields = feature_fields,
+        feature_calls = feature_calls,
+        feature_helpers = feature_helpers
+    )
+}
+
 fn mod_spawns_java(project: &ModProject) -> String {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -3104,6 +3230,18 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             mod_biomes_java(project).into_bytes(),
         );
         for (path, bytes) in biome_files(project) {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.features().is_empty() || !project.structures().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModWorldgen.java"),
+            mod_worldgen_java(project).into_bytes(),
+        );
+        for (path, bytes) in feature_files(project) {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+        for (path, bytes) in structure_files(project) {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -4165,6 +4303,92 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing biome golden {path}"));
             assert_eq!(&actual, bytes, "biome golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn feature_project_matches_committed_golden_sources() {
+        let project = crate::fixture::feature_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/worldgen-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing worldgen golden {path}"));
+            assert_eq!(&actual, bytes, "worldgen golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn feature_project_generates_ore_tree_flower_and_structure_worldgen() {
+        let project = crate::fixture::feature_project();
+        let files = project_files(&project).expect("worldgen files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let ore_cfg = get("src/main/resources/data/firecraft/worldgen/feature/ember_ore.json");
+        assert!(ore_cfg.contains("\"type\": \"minecraft:ore\""));
+        assert!(ore_cfg.contains("\"size\": 5"));
+        assert!(ore_cfg.contains("\"state\": \"firecraft:ember_ore_block\""));
+        assert!(ore_cfg.contains("\"block\": \"minecraft:stone\""));
+        let ore_placed =
+            get("src/main/resources/data/firecraft/worldgen/placed_feature/ember_ore.json");
+        assert!(ore_placed.contains("\"count\": 4"));
+        assert!(ore_placed.contains("\"min_inclusive\": {"));
+        assert!(ore_placed.contains("\"absolute\": 0"));
+        assert!(ore_placed.contains("\"absolute\": 48"));
+        let tree_cfg = get("src/main/resources/data/firecraft/worldgen/feature/ember_tree.json");
+        assert!(tree_cfg.contains("\"type\": \"minecraft:tree\""));
+        assert!(tree_cfg.contains("\"id\": \"minecraft:oak_log\""));
+        assert!(tree_cfg.contains("\"id\": \"minecraft:oak_leaves\""));
+        let flower_cfg =
+            get("src/main/resources/data/firecraft/worldgen/feature/ember_flower.json");
+        assert!(flower_cfg.contains("\"type\": \"minecraft:simple_block\""));
+        assert!(flower_cfg.contains("\"id\": \"minecraft:poppy\""));
+        let structure = get("src/main/resources/data/firecraft/worldgen/structure/ember_ruin.json");
+        assert!(structure.contains("\"type\": \"minecraft:jigsaw\""));
+        assert!(structure.contains("\"biomes\": \"#firecraft:has_structure/ember_ruin\""));
+        assert!(structure.contains("\"start_pool\": \"firecraft:ember_ruin/start\""));
+        assert!(files.contains_key(
+            "src/main/resources/data/firecraft/worldgen/structure_set/ember_ruin.json"
+        ));
+        assert!(files.contains_key(
+            "src/main/resources/data/firecraft/worldgen/template_pool/ember_ruin/start.json"
+        ));
+        assert!(files.contains_key(
+            "src/main/resources/data/firecraft/tags/worldgen/biome/has_structure/ember_ruin.json"
+        ));
+        let nbt = files
+            .get("src/main/resources/data/firecraft/structure/ember_ruin.nbt")
+            .unwrap();
+        assert_eq!(&nbt[..2], &[0x1f, 0x8b]);
+        let nbt_text = String::from_utf8_lossy(nbt);
+        assert!(nbt_text.contains("minecraft:chests/simple_dungeon"));
+        assert!(nbt_text.contains("firecraft:ember_block"));
+        let worldgen = get("src/main/java/com/blockia/firecraft/registry/ModWorldgen.java");
+        assert!(worldgen.contains("public final class ModWorldgen"));
+        assert!(worldgen.contains("BiomeModifications.addFeature(selector, GenerationStep.Decoration.UNDERGROUND_ORES, EMBER_ORE);"));
+        assert!(worldgen.contains("GenerationStep.Decoration.VEGETAL_DECORATION, EMBER_TREE);"));
+        assert!(worldgen.contains("GenerationStep.Decoration.VEGETAL_DECORATION, EMBER_FLOWER);"));
+        assert!(worldgen.contains("\"firecraft:ember_ore|ore|block:firecraft:ember_ore_block|replace:minecraft:stone|y:0..48|veins:4|size:5|discard:0.00|biomes:#minecraft:is_overworld|overworld\""));
+        assert!(worldgen.contains("Blockia features:"));
+        assert!(worldgen.contains("Blockia structures:"));
+        assert!(worldgen.contains("firecraft:ember_ruin|structure|spacing:32|separation:8|salt:1234567|size:1|template:2x2x2|blocks:4|loot:minecraft:chests/simple_dungeon|biomes:#minecraft:is_overworld|overworld"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModWorldgen.register();"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        assert!(fa.contains("feature.firecraft.ember_ore"));
+        assert!(fa.contains("سنگ اخگر"));
+        assert!(fa.contains("structure.firecraft.ember_ruin"));
+        assert_eq!(project_files(&project).unwrap(), files);
     }
 
     #[test]

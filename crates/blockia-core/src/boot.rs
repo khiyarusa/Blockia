@@ -528,6 +528,7 @@ pub fn run_boot_test(
         let mut recipe_commands_ok = true;
         let mut components_ok = true;
         let mut mobs_ok = true;
+        let mut worldgen_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -565,6 +566,70 @@ pub fn run_boot_test(
                 registries_ok = false;
                 failures.push(format!("{id}: {}", response.trim()));
             }
+        }
+        // Worldgen feature harness: place each generated ore placed feature in a
+        // controlled stone box and replace-count the ore block to prove real
+        // generation in the loaded world (fails if data/placements are wrong).
+        let ore_features: Vec<&crate::ir::FeatureNode> = project
+            .features()
+            .into_iter()
+            .filter(|f| f.feature_kind == crate::ir::FeatureKind::Ore)
+            .collect();
+        if !ore_features.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 0 10 0 15 60 15 minecraft:stone",
+                Duration::from_secs(30),
+            );
+            for feature in ore_features {
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "fill 0 10 0 15 60 15 minecraft:stone replace {}",
+                        feature.replace.trim()
+                    ),
+                    Duration::from_secs(30),
+                );
+                let placed = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("place feature {} 8 40 8", feature.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let replaced = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "fill 0 10 0 15 60 15 minecraft:air replace {}",
+                        feature.block.trim()
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if !placed.contains("Placed feature") || !replaced.contains("Successfully filled") {
+                    worldgen_ok = false;
+                    failures.push(format!(
+                        "{}: ore feature didn't generate ({} | {})",
+                        feature.id,
+                        placed.trim(),
+                        replaced.trim()
+                    ));
+                }
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 0 10 0 15 60 15 minecraft:air",
+                Duration::from_secs(30),
+            );
         }
         // Mob assertions: summon each mob, verify it exists and attributes
         // registered with the expected max health (and friendly cleanup).
@@ -910,6 +975,7 @@ pub fn run_boot_test(
             && recipe_ok
             && components_ok
             && mobs_ok
+            && worldgen_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -935,6 +1001,9 @@ pub fn run_boot_test(
             if !mobs_ok {
                 problems.push("موجودها یا خاصیت‌هاشون درست ثبت نشدن".to_string());
             }
+            if !worldgen_ok {
+                problems.push("فیچر دنیا (سنگ معدن/درخت/گل) توی دنیا ساخته نشد".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -956,6 +1025,7 @@ pub fn run_boot_test(
             recipe_ok,
             components_ok,
             mobs_ok,
+            worldgen_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

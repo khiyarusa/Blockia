@@ -1342,6 +1342,140 @@ pub fn biome_project() -> ModProject {
     project
 }
 
+pub fn fixed_feature_ore_uuid() -> String {
+    "ae111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_feature_tree_uuid() -> String {
+    "ae222222-2222-4222-8222-222222222222".to_string()
+}
+pub fn fixed_feature_flower_uuid() -> String {
+    "ae333333-3333-4333-8333-333333333333".to_string()
+}
+pub fn fixed_structure_ruin_uuid() -> String {
+    "af111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 26 fixture: ore/tree/flower features and a 2x2x2 ruin structure with
+/// a loot chest. Adds a simple leaf block for the tree.
+pub fn feature_project() -> ModProject {
+    use crate::ir::{FeatureKind, FeatureNode, SpawnDimension, StructureBlock, StructureNode};
+    let mut project = slice_project();
+    let ore_block_uuid = "ae888888-8888-4888-8888-888888888888".to_string();
+    if let Some(Node::Block(base)) = project.nodes.get(&fixed_block_uuid()).cloned() {
+        let mut ore_block = base;
+        ore_block.uuid = ore_block_uuid;
+        ore_block.id = "firecraft:ember_ore_block".to_string();
+        ore_block.name_fa = "سنگ معدن اخگر".to_string();
+        ore_block.name_en = "Ember Ore Block".to_string();
+        ore_block.blockstate_props.clear();
+        project
+            .nodes
+            .insert(ore_block.uuid.clone(), Node::Block(ore_block));
+    }
+    let ore = FeatureNode {
+        uuid: fixed_feature_ore_uuid(),
+        id: "firecraft:ember_ore".to_string(),
+        name_fa: "سنگ اخگر".to_string(),
+        name_en: "Ember Ore".to_string(),
+        feature_kind: FeatureKind::Ore,
+        block: "firecraft:ember_ore_block".to_string(),
+        replace: "minecraft:stone".to_string(),
+        leaf_block: String::new(),
+        min_y: 0,
+        max_y: 48,
+        veins_per_chunk: 4,
+        vein_size: 5,
+        discard_chance: 0.0,
+        tree_height: 4,
+        target_biomes: vec!["#minecraft:is_overworld".to_string()],
+        dimension: SpawnDimension::Overworld,
+    };
+    let tree = FeatureNode {
+        uuid: fixed_feature_tree_uuid(),
+        id: "firecraft:ember_tree".to_string(),
+        name_fa: "درخت اخگر".to_string(),
+        name_en: "Ember Tree".to_string(),
+        feature_kind: FeatureKind::Tree,
+        block: "minecraft:oak_log".to_string(),
+        replace: "minecraft:grass_block".to_string(),
+        leaf_block: "minecraft:oak_leaves".to_string(),
+        min_y: 0,
+        max_y: 48,
+        veins_per_chunk: 1,
+        vein_size: 5,
+        discard_chance: 0.0,
+        tree_height: 4,
+        target_biomes: vec!["#minecraft:is_overworld".to_string()],
+        dimension: SpawnDimension::Overworld,
+    };
+    let flower = FeatureNode {
+        uuid: fixed_feature_flower_uuid(),
+        id: "firecraft:ember_flower".to_string(),
+        name_fa: "گل اخگر".to_string(),
+        name_en: "Ember Flower".to_string(),
+        feature_kind: FeatureKind::Flower,
+        block: "minecraft:poppy".to_string(),
+        replace: "minecraft:grass_block".to_string(),
+        leaf_block: String::new(),
+        min_y: 0,
+        max_y: 48,
+        veins_per_chunk: 6,
+        vein_size: 1,
+        discard_chance: 0.0,
+        tree_height: 4,
+        target_biomes: vec!["#minecraft:is_overworld".to_string()],
+        dimension: SpawnDimension::Overworld,
+    };
+    let ruin = StructureNode {
+        uuid: fixed_structure_ruin_uuid(),
+        id: "firecraft:ember_ruin".to_string(),
+        name_fa: "ویرانهٔ اخگر".to_string(),
+        name_en: "Ember Ruin".to_string(),
+        dimension: SpawnDimension::Overworld,
+        biomes: vec!["#minecraft:is_overworld".to_string()],
+        spacing: 32,
+        separation: 8,
+        salt: 1234567,
+        size: 1,
+        loot_table: "minecraft:chests/simple_dungeon".to_string(),
+        blocks: vec![
+            StructureBlock {
+                block: "firecraft:ember_block".to_string(),
+                x: 0,
+                y: 0,
+                z: 0,
+            },
+            StructureBlock {
+                block: "firecraft:ember_block".to_string(),
+                x: 1,
+                y: 0,
+                z: 0,
+            },
+            StructureBlock {
+                block: "firecraft:ember_block".to_string(),
+                x: 0,
+                y: 0,
+                z: 1,
+            },
+            StructureBlock {
+                block: "minecraft:chest".to_string(),
+                x: 0,
+                y: 1,
+                z: 0,
+            },
+        ],
+    };
+    project.nodes.insert(ore.uuid.clone(), Node::Feature(ore));
+    project.nodes.insert(tree.uuid.clone(), Node::Feature(tree));
+    project
+        .nodes
+        .insert(flower.uuid.clone(), Node::Feature(flower));
+    project
+        .nodes
+        .insert(ruin.uuid.clone(), Node::Structure(ruin));
+    project
+}
+
 pub fn fixed_loot_uuid() -> String {
     "f1111111-1111-4111-8111-111111111111".to_string()
 }

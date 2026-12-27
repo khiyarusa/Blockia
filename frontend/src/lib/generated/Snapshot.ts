@@ -38,4 +38,12 @@ spawnPreview: SpawnPreview,
 /**
  * Derived pinned-schema biome JSON per biome uuid (view only in UI).
  */
-biomeJson: { [key in string]: string }, lastError: BusError | null, };
+biomeJson: { [key in string]: string }, 
+/**
+ * Derived feature configured/placed JSON per feature uuid (view only).
+ */
+featureJson: { [key in string]: string }, 
+/**
+ * Derived structure JSON files summary per structure uuid (view only).
+ */
+structureJson: { [key in string]: string }, lastError: BusError | null, };

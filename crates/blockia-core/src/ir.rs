@@ -1422,6 +1422,107 @@ impl BiomeNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FeatureKind {
+    Ore,
+    Tree,
+    Flower,
+}
+
+impl FeatureKind {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            FeatureKind::Ore => "سنگ معدن (رگه‌ای)",
+            FeatureKind::Tree => "درخت",
+            FeatureKind::Flower => "گل و گیاه کوتاه",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub feature_kind: FeatureKind,
+    /// Ore block / tree trunk block / flower block.
+    pub block: String,
+    /// Ore host block to replace (stone, deepslate, netherrack...).
+    pub replace: String,
+    /// Tree leaves block (tree only).
+    pub leaf_block: String,
+    /// Ore depth range (inclusive, world Y).
+    pub min_y: i32,
+    pub max_y: i32,
+    /// Ore veins per chunk / tree count per chunk / flower count per chunk.
+    pub veins_per_chunk: u32,
+    /// Ore vein size / tree trunk base height / flower patch size.
+    pub vein_size: u32,
+    pub discard_chance: f32,
+    pub tree_height: u32,
+    pub target_biomes: Vec<String>,
+    pub dimension: SpawnDimension,
+}
+
+impl FeatureNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureBlock {
+    /// Block registry id placed at (x, y, z) in the template.
+    pub block: String,
+    pub x: u8,
+    pub y: u8,
+    pub z: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub dimension: SpawnDimension,
+    pub biomes: Vec<String>,
+    /// Structure set random_spread spacing/separation/salt in chunks.
+    pub spacing: u32,
+    pub separation: u32,
+    pub salt: u32,
+    /// Jigsaw size (max depth, 1..=7).
+    pub size: u32,
+    /// Optional loot table id injected into chest blocks in the template.
+    pub loot_table: String,
+    pub blocks: Vec<StructureBlock>,
+}
+
+impl StructureNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn template_size(&self) -> [u8; 3] {
+        let sx = self.blocks.iter().map(|b| b.x).max().unwrap_or(0) + 1;
+        let sy = self.blocks.iter().map(|b| b.y).max().unwrap_or(0) + 1;
+        let sz = self.blocks.iter().map(|b| b.z).max().unwrap_or(0) + 1;
+        [sx, sy, sz]
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1448,6 +1549,8 @@ pub enum Node {
     CreativeTab(CreativeTabNode),
     Mob(MobNode),
     Biome(BiomeNode),
+    Feature(FeatureNode),
+    Structure(StructureNode),
 }
 
 impl Node {
@@ -1467,6 +1570,8 @@ impl Node {
             Node::CreativeTab(n) => &n.uuid,
             Node::Mob(n) => &n.uuid,
             Node::Biome(n) => &n.uuid,
+            Node::Feature(n) => &n.uuid,
+            Node::Structure(n) => &n.uuid,
         }
     }
 
@@ -1486,6 +1591,8 @@ impl Node {
             Node::CreativeTab(n) => &n.id,
             Node::Mob(n) => &n.id,
             Node::Biome(n) => &n.id,
+            Node::Feature(n) => &n.id,
+            Node::Structure(n) => &n.id,
         }
     }
 
@@ -1505,6 +1612,8 @@ impl Node {
             Node::CreativeTab(_) => "creative_tab",
             Node::Mob(_) => "mob",
             Node::Biome(_) => "biome",
+            Node::Feature(_) => "feature",
+            Node::Structure(_) => "structure",
         }
     }
 
@@ -1524,6 +1633,8 @@ impl Node {
             Node::CreativeTab(_) => "تب کریتیو",
             Node::Mob(_) => "موجود",
             Node::Biome(_) => "بایوم",
+            Node::Feature(_) => "فیچر دنیا",
+            Node::Structure(_) => "سازه",
         }
     }
 
@@ -1555,6 +1666,8 @@ impl Node {
             Node::CreativeTab(n) => n.display_name(),
             Node::Mob(n) => n.display_name(),
             Node::Biome(n) => n.display_name(),
+            Node::Feature(n) => n.display_name(),
+            Node::Structure(n) => n.display_name(),
         }
     }
 }
@@ -1723,6 +1836,54 @@ impl ModProject {
         self.biomes().into_iter().find(|b| b.id == id)
     }
 
+    pub fn feature(&self, uuid: &str) -> Option<&FeatureNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Feature(f)) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn features(&self) -> Vec<&FeatureNode> {
+        let mut out: Vec<&FeatureNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Feature(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn feature_by_id(&self, id: &str) -> Option<&FeatureNode> {
+        self.features().into_iter().find(|f| f.id == id)
+    }
+
+    pub fn structure(&self, uuid: &str) -> Option<&StructureNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Structure(s)) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn structures(&self) -> Vec<&StructureNode> {
+        let mut out: Vec<&StructureNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Structure(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn structure_by_id(&self, id: &str) -> Option<&StructureNode> {
+        self.structures().into_iter().find(|s| s.id == id)
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -1871,6 +2032,22 @@ impl ModProject {
                         map.insert(
                             format!("biome.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (b.name_fa.clone(), b.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Feature(f) => {
+                    if let Some(path) = registry_path(&f.id) {
+                        map.insert(
+                            format!("feature.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (f.name_fa.clone(), f.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Structure(s) => {
+                    if let Some(path) = registry_path(&s.id) {
+                        map.insert(
+                            format!("structure.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (s.name_fa.clone(), s.name_en.clone()),
                         );
                     }
                 }

@@ -1,0 +1,10 @@
+{
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "block.firecraft.ember_ore_block": "سنگ معدن اخگر",
+  "feature.firecraft.ember_flower": "گل اخگر",
+  "feature.firecraft.ember_ore": "سنگ اخگر",
+  "feature.firecraft.ember_tree": "درخت اخگر",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!",
+  "structure.firecraft.ember_ruin": "ویرانهٔ اخگر"
+}

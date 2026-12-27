@@ -83,6 +83,9 @@ impl Bridge {
     pub fn new_biome_demo() -> Self {
         Self::with_project(crate::fixture::biome_project())
     }
+    pub fn new_worldgen_demo() -> Self {
+        Self::with_project(crate::fixture::feature_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -381,6 +384,78 @@ impl Bridge {
                 serde_json::to_string_pretty(&crate::biome::biome_json(biome)).unwrap_or_default(),
             );
         }
+        let mut feature_json = std::collections::BTreeMap::new();
+        for feature in project.features() {
+            let preview = serde_json::json!({
+                "configured": crate::worldgen::feature_configured_json(feature),
+                "placed": crate::worldgen::feature_placed_json(feature, &project.meta.mod_id),
+                "summary": crate::worldgen::feature_summary(feature)
+            });
+            feature_json.insert(
+                feature.uuid.clone(),
+                serde_json::to_string_pretty(&preview).unwrap_or_default(),
+            );
+        }
+        let mut structure_json = std::collections::BTreeMap::new();
+        for structure in project.structures() {
+            let files = crate::worldgen::structure_json_files(structure, &project.meta.mod_id);
+            let path = crate::ir::registry_path(&structure.id).unwrap_or(&structure.id);
+            let mut preview = serde_json::Map::new();
+            for (name, file_path) in [
+                (
+                    "structure",
+                    format!(
+                        "data/{}/worldgen/structure/{path}.json",
+                        project.meta.mod_id
+                    ),
+                ),
+                (
+                    "structure_set",
+                    format!(
+                        "data/{}/worldgen/structure_set/{path}.json",
+                        project.meta.mod_id
+                    ),
+                ),
+                (
+                    "template_pool",
+                    format!(
+                        "data/{}/worldgen/template_pool/{path}/start.json",
+                        project.meta.mod_id
+                    ),
+                ),
+                (
+                    "biome_tag",
+                    format!(
+                        "data/{}/tags/worldgen/biome/has_structure/{path}.json",
+                        project.meta.mod_id
+                    ),
+                ),
+            ] {
+                if let Some(bytes) = files.get(&file_path) {
+                    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) {
+                        preview.insert(name.to_string(), value);
+                    }
+                }
+            }
+            preview.insert(
+                "template".to_string(),
+                serde_json::json!({
+                    "nbt": format!("data/{}/structure/{path}.nbt", project.meta.mod_id),
+                    "size": structure.template_size(),
+                    "blocks": structure.blocks,
+                    "loot_table": structure.loot_table
+                }),
+            );
+            preview.insert(
+                "summary".to_string(),
+                serde_json::Value::String(crate::worldgen::structure_summary(structure)),
+            );
+            structure_json.insert(
+                structure.uuid.clone(),
+                serde_json::to_string_pretty(&serde_json::Value::Object(preview))
+                    .unwrap_or_default(),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -401,6 +476,8 @@ impl Bridge {
             lang_report: crate::language::lang_report(project),
             spawn_preview: crate::spawn::spawn_preview(project),
             biome_json,
+            feature_json,
+            structure_json,
             last_error: self.last_error.clone(),
         }
     }

@@ -113,6 +113,7 @@ pub struct BootView {
     pub recipe_ok: bool,
     pub components_ok: bool,
     pub mobs_ok: bool,
+    pub worldgen_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -208,6 +209,10 @@ pub struct Snapshot {
     pub spawn_preview: SpawnPreview,
     /// Derived pinned-schema biome JSON per biome uuid (view only in UI).
     pub biome_json: std::collections::BTreeMap<String, String>,
+    /// Derived feature configured/placed JSON per feature uuid (view only).
+    pub feature_json: std::collections::BTreeMap<String, String>,
+    /// Derived structure JSON files summary per structure uuid (view only).
+    pub structure_json: std::collections::BTreeMap<String, String>,
     pub last_error: Option<BusError>,
 }
 

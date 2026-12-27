@@ -9,15 +9,17 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
-    PixelPatch, ProjectMetaUpdate, TagFieldUpdate, ToolFieldUpdate,
+    FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate,
+    ModelFieldUpdate, PixelPatch, ProjectMetaUpdate, StructureFieldUpdate, TagFieldUpdate,
+    ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry,
-    LootPool, LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode,
-    Node, Rarity, RecipeNode, RecipeType, SpawnGroup, TagRegistry, TagSetNode, TextureNode,
-    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    CreativeTabNode, FeatureNode, FoodEffect, FoodProfileNode, ItemNode, LangEntryNode,
+    LootContext, LootEntry, LootPool, LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject,
+    ModelElement, ModelNode, Node, Rarity, RecipeNode, RecipeType, SpawnGroup, StructureBlock,
+    StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
+    registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -874,6 +876,85 @@ fn validate_biome_core(project: &ModProject, biome: &BiomeNode) -> Result<(), Bu
         ));
     }
     Ok(())
+}
+
+fn validate_feature_core(project: &ModProject, feature: &FeatureNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::worldgen::feature_issues(project, feature)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_feature_update(feature: &mut FeatureNode, update: &FeatureFieldUpdate) {
+    match update {
+        FeatureFieldUpdate::NameFa(v) => feature.name_fa = v.trim().to_string(),
+        FeatureFieldUpdate::NameEn(v) => feature.name_en = v.trim().to_string(),
+        FeatureFieldUpdate::Kind(v) => feature.feature_kind = *v,
+        FeatureFieldUpdate::Block(v) => feature.block = v.trim().to_string(),
+        FeatureFieldUpdate::Replace(v) => feature.replace = v.trim().to_string(),
+        FeatureFieldUpdate::LeafBlock(v) => feature.leaf_block = v.trim().to_string(),
+        FeatureFieldUpdate::MinY(v) => feature.min_y = *v,
+        FeatureFieldUpdate::MaxY(v) => feature.max_y = *v,
+        FeatureFieldUpdate::VeinsPerChunk(v) => feature.veins_per_chunk = *v,
+        FeatureFieldUpdate::VeinSize(v) => feature.vein_size = *v,
+        FeatureFieldUpdate::DiscardChance(v) => feature.discard_chance = *v,
+        FeatureFieldUpdate::TreeHeight(v) => feature.tree_height = *v,
+        FeatureFieldUpdate::TargetBiomes(v) => {
+            feature.target_biomes = v.iter().map(|b| b.trim().to_string()).collect();
+        }
+        FeatureFieldUpdate::Dimension(v) => feature.dimension = *v,
+    }
+}
+
+fn validate_structure_core(
+    project: &ModProject,
+    structure: &StructureNode,
+) -> Result<(), BusError> {
+    if let Some(issue) = crate::worldgen::structure_issues(project, structure)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_structure_update(structure: &mut StructureNode, update: &StructureFieldUpdate) {
+    match update {
+        StructureFieldUpdate::NameFa(v) => structure.name_fa = v.trim().to_string(),
+        StructureFieldUpdate::NameEn(v) => structure.name_en = v.trim().to_string(),
+        StructureFieldUpdate::Dimension(v) => structure.dimension = *v,
+        StructureFieldUpdate::Biomes(v) => {
+            structure.biomes = v.iter().map(|b| b.trim().to_string()).collect();
+        }
+        StructureFieldUpdate::Spacing(v) => structure.spacing = *v,
+        StructureFieldUpdate::Separation(v) => structure.separation = *v,
+        StructureFieldUpdate::Salt(v) => structure.salt = *v,
+        StructureFieldUpdate::Size(v) => structure.size = *v,
+        StructureFieldUpdate::LootTable(v) => structure.loot_table = v.trim().to_string(),
+        StructureFieldUpdate::Blocks(v) => {
+            structure.blocks = v
+                .iter()
+                .map(|b| StructureBlock {
+                    block: b.block.trim().to_string(),
+                    x: b.x,
+                    y: b.y,
+                    z: b.z,
+                })
+                .collect();
+        }
+    }
 }
 
 fn apply_biome_update(biome: &mut BiomeNode, update: &BiomeFieldUpdate) {
@@ -2314,6 +2395,210 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateFeature {
+            id,
+            name_fa,
+            name_en,
+            kind,
+        } => {
+            unique_registry_id(project, "feature", &id, None)?;
+            require_mod_namespace(project, &id, "feature")?;
+            let node = crate::worldgen::default_feature(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                kind.unwrap_or(crate::ir::FeatureKind::Ore),
+            );
+            validate_feature_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Feature(node.clone()));
+            let label_fa = format!("فیچر «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetFeatureField { uuid, update } => {
+            let Some(existing) = project.feature(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این فیچر پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("feature {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                FeatureFieldUpdate::NameFa(_) => {
+                    FeatureFieldUpdate::NameFa(existing.name_fa.clone())
+                }
+                FeatureFieldUpdate::NameEn(_) => {
+                    FeatureFieldUpdate::NameEn(existing.name_en.clone())
+                }
+                FeatureFieldUpdate::Kind(_) => FeatureFieldUpdate::Kind(existing.feature_kind),
+                FeatureFieldUpdate::Block(_) => FeatureFieldUpdate::Block(existing.block.clone()),
+                FeatureFieldUpdate::Replace(_) => {
+                    FeatureFieldUpdate::Replace(existing.replace.clone())
+                }
+                FeatureFieldUpdate::LeafBlock(_) => {
+                    FeatureFieldUpdate::LeafBlock(existing.leaf_block.clone())
+                }
+                FeatureFieldUpdate::MinY(_) => FeatureFieldUpdate::MinY(existing.min_y),
+                FeatureFieldUpdate::MaxY(_) => FeatureFieldUpdate::MaxY(existing.max_y),
+                FeatureFieldUpdate::VeinsPerChunk(_) => {
+                    FeatureFieldUpdate::VeinsPerChunk(existing.veins_per_chunk)
+                }
+                FeatureFieldUpdate::VeinSize(_) => FeatureFieldUpdate::VeinSize(existing.vein_size),
+                FeatureFieldUpdate::DiscardChance(_) => {
+                    FeatureFieldUpdate::DiscardChance(existing.discard_chance)
+                }
+                FeatureFieldUpdate::TreeHeight(_) => {
+                    FeatureFieldUpdate::TreeHeight(existing.tree_height)
+                }
+                FeatureFieldUpdate::TargetBiomes(_) => {
+                    FeatureFieldUpdate::TargetBiomes(existing.target_biomes.clone())
+                }
+                FeatureFieldUpdate::Dimension(_) => {
+                    FeatureFieldUpdate::Dimension(existing.dimension)
+                }
+            };
+            let mut next = existing.clone();
+            apply_feature_update(&mut next, &update);
+            validate_feature_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Feature(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetFeatureField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreFeatureState { feature } => {
+            let existing = project.feature(&feature.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreFeatureState { feature: old },
+                None => Command::DeleteNode {
+                    uuid: feature.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(feature.uuid.clone(), Node::Feature(feature.clone()));
+            let label_fa = format!("فیچر «{}» برگشت", feature.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::CreateStructure {
+            id,
+            name_fa,
+            name_en,
+            dimension,
+        } => {
+            unique_registry_id(project, "structure", &id, None)?;
+            require_mod_namespace(project, &id, "structure")?;
+            let node = crate::worldgen::default_structure(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                dimension.unwrap_or(crate::ir::SpawnDimension::Overworld),
+            );
+            validate_structure_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Structure(node.clone()));
+            let label_fa = format!("سازهٔ «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetStructureField { uuid, update } => {
+            let Some(existing) = project.structure(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این سازه پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("structure {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                StructureFieldUpdate::NameFa(_) => {
+                    StructureFieldUpdate::NameFa(existing.name_fa.clone())
+                }
+                StructureFieldUpdate::NameEn(_) => {
+                    StructureFieldUpdate::NameEn(existing.name_en.clone())
+                }
+                StructureFieldUpdate::Dimension(_) => {
+                    StructureFieldUpdate::Dimension(existing.dimension)
+                }
+                StructureFieldUpdate::Biomes(_) => {
+                    StructureFieldUpdate::Biomes(existing.biomes.clone())
+                }
+                StructureFieldUpdate::Spacing(_) => StructureFieldUpdate::Spacing(existing.spacing),
+                StructureFieldUpdate::Separation(_) => {
+                    StructureFieldUpdate::Separation(existing.separation)
+                }
+                StructureFieldUpdate::Salt(_) => StructureFieldUpdate::Salt(existing.salt),
+                StructureFieldUpdate::Size(_) => StructureFieldUpdate::Size(existing.size),
+                StructureFieldUpdate::LootTable(_) => {
+                    StructureFieldUpdate::LootTable(existing.loot_table.clone())
+                }
+                StructureFieldUpdate::Blocks(_) => {
+                    StructureFieldUpdate::Blocks(existing.blocks.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_structure_update(&mut next, &update);
+            validate_structure_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Structure(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetStructureField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreStructureState { structure } => {
+            let existing = project.structure(&structure.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreStructureState { structure: old },
+                None => Command::DeleteNode {
+                    uuid: structure.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(structure.uuid.clone(), Node::Structure(structure.clone()));
+            let label_fa = format!("سازهٔ «{}» برگشت", structure.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -2602,6 +2887,8 @@ fn apply_step_inner(
                 Node::CreativeTab(_) => "itemGroup",
                 Node::Mob(_) => "entity",
                 Node::Biome(_) => "biome",
+                Node::Feature(_) => "feature",
+                Node::Structure(_) => "structure",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -2627,6 +2914,8 @@ fn apply_step_inner(
                 Node::CreativeTab(n) => n.id = new_id.clone(),
                 Node::Mob(n) => n.id = new_id.clone(),
                 Node::Biome(n) => n.id = new_id.clone(),
+                Node::Feature(n) => n.id = new_id.clone(),
+                Node::Structure(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

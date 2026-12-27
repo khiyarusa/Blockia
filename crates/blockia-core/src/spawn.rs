@@ -93,20 +93,27 @@ pub fn dimension_mismatch_label(biome: &str, dimension: SpawnDimension) -> Optio
     }
 }
 
-pub fn split_effective_biomes(spawn: &MobSpawn) -> (Vec<String>, Vec<String>) {
+pub fn split_biomes_for_dimension(
+    biomes: &[String],
+    dimension: SpawnDimension,
+) -> (Vec<String>, Vec<String>) {
     let mut effective = Vec::new();
     let mut ignored = Vec::new();
-    for biome in &spawn.biomes {
+    for biome in biomes {
         let trimmed = biome.trim().to_string();
         if trimmed.is_empty() {
             continue;
         }
-        match dimension_mismatch_label(&trimmed, spawn.dimension) {
+        match dimension_mismatch_label(&trimmed, dimension) {
             Some(_) => ignored.push(trimmed),
             None => effective.push(trimmed),
         }
     }
     (effective, ignored)
+}
+
+pub fn split_effective_biomes(spawn: &MobSpawn) -> (Vec<String>, Vec<String>) {
+    split_biomes_for_dimension(&spawn.biomes, spawn.dimension)
 }
 
 pub fn mismatch_note_fa(

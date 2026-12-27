@@ -29,6 +29,7 @@ pub mod spawn;
 pub mod suggest;
 pub mod texture;
 pub mod validate;
+pub mod worldgen;
 
 pub use bus::{
     ApplyOutcome, AuditEntry, BusError, CommandBus, TransactionLabels, TransactionRecord,

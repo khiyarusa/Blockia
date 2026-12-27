@@ -823,3 +823,47 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   biome-boot-test.mjs` boots the exported mod on real headless Fabric 26.4.1
   and asserts biome JSON + `ModBiomes.class` in the jar, logged biome entries
   and clean biome registry log (`boot-logs/stage25-biome-boot.json`).
+
+## Stage 26 — ores, features, structures
+
+- `FeatureNode` IR (`featureKind` ore/tree/flower, block, replace/leafBlock,
+  depth `minY..maxY`, `veinsPerChunk`, `veinSize`, `discardChance`,
+  `treeHeight`, target biomes + dimension) and `StructureNode` IR (dimension,
+  biomes, `spacing`/`separation`/`salt`/`size`, loot table, `StructureBlock[]`
+  template 0..15) with `CreateFeature`, `SetFeatureField`
+  (`FeatureFieldUpdate`), `RestoreFeatureState`, `CreateStructure`,
+  `SetStructureField` (`StructureFieldUpdate`), `RestoreStructureState` typed
+  commands, requires/ensures/inverse and Persian labels.
+- `worldgen.rs`: shared exact-field Persian validation (`numeric.feature_depth/
+  veins/size/discard/tree_height`, `feature.block_props`,
+  `feature.target_biomes_empty`, `reference.feature_*`/`target_biome`,
+  `numeric.structure_*`, `structure.blocks_empty/many/block_duplicate`,
+  `reference.structure_*` + mismatch warnings), deterministic pinned 26.4.1
+  configured/placed feature JSON for ore (block_match target), tree
+  (`minecraft:tree` with provider block states) and flower
+  (`minecraft:simple_block`), plus structure `jigsaw` JSON, `structure_set`
+  random_spread JSON, `single_pool_element` template pool, `has_structure`
+  biome tag and a self-contained gzip+stored-deflate NBT template writer
+  (DataVersion 5141, palette `id`, blocks/pos/state, chest `LootTable` nbt).
+- Codegen emits `data/<mod>/worldgen/feature|placed_feature|structure|
+  structure_set|template_pool|...`, `data/<mod>/structure/<path>.nbt`,
+  `data/<mod>/tags/worldgen/biome/has_structure/<path>.json` and
+  `registry/ModWorldgen.java` using `BiomeModifications.addFeature` with
+  `GenerationStep.Decoration.UNDERGROUND_ORES`/`VEGETAL_DECORATION` and biome
+  selectors + dimension filter; startup logs `Blockia features:` and
+  `Blockia structures:`; initializer calls `ModWorldgen.register()`; lang adds
+  feature/structure keys; golden `golden/worldgen-mod` committed.
+- `FeaturePanel.svelte` ore depth chart (live SVG/CSS band from the same
+  `minY/maxY/veins/size` values as generated JSON), tree/flower forms,
+  target biomes/dimension, JSON preview; `StructurePanel.svelte` placement
+  rules, template block editor (block + x/y/z rows, add/remove/edit + undo),
+  loot chest table, JSON preview; `Preview3D` renders the structure voxel
+  template with project block textures and a lit preview.
+- `scripts/worldgen-test.mjs` gate checks depth-chart vs feature JSON
+  equality, edits/undo, Persian rejects, structure template/loot edits, create
+  flow and exported data/Java; boot harness in `boot.rs` places the generated
+  ore feature in a controlled stone box and replace-counts the ore block
+  (`BootView.worldgenOk`); `scripts/worldgen-boot-test.mjs` boots the exported
+  mod on a fresh headless Fabric 26.4.1 world with fixed seed `blockia` and
+  asserts ore generation, jar worldgen files, logged feature/structure entries
+  and clean worldgen log (`boot-logs/stage26-worldgen-boot.json`).
