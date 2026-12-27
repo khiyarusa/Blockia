@@ -1,0 +1,28 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 15412,
+  "spawnsClassInJar": true,
+  "entitiesClassInJar": true,
+  "entriesOk": true,
+  "noWrongDimensionDefault": true,
+  "spawnEntries": [
+    "firecraft:ember_golem|overworld|monster|minecraft:plains+#minecraft:is_forest|8|1-2|night|dark",
+    "firecraft:ember_hound|overworld|creature|minecraft:forest|4|1-2|day|bright",
+    "firecraft:ember_sheep|overworld|creature|minecraft:plains+minecraft:meadow|6|1-3|day|bright",
+    "firecraft:ember_wraith|nether|monster|#minecraft:is_nether|10|1-2|any|dark"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_golem|overworld|monster|minecraft:plains+#minecraft:is_forest|8|1-2|night|dark",
+    "firecraft:ember_hound|overworld|creature|minecraft:forest|4|1-2|day|bright",
+    "firecraft:ember_sheep|overworld|creature|minecraft:plains+minecraft:meadow|6|1-3|day|bright",
+    "firecraft:ember_wraith|nether|monster|#minecraft:is_nether|10|1-2|any|dark"
+  ],
+  "spawnLogLine": "[15:54:28] [main/INFO]: Blockia spawns: firecraft:ember_golem|overworld|monster|minecraft:plains+#minecraft:is_forest|8|1-2|night|dark;firecraft:ember_hound|overworld|creature|minecraft:forest|4|1-2|day|bright;firecraft:ember_sheep|overworld|creature|minecraft:plains+minecraft:meadow|6|1-3|day|bright;firecraft:ember_wraith|nether|monster|#minecraft:is_nether|10|1-2|any|dark"
+}
