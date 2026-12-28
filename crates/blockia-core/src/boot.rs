@@ -1772,18 +1772,6 @@ pub fn run_boot_test(
             .unwrap_or_default();
             let mut growth_ok = false;
             let growth_deadline = Instant::now() + Duration::from_secs(30);
-            let mut sprint_rounds = 0u32;
-            // Sprint bounded game ticks so growth does not depend on wall
-            // clock throughput of a slow CI runner. Random ticks still do the
-            // actual growing; the assertion is unchanged.
-            let _ = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                "tick sprint 200",
-                Duration::from_secs(30),
-            );
-            sprint_rounds += 1;
             while Instant::now() < growth_deadline {
                 for age in 1..=max_age {
                     let check = send_command(
@@ -1801,16 +1789,6 @@ pub fn run_boot_test(
                 }
                 if growth_ok {
                     break;
-                }
-                if sprint_rounds < 12 {
-                    let _ = send_command(
-                        &mut stdin,
-                        &rx,
-                        &mut log_lines,
-                        "tick sprint 100",
-                        Duration::from_secs(30),
-                    );
-                    sprint_rounds += 1;
                 }
                 thread::sleep(Duration::from_millis(250));
             }
