@@ -724,6 +724,7 @@ pub fn run_boot_test(
         let mut commands_ok = true;
         let mut advancements_ok = true;
         let mut dimensions_ok = true;
+        let mut config_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -1423,6 +1424,85 @@ pub fn run_boot_test(
                     "{disc_id}: music disc failed ({} | {})",
                     response.trim(),
                     data.trim()
+                ));
+            }
+        }
+        // Config harness: generated ModConfig defaults must match the IR, and
+        // an invalid config file must be clamped with log notes.
+        let config_keys = project.config_keys();
+        if !config_keys.is_empty() {
+            let defaults_expected = config_keys
+                .iter()
+                .map(|k| {
+                    format!(
+                        "{}={}",
+                        k.key.trim(),
+                        crate::config::config_default_normalized(k)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(";");
+            let defaults_response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "/blockia_config_probe defaults",
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let expected_defaults = format!("Blockia config values {defaults_expected}");
+            let summary_expected = config_keys
+                .iter()
+                .map(|k| crate::config::config_summary(k))
+                .collect::<Vec<_>>()
+                .join(";");
+            let wrote_defaults = log_lines
+                .iter()
+                .any(|l| l.contains("Blockia config wrote defaults"));
+            let summary_logged = log_lines
+                .iter()
+                .any(|l| l.contains(&format!("Blockia config: {summary_expected}")));
+            let clamp_response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "/blockia_config_probe clamp",
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let clamped_expected = config_keys
+                .iter()
+                .map(|k| {
+                    let value = match k.value_type {
+                        crate::ir::ConfigValueType::Int | crate::ir::ConfigValueType::Float => {
+                            crate::config::trim_float(k.max_value)
+                        }
+                        _ => crate::config::config_default_normalized(k),
+                    };
+                    format!("{}={}", k.key.trim(), value)
+                })
+                .collect::<Vec<_>>()
+                .join(";");
+            let expected_clamped = format!("Blockia config clamped values {clamped_expected}");
+            let clamp_logged = log_lines
+                .iter()
+                .any(|l| l.contains("Blockia config clamped "));
+            if !defaults_response.contains(&expected_defaults)
+                || !summary_logged
+                || !wrote_defaults
+                || !clamp_response.contains(&expected_clamped)
+                || !clamp_logged
+            {
+                config_ok = false;
+                failures.push(format!(
+                    "config failed (defaultsResponse={} expectedDefaults={} summaryLogged={} wroteDefaults={} clampResponse={} expectedClamped={} clampLogged={})",
+                    defaults_response.trim(),
+                    expected_defaults,
+                    summary_logged,
+                    wrote_defaults,
+                    clamp_response.trim(),
+                    expected_clamped,
+                    clamp_logged
                 ));
             }
         }
@@ -2480,6 +2560,7 @@ pub fn run_boot_test(
             && commands_ok
             && advancements_ok
             && dimensions_ok
+            && config_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -2563,6 +2644,7 @@ pub fn run_boot_test(
             commands_ok,
             advancements_ok,
             dimensions_ok,
+            config_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

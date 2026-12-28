@@ -2261,6 +2261,73 @@ impl DimensionNode {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
+pub enum ConfigValueType {
+    Bool,
+    Int,
+    Float,
+    String,
+}
+
+impl ConfigValueType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ConfigValueType::Bool => "bool",
+            ConfigValueType::Int => "int",
+            ConfigValueType::Float => "float",
+            ConfigValueType::String => "string",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfigSide {
+    Common,
+    Client,
+}
+
+impl ConfigSide {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ConfigSide::Common => "common",
+            ConfigSide::Client => "client",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigKeyNode {
+    pub uuid: NodeId,
+    pub key: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub comment_fa: String,
+    pub comment_en: String,
+    pub value_type: ConfigValueType,
+    pub default_value: String,
+    pub min_value: f64,
+    pub max_value: f64,
+    pub side: ConfigSide,
+    pub requires_restart: bool,
+}
+
+impl ConfigKeyNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            if self.name_en.trim().is_empty() {
+                self.key.clone()
+            } else {
+                self.name_en.clone()
+            }
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
     Furnace,
     Crusher,
@@ -2445,6 +2512,7 @@ pub enum Node {
     Command(CommandNode),
     Advancement(AdvancementNode),
     Dimension(DimensionNode),
+    ConfigKey(ConfigKeyNode),
 }
 
 impl Node {
@@ -2477,6 +2545,7 @@ impl Node {
             Node::Command(n) => &n.uuid,
             Node::Advancement(n) => &n.uuid,
             Node::Dimension(n) => &n.uuid,
+            Node::ConfigKey(n) => &n.uuid,
         }
     }
 
@@ -2509,6 +2578,7 @@ impl Node {
             Node::Command(n) => &n.id,
             Node::Advancement(n) => &n.id,
             Node::Dimension(n) => &n.id,
+            Node::ConfigKey(n) => &n.key,
         }
     }
 
@@ -2541,6 +2611,7 @@ impl Node {
             Node::Command(_) => "command",
             Node::Advancement(_) => "advancement",
             Node::Dimension(_) => "dimension",
+            Node::ConfigKey(_) => "config_key",
         }
     }
 
@@ -2573,6 +2644,7 @@ impl Node {
             Node::Command(_) => "دستور",
             Node::Advancement(_) => "دستاورد",
             Node::Dimension(_) => "بعد",
+            Node::ConfigKey(_) => "کلید تنظیمات",
         }
     }
 
@@ -2617,6 +2689,7 @@ impl Node {
             Node::Command(n) => n.display_name(),
             Node::Advancement(n) => n.display_name(),
             Node::Dimension(n) => n.display_name(),
+            Node::ConfigKey(n) => n.display_name(),
         }
     }
 }
@@ -3095,6 +3168,30 @@ impl ModProject {
 
     pub fn dimension_by_id(&self, id: &str) -> Option<&DimensionNode> {
         self.dimensions().into_iter().find(|d| d.id == id)
+    }
+
+    pub fn config_key(&self, uuid: &str) -> Option<&ConfigKeyNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::ConfigKey(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn config_keys(&self) -> Vec<&ConfigKeyNode> {
+        let mut out: Vec<&ConfigKeyNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::ConfigKey(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.key.cmp(&b.key).then(a.uuid.cmp(&b.uuid)));
+        out
+    }
+
+    pub fn config_key_by_key(&self, key: &str) -> Option<&ConfigKeyNode> {
+        self.config_keys().into_iter().find(|c| c.key == key)
     }
 
     /// Block wired to this sound set, if any (view helper for codegen).

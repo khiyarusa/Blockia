@@ -38,6 +38,7 @@
   import CommandPanel from './components/CommandPanel.svelte';
   import AdvancementPanel from './components/AdvancementPanel.svelte';
   import DimensionPanel from './components/DimensionPanel.svelte';
+  import ConfigPanel from './components/ConfigPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -64,6 +65,7 @@
     { id: 'commands', icon: 'command', label: 'دستورها' },
     { id: 'advancements', icon: 'advancement', label: 'دستاوردها' },
     { id: 'dimensions', icon: 'dimension', label: 'بعدها' },
+    { id: 'config', icon: 'config', label: 'تنظیمات' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -95,6 +97,7 @@
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
     advancements: { title: 'دستاوردها، درخت والد و جایزه‌ها', icon: 'advancement' },
     dimensions: { title: 'بعدها، آسمان، پورتال و تولید زمین', icon: 'dimension' },
+    config: { title: 'تنظیمات، فایل کانفیگ و صفحهٔ داخل بازی', icon: 'config' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -162,12 +165,13 @@
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return node.itemUuid;
     if (node.kind === 'tool_profile') return node.itemUuid;
+    if (node.kind === 'config_key') return node.key;
     return node.id;
   }
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension' || node.kind === 'config_key') return node.nameFa || node.nameEn || (node.kind === 'config_key' ? node.key : node.id);
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
@@ -231,6 +235,8 @@
         return 'دستاورد';
       case 'dimension':
         return 'بعد';
+      case 'config_key':
+        return 'تنظیم';
     }
   }
 
@@ -602,6 +608,8 @@
             <AdvancementPanel />
           {:else if app.screen === 'dimensions'}
             <DimensionPanel />
+          {:else if app.screen === 'config'}
+            <ConfigPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

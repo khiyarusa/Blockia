@@ -30,6 +30,7 @@ export type ScreenName =
   | 'commands'
   | 'advancements'
   | 'dimensions'
+  | 'config'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -50,6 +51,7 @@ export function registryId(node: Node): string {
   if (node.kind === 'lang_entry') return node.key;
   if (node.kind === 'food_profile') return node.itemUuid;
   if (node.kind === 'tool_profile') return node.itemUuid;
+  if (node.kind === 'config_key') return node.key;
   return node.id;
 }
 
@@ -119,6 +121,7 @@ class AppStore {
           'commands',
           'advancements',
           'dimensions',
+          'config',
           'block',
           'painter',
           'recipe',
@@ -178,6 +181,7 @@ class AppStore {
       command: 3.8,
       advancement: 3.9,
       dimension: 4.0,
+      config_key: 4.1,
       texture: 8,
       lang_entry: 9
     };

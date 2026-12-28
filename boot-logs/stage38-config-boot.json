@@ -1,0 +1,53 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cropsOk": true,
+  "fluidsOk": true,
+  "commandsOk": true,
+  "advancementsOk": true,
+  "dimensionsOk": true,
+  "configOk": true,
+  "cleanShutdown": true,
+  "durationMs": 61375,
+  "modConfigClass": true,
+  "probeClass": true,
+  "screenClass": true,
+  "clientClass": true,
+  "clientOk": true,
+  "clientCheck": {
+    "configScreenSource": true,
+    "configScreenCompiled": true,
+    "clientRegistration": true,
+    "clientCompiled": true,
+    "defaultsMatchIr": true,
+    "probeSource": true
+  },
+  "entriesOk": true,
+  "wroteDefaults": true,
+  "clampLogged": true,
+  "defaultsProbe": true,
+  "clampProbe": true,
+  "cleanConfigLog": true,
+  "configEntries": [
+    "ember_glow|type:float|default:0.5|range:0..1|side:common|restart:false",
+    "greeting|type:string|default:سلام از بلاکیا|range:any|side:client|restart:false",
+    "max_ember_blocks|type:int|default:8|range:1..64|side:common|restart:true",
+    "show_hints|type:bool|default:true|range:any|side:client|restart:false"
+  ],
+  "expectedEntries": [
+    "ember_glow|type:float|default:0.5|range:0..1|side:common|restart:false;greeting|type:string|default:سلام از بلاکیا|range:any|side:client|restart:false;max_ember_blocks|type:int|default:8|range:1..64|side:common|restart:true;show_hints|type:bool|default:true|range:any|side:client|restart:false"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "configLogLine": "[20:23:30] [main/INFO]: Blockia config: ember_glow|type:float|default:0.5|range:0..1|side:common|restart:false;greeting|type:string|default:سلام از بلاکیا|range:any|side:client|restart:false;max_ember_blocks|type:int|default:8|range:1..64|side:common|restart:true;show_hints|type:bool|default:true|range:any|side:client|restart:false"
+}

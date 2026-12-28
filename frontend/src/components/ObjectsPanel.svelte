@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'crop' | 'fluid' | 'command' | 'advancement' | 'dimension' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'crop' | 'fluid' | 'command' | 'advancement' | 'dimension' | 'config_key' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -47,6 +47,7 @@
     { id: 'command', label: 'دستورها' },
     { id: 'advancement', label: 'دستاوردها' },
     { id: 'dimension', label: 'بعدها' },
+    { id: 'config_key', label: 'تنظیمات' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -170,6 +171,7 @@
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return node.itemUuid;
     if (node.kind === 'tool_profile') return node.itemUuid;
+    if (node.kind === 'config_key') return node.key;
     return node.id;
   }
 
@@ -196,6 +198,7 @@
     if (node.kind === 'command') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'advancement') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'dimension') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'config_key') return node.nameFa || node.nameEn || node.key;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -258,6 +261,8 @@
         return 'دستاورد';
       case 'dimension':
         return 'بعد';
+      case 'config_key':
+        return 'تنظیم';
     }
   }
 
@@ -287,6 +292,7 @@
     else if (node.kind === 'command') app.open('commands');
     else if (node.kind === 'advancement') app.open('advancements');
     else if (node.kind === 'dimension') app.open('dimensions');
+    else if (node.kind === 'config_key') app.open('config');
   }
 
   async function createQuickModel() {
@@ -565,6 +571,8 @@
               <Icon name="advancement" size={22} />
             {:else if node.kind === 'dimension'}
               <Icon name="dimension" size={22} />
+            {:else if node.kind === 'config_key'}
+              <Icon name="config" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

@@ -668,6 +668,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Command(_) => "commands",
         Node::Advancement(_) => "advancements",
         Node::Dimension(_) => "dimensions",
+        Node::ConfigKey(_) => "config",
     }
 }
 
@@ -700,6 +701,7 @@ fn describe_node(node: &Node) -> String {
         Node::Command(c) => format!("command:{}", c.id),
         Node::Advancement(a) => format!("advancement:{}", a.id),
         Node::Dimension(d) => format!("dimension:{}", d.id),
+        Node::ConfigKey(c) => format!("config_key:{}", c.key),
     }
 }
 
@@ -1712,6 +1714,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "minY": d.min_y, "height": d.height, "logicalHeight": d.logical_height,
                 "generator": d.generator.as_str(), "topBlock": d.top_block,
                 "portalBlock": d.portal_block
+            }),
+            Node::ConfigKey(c) => json!({
+                "kind": "config_key", "uuid": c.uuid, "key": c.key,
+                "nameFa": c.name_fa, "valueType": c.value_type.as_str(),
+                "default": c.default_value, "min": c.min_value, "max": c.max_value,
+                "side": c.side.as_str(), "requiresRestart": c.requires_restart
             }),
         };
         nodes.push(value);

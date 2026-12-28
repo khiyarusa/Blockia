@@ -1427,3 +1427,49 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   classes/JSON, clean shutdown); screenshots `stage37-dimension-1280x800.png`,
   `stage37-dimension-1024x640.png`, `stage37-dimension-portal-1280x800.png`,
   `stage37-dimension-portal-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 38 — config system
+
+- `ConfigKeyNode` IR (snake_case key, fa/en label + comment, `ConfigValueType`
+  bool/int/float/string, default string, min/max range, `ConfigSide`
+  common/client, requires_restart) with `CreateConfigKey`,
+  `SetConfigKeyField` (`ConfigKeyFieldUpdate`: key/names/comments/type/default/
+  min/max/side/restart) and `RestoreConfigKeyState` commands (requires/ensures/
+  inverse, Persian labels); `config.rs` shared exact-field Persian validation
+  (`config.bad_key/key_conflict/secret_forbidden/default_invalid/
+  default_out_of_range`, `numeric.config_range/string_length`,
+  `config.missing_comment` warning), default normalization, typed JSON values,
+  summary and `Snapshot.configPreview` (type/default/range/side/restart Persian
+  labels, warnings, label/comment lang keys, one-key and all-defaults JSON
+  previews, in-game screen lines).
+- Codegen emits `config/ModConfig.java` (typed KEYS/TYPES/DEFAULTS/MINS/MAXS/
+  SUMMARY arrays, `FabricLoader` config path `config/<mod>.json`, Gson
+  load/save, default file write with log note, missing/wrong-type/out-of-range
+  clamping with `Blockia config clamped` warnings, `Blockia config:` summary
+  log, `get`/`keys`/`requiresRestart`), `config/BlockiaConfigProbe.java`
+  (active with `-Dblockia.bootProbe=true`, `/blockia_config_probe`
+  `defaults`/`clamp`), `client/ConfigScreen.java` (26.4.1 `Screen` rendering
+  title/labels/current values and restart markers) wired by
+  `FirecraftClient` via `ClientCommandRegistrationCallback` +
+  `ClientCommands.literal("blockia_config")` + `setScreenAndShow`, lang
+  `config.<mod>.<key>.label`/`.comment` + `config.<mod>.title`; golden
+  `golden/config-mod`.
+- `ConfigPanel.svelte`: key tabs, preview card with labels, warnings, simulated
+  `/blockia_config` screen lines and wrapped config/defaults JSON previews,
+  key/name/comment editors with Persian field errors, type picker with hints,
+  default/min/max values, common/client side select, restart checkbox, server/
+  client note, export list, create/duplicate/delete/undo; `Preview3D` lit
+  settings console with slider knobs/gears/restart beacon and
+  `getConfigVisual()`; `scripts/config-test.mjs`
+  (`screenshots/config-metrics.json` ok:true: fixture/export files+Java+lang+
+  APIs, 3D telemetry, human copy/key tabs/screen preview, all field edits+
+  undo, UI Persian rejects incl secret key, create defaults/warning/delete/
+  undo, 10 API rejects); boot harness probes defaults matching IR, summary
+  log, default file write and clamp result/log (`BootView.configOk`);
+  `scripts/config-boot-test.mjs` real headless Fabric 26.4.1 boot plus client
+  check compiled `ConfigScreen`/registration (`boot-logs/stage38-config-boot.json`/
+  `.log`, `stage38-config-client.json`: `configOk` true, clamp log, defaults
+  probe, cleanLog, classes in jar); screenshots
+  `stage38-config-1280x800.png`, `stage38-config-1024x640.png`,
+  `stage38-config-screen-1280x800.png`, `stage38-config-screen-1024x640.png`
+  in `screenshots/visual-report.json`.

@@ -2741,6 +2741,27 @@ fn validate_command(
     }
 }
 
+fn validate_config_key(
+    project: &ModProject,
+    config_key: &crate::ir::ConfigKeyNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::config::config_issues(project, config_key) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&config_key.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_dimension(
     project: &ModProject,
     dimension: &crate::ir::DimensionNode,
@@ -3136,6 +3157,9 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
     // --- Identity: uniqueness per registry kind -------------------------
     let mut registry_ids: BTreeMap<(&'static str, String), &str> = BTreeMap::new();
     for node in project.nodes.values() {
+        if matches!(node, Node::ConfigKey(_)) {
+            continue;
+        }
         let kind = node.kind_name();
         let id = node.registry_id().to_string();
         if !matches!(
@@ -3204,6 +3228,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
                 validate_advancement(project, advancement, &mut report)
             }
             Node::Dimension(dimension) => validate_dimension(project, dimension, &mut report),
+            Node::ConfigKey(config_key) => validate_config_key(project, config_key, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(

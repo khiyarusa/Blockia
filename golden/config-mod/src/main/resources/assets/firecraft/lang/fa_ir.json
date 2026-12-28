@@ -1,0 +1,14 @@
+{
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "config.firecraft.ember_glow.comment": "شدت نور و درخشش وسایل اخگری رو تنظیم می‌کنه.",
+  "config.firecraft.ember_glow.label": "درخشش اخگر",
+  "config.firecraft.greeting.comment": "پیامی که موقع باز کردن صفحهٔ تنظیمات نشون داده می‌شه.",
+  "config.firecraft.greeting.label": "پیام خوش‌آمد",
+  "config.firecraft.max_ember_blocks.comment": "سقف تعداد بلوک‌های اخگری که یک جا ساخته می‌شن.",
+  "config.firecraft.max_ember_blocks.label": "بیشترین بلوک اخگر",
+  "config.firecraft.show_hints.comment": "راهنماهای کوتاه توی صفحه‌ها رو نشون بده یا نه.",
+  "config.firecraft.show_hints.label": "نشون دادن راهنماها",
+  "config.firecraft.title": "تنظیمات",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!"
+}

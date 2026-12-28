@@ -1178,6 +1178,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_dimensions {
         calls.push_str("\t\tModDimensions.log();\n");
     }
+    let has_config = !project.config_keys().is_empty();
+    if has_config {
+        calls.push_str("\t\tModConfig.load();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1238,6 +1242,9 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_dimensions {
         imports.push_str(&format!("import {pkg}.registry.ModDimensions;\n"));
     }
+    if has_config {
+        imports.push_str(&format!("import {pkg}.config.ModConfig;\n"));
+    }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
     }
@@ -1277,11 +1284,13 @@ fn client_java(project: &ModProject) -> String {
     let guis = project.guis();
     let machines = project.machines();
     let fluids = project.fluids();
+    let config_keys = project.config_keys();
     if mobs.is_empty()
         && particles.is_empty()
         && guis.is_empty()
         && machines.is_empty()
         && fluids.is_empty()
+        && config_keys.is_empty()
     {
         return format!(
             "package {pkg}.client;\n\n\
@@ -1321,6 +1330,12 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
     if !fluids.is_empty() {
         imports.push_str(&format!("import {pkg}.registry.ModFluids;\n"));
         imports.push_str("import net.minecraft.client.renderer.block.FluidModel;\nimport net.minecraft.client.resources.model.sprite.Material;\nimport net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;\n");
+    }
+    if !config_keys.is_empty() {
+        imports.push_str(
+            "import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;\n",
+        );
+        imports.push_str("import net.fabricmc.fabric.api.client.command.v2.ClientCommands;\n");
     }
     let mut body = String::new();
     for mob in &mobs {
@@ -1371,6 +1386,11 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
                 "\t\tMenuScreens.register(screenRegistry, ModMachines.{field}_MENU, {cls}Screen::new);\n"
             ));
         }
+    }
+    if !config_keys.is_empty() {
+        body.push_str(
+            "\t\tClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(ClientCommands.literal(\"blockia_config\").executes(context -> { net.minecraft.client.Minecraft.getInstance().setScreenAndShow(new ConfigScreen()); return 1; })));\n",
+        );
     }
     let annot = if guis.is_empty() && machines.is_empty() {
         ""
@@ -2243,6 +2263,22 @@ fn lang_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
             fa.insert(key, serde_json::Value::String(fa_text));
         }
     }
+    for config_key in project.config_keys() {
+        for (key, fa_text, en_text) in crate::config::config_lang_entries(project, config_key) {
+            en.insert(key.clone(), serde_json::Value::String(en_text));
+            fa.insert(key, serde_json::Value::String(fa_text));
+        }
+    }
+    if !project.config_keys().is_empty() {
+        en.insert(
+            format!("config.{}.title", project.meta.mod_id),
+            serde_json::Value::String("Config".to_string()),
+        );
+        fa.insert(
+            format!("config.{}.title", project.meta.mod_id),
+            serde_json::Value::String("تنظیمات".to_string()),
+        );
+    }
     let mut files = BTreeMap::new();
     files.insert(
         format!("assets/{mod_id}/lang/en_us.json"),
@@ -2286,6 +2322,9 @@ fn fabric_mod_json(project: &ModProject) -> Vec<u8> {
     let mut main_entrypoints = vec![format!("{pkg}.{main}")];
     if !project.advancements().is_empty() {
         main_entrypoints.push(format!("{pkg}.boot.BlockiaBootProbe"));
+    }
+    if !project.config_keys().is_empty() {
+        main_entrypoints.push(format!("{pkg}.config.BlockiaConfigProbe"));
     }
     obj.insert(
         "entrypoints".into(),
@@ -2509,6 +2548,15 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
             "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
             "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if !project.config_keys().is_empty() {
+        for api in [
+            "`com.google.gson` — read/write the runtime `config/<mod>.json` file with typed defaults and clamped values",
+            "`net.fabricmc.loader.api.FabricLoader` — locate the game config directory for the generated config file",
+            "`net.minecraft.client.gui.screens.Screen`, `net.minecraft.client.Minecraft.setScreenAndShow` + `ClientCommandRegistrationCallback` — in-game `/blockia_config` screen",
         ] {
             apis.push(api.to_string());
         }
@@ -5458,6 +5506,20 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             );
         }
     }
+    if !project.config_keys().is_empty() {
+        files.insert(
+            format!("{mod_path}/config/ModConfig.java"),
+            mod_config_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{mod_path}/config/BlockiaConfigProbe.java"),
+            config_probe_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{client_path}/ConfigScreen.java"),
+            config_screen_java(project).into_bytes(),
+        );
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -5727,6 +5789,369 @@ public final class ModDimensions {{\n\
 }}\n",
         entries.join(", ")
     )
+}
+
+fn mod_config_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let main = main_class(&project.meta.mod_id);
+    let mod_id = &project.meta.mod_id;
+    let keys: Vec<&crate::ir::ConfigKeyNode> = project.config_keys();
+    let str_array = |vals: Vec<String>| -> String {
+        vals.iter()
+            .map(|v| format!("\"{}\"", escape_java_string(v)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let key_list = str_array(keys.iter().map(|k| k.key.trim().to_string()).collect());
+    let type_list = str_array(
+        keys.iter()
+            .map(|k| k.value_type.as_str().to_string())
+            .collect(),
+    );
+    let default_list = str_array(
+        keys.iter()
+            .map(|k| crate::config::config_default_normalized(k))
+            .collect(),
+    );
+    let min_list = keys
+        .iter()
+        .map(|k| format!("{}", k.min_value))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let max_list = keys
+        .iter()
+        .map(|k| format!("{}", k.max_value))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let summary_list = str_array(
+        keys.iter()
+            .map(|k| crate::config::config_summary(k))
+            .collect(),
+    );
+    let template = r#"package __PKG__.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
+import __PKG__.__MAIN__;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/** Generated config file manager: typed defaults, ranges and clamp logging. */
+public final class ModConfig {
+	private ModConfig() {}
+
+	public static final String[] KEYS = { __KEYS__ };
+	public static final String[] TYPES = { __TYPES__ };
+	public static final String[] DEFAULTS = { __DEFAULTS__ };
+	public static final double[] MINS = { __MINS__ };
+	public static final double[] MAXS = { __MAXS__ };
+	public static final String[] SUMMARY = { __SUMMARY__ };
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static final Map<String, String> VALUES = new LinkedHashMap<>();
+
+	public static Path configPath() {
+		return FabricLoader.getInstance().getConfigDir().resolve("__MODID__.json");
+	}
+
+	public static String[] keys() {
+		return KEYS;
+	}
+
+	public static String get(String key) {
+		return VALUES.getOrDefault(key, "");
+	}
+
+	public static boolean requiresRestart(String key) {
+		for (int i = 0; i < KEYS.length; i++) {
+			if (KEYS[i].equals(key)) {
+				return SUMMARY[i].contains("restart:true");
+			}
+		}
+		return false;
+	}
+
+	private static void clampLog(int index, String from, String to) {
+		__MAIN__.LOGGER.warn("Blockia config clamped {} from {} to {}", KEYS[index], from, to);
+	}
+
+	private static String trimFloat(double v) {
+		if (Math.abs(v - Math.rint(v)) < 1e-4) {
+			return String.valueOf((long) Math.rint(v));
+		}
+		String s = String.format(Locale.ROOT, "%.3f", v);
+		s = s.replaceAll("0+$", "");
+		s = s.replaceAll("\\.$", "");
+		return s;
+	}
+
+	private static String normalize(int i, JsonObject obj) {
+		String type = TYPES[i];
+		String def = DEFAULTS[i];
+		JsonElement elem = obj.get(KEYS[i]);
+		String raw = elem == null || elem.isJsonNull() ? null : (elem.isJsonPrimitive() ? elem.getAsString() : null);
+		if ("bool".equals(type)) {
+			if (raw == null) {
+				clampLog(i, "(missing)", def);
+				return def;
+			}
+			if (raw.equalsIgnoreCase("true") || raw.equalsIgnoreCase("false")) {
+				return raw.toLowerCase(Locale.ROOT);
+			}
+			clampLog(i, raw, def);
+			return def;
+		}
+		if ("int".equals(type)) {
+			if (raw == null) {
+				clampLog(i, "(missing)", def);
+				return def;
+			}
+			long v;
+			try {
+				v = Long.parseLong(raw.trim());
+			} catch (Exception e) {
+				clampLog(i, raw, def);
+				return def;
+			}
+			long min = Math.round(MINS[i]);
+			long max = Math.round(MAXS[i]);
+			long clamped = Math.max(min, Math.min(max, v));
+			if (clamped != v) {
+				clampLog(i, raw, String.valueOf(clamped));
+			}
+			return String.valueOf(clamped);
+		}
+		if ("float".equals(type)) {
+			if (raw == null) {
+				clampLog(i, "(missing)", def);
+				return def;
+			}
+			double v;
+			try {
+				v = Double.parseDouble(raw.trim());
+			} catch (Exception e) {
+				clampLog(i, raw, def);
+				return def;
+			}
+			double clamped = Math.max(MINS[i], Math.min(MAXS[i], v));
+			String out = trimFloat(clamped);
+			if (Math.abs(clamped - v) > 1e-9) {
+				clampLog(i, raw, out);
+			}
+			return out;
+		}
+		if (elem == null || elem.isJsonNull()) {
+			clampLog(i, "(missing)", def);
+			return def;
+		}
+		if (!elem.isJsonPrimitive() || !elem.getAsJsonPrimitive().isString()) {
+			clampLog(i, raw == null ? "?" : raw, def);
+			return def;
+		}
+		return elem.getAsString();
+	}
+
+	public static void save() {
+		try {
+			Path path = configPath();
+			if (path.getParent() != null) {
+				Files.createDirectories(path.getParent());
+			}
+			JsonObject out = new JsonObject();
+			for (int i = 0; i < KEYS.length; i++) {
+				String value = VALUES.getOrDefault(KEYS[i], DEFAULTS[i]);
+				String type = TYPES[i];
+				if ("bool".equals(type)) {
+					out.addProperty(KEYS[i], Boolean.parseBoolean(value));
+				} else if ("int".equals(type)) {
+					out.addProperty(KEYS[i], Long.parseLong(value));
+				} else if ("float".equals(type)) {
+					out.addProperty(KEYS[i], Double.parseDouble(value));
+				} else {
+					out.addProperty(KEYS[i], value);
+				}
+			}
+			Files.writeString(path, GSON.toJson(out) + "\n", StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			__MAIN__.LOGGER.warn("Blockia config save failed: {}", e.getMessage());
+		}
+	}
+
+	public static void load() {
+		VALUES.clear();
+		for (int i = 0; i < KEYS.length; i++) {
+			VALUES.put(KEYS[i], DEFAULTS[i]);
+		}
+		try {
+			Path path = configPath();
+			if (!Files.exists(path)) {
+				save();
+				__MAIN__.LOGGER.info("Blockia config wrote defaults: {}", path.getFileName());
+			} else {
+				String text = Files.readString(path, StandardCharsets.UTF_8);
+				JsonElement parsed = JsonParser.parseString(text);
+				JsonObject obj = parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
+				for (int i = 0; i < KEYS.length; i++) {
+					VALUES.put(KEYS[i], normalize(i, obj));
+				}
+				save();
+			}
+		} catch (Exception e) {
+			__MAIN__.LOGGER.warn("Blockia config load failed, using defaults: {}", e.getMessage());
+		}
+		__MAIN__.LOGGER.info("Blockia config: {}", SUMMARY.length == 0 ? "(none)" : String.join(";", SUMMARY));
+		__MAIN__.LOGGER.info("Blockia config loaded {} keys", KEYS.length);
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__MAIN__", &main)
+        .replace("__MODID__", mod_id)
+        .replace("__KEYS__", &key_list)
+        .replace("__TYPES__", &type_list)
+        .replace("__DEFAULTS__", &default_list)
+        .replace("__MINS__", &min_list)
+        .replace("__MAXS__", &max_list)
+        .replace("__SUMMARY__", &summary_list)
+}
+
+fn config_probe_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let keys: Vec<&crate::ir::ConfigKeyNode> = project.config_keys();
+    let mut writes = String::new();
+    for key in &keys {
+        let k = escape_java_string(key.key.trim());
+        match key.value_type {
+            crate::ir::ConfigValueType::Bool => {
+                writes.push_str(&format!("\t\tobj.addProperty(\"{k}\", \"notabool\");\n"));
+            }
+            crate::ir::ConfigValueType::Int => {
+                let bad = key.max_value.round() as i64 + 1000;
+                writes.push_str(&format!("\t\tobj.addProperty(\"{k}\", {bad}L);\n"));
+            }
+            crate::ir::ConfigValueType::Float => {
+                let bad = key.max_value + 100.0;
+                writes.push_str(&format!("\t\tobj.addProperty(\"{k}\", {bad}D);\n"));
+            }
+            crate::ir::ConfigValueType::String => {
+                writes.push_str(&format!("\t\tobj.addProperty(\"{k}\", 12345);\n"));
+            }
+        }
+    }
+    let template = r#"package __PKG__.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.network.chat.Component;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Boot-test probe (active only with -Dblockia.bootProbe=true) for config defaults and clamping. */
+public final class BlockiaConfigProbe implements ModInitializer {
+	@Override
+	public void onInitialize() {
+		if (!Boolean.getBoolean("blockia.bootProbe")) {
+			return;
+		}
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+			dispatcher.register(Commands.literal("blockia_config_probe")
+				.then(Commands.argument("action", StringArgument.word())
+					.executes(ctx -> {
+						String action = StringArgument.getString(ctx, "action");
+						boolean clamp = "clamp".equals(action);
+						if (clamp) {
+							writeInvalid();
+							ModConfig.load();
+						}
+						StringBuilder sb = new StringBuilder("Blockia config ");
+						sb.append(clamp ? "clamped values " : "values ");
+						String[] keys = ModConfig.keys();
+						for (int i = 0; i < keys.length; i++) {
+							if (i > 0) {
+								sb.append(';');
+							}
+							sb.append(keys[i]).append('=').append(ModConfig.get(keys[i]));
+						}
+						ctx.getSource().sendSystemMessage(Component.literal(sb.toString()));
+						return 1;
+					}))));
+	}
+
+	private static void writeInvalid() {
+		JsonObject obj = new JsonObject();
+__WRITES__
+		try {
+			Path path = ModConfig.configPath();
+			if (path.getParent() != null) {
+				Files.createDirectories(path.getParent());
+			}
+			Files.writeString(path, new GsonBuilder().setPrettyPrinting().create().toJson(obj), StandardCharsets.UTF_8);
+		} catch (Exception e) {
+			// Ignore, ModConfig.load will fall back to defaults if the file cannot be written.
+		}
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__WRITES__", &writes.trim_end_matches('\n'))
+}
+
+fn config_screen_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let mod_id = &project.meta.mod_id;
+    let template = r#"package __PKG__.client;
+
+import __PKG__.config.ModConfig;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/** Generated in-game config screen, opened with the client command /blockia_config. */
+public class ConfigScreen extends Screen {
+	public ConfigScreen() {
+		super(Component.translatable("config.__MODID__.title"));
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
+		graphics.text(this.font, this.title, 16, 16, 0xffffff, false);
+		graphics.text(this.font, Component.literal("/blockia_config"), 16, 28, 0x9c7bff, false);
+		int y = 44;
+		for (String key : ModConfig.keys()) {
+			Component label = Component.translatable("config.__MODID__." + key + ".label");
+			String line = label.getString() + " : " + ModConfig.get(key) + (ModConfig.requiresRestart(key) ? " (restart)" : "");
+			graphics.text(this.font, Component.literal(line), 16, y, 0xdddddd, false);
+			y += 14;
+		}
+	}
+
+	@Override
+	public boolean isPauseScreen() {
+		return false;
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__MODID__", mod_id)
 }
 
 fn fluid_class_name(path: &str) -> String {
@@ -8671,6 +9096,76 @@ mod tests {
             !plain
                 .keys()
                 .any(|k| k.contains("ModDimensions") || k.contains("dimension/"))
+        );
+    }
+
+    #[test]
+    fn config_project_matches_committed_golden_sources() {
+        let project = crate::fixture::config_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/config-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing config golden {path}"));
+            assert_eq!(&actual, bytes, "config golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn config_project_generates_manager_probe_screen_and_lang() {
+        let project = crate::fixture::config_project();
+        let files = project_files(&project).expect("config files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let cfg = get("src/main/java/com/blockia/firecraft/config/ModConfig.java");
+        assert!(cfg.contains("configPath()"));
+        assert!(cfg.contains("\"ember_glow\""));
+        assert!(cfg.contains("\"0.5\""));
+        assert!(cfg.contains("Blockia config clamped"));
+        assert!(cfg.contains("Blockia config:"));
+        assert!(cfg.contains("Blockia config wrote defaults"));
+        assert!(
+            cfg.contains("FabricLoader.getInstance().getConfigDir().resolve(\"firecraft.json\")")
+        );
+        assert!(cfg.contains("GsonBuilder"));
+        let probe = get("src/main/java/com/blockia/firecraft/config/BlockiaConfigProbe.java");
+        assert!(probe.contains("blockia_config_probe"));
+        assert!(probe.contains("notabool"));
+        assert!(probe.contains("Blockia config clamped values"));
+        let screen = get("src/client/java/com/blockia/firecraft/client/ConfigScreen.java");
+        assert!(screen.contains("public class ConfigScreen extends Screen"));
+        assert!(screen.contains("ModConfig.keys()"));
+        assert!(screen.contains("config.firecraft.title"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("ClientCommandRegistrationCallback.EVENT.register"));
+        assert!(client.contains("blockia_config"));
+        assert!(client.contains("new ConfigScreen()"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModConfig.load();"));
+        let fmj = get("src/main/resources/fabric.mod.json");
+        assert!(fmj.contains("com.blockia.firecraft.config.BlockiaConfigProbe"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("config.firecraft.ember_glow.label"));
+        assert!(fa.contains("درخشش اخگر"));
+        assert!(en.contains("config.firecraft.show_hints.comment"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        let plain = project_files(&crate::fixture::slice_project()).unwrap();
+        assert!(
+            !plain
+                .keys()
+                .any(|k| k.contains("ModConfig") || k.contains("ConfigScreen"))
         );
     }
 }

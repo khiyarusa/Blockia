@@ -102,6 +102,14 @@
   let dimensionParts = 0;
   let dimensionPortalMat: THREE.MeshStandardMaterial | null = null;
   let dimensionOrb: THREE.Mesh | null = null;
+  let configActive = false;
+  let configGroup: THREE.Group | null = null;
+  let configKey = '';
+  let configType = '';
+  let configSide = '';
+  let configRestart = false;
+  let configRange = 0;
+  let configParts = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -344,6 +352,14 @@
     dimensionParts = 0;
     dimensionPortalMat = null;
     dimensionOrb = null;
+    configActive = false;
+    configGroup = null;
+    configKey = '';
+    configType = '';
+    configSide = '';
+    configRestart = false;
+    configRange = 0;
+    configParts = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -1157,6 +1173,91 @@
     return group;
   }
 
+  function buildConfigVisual(cfg: Extract<Node, { kind: 'config_key' }>): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.42, 0.18, 36),
+      new THREE.MeshStandardMaterial({ color: 0x252b2a, roughness: 0.85, metalness: 0.15 })
+    );
+    base.position.y = 0.18;
+    base.receiveShadow = true;
+    group.add(base);
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.95, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x2a3331, roughness: 0.5, metalness: 0.35 })
+    );
+    panel.position.y = 0.95;
+    panel.rotation.y = 0.22;
+    panel.castShadow = true;
+    group.add(panel);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.22, 0.66),
+      new THREE.MeshStandardMaterial({
+        color: 0x0c1915,
+        emissive: 0x3ad6a0,
+        emissiveIntensity: 0.4,
+        roughness: 0.25,
+        metalness: 0.05
+      })
+    );
+    screen.position.set(0.06, 0.96, 0.14);
+    screen.rotation.y = 0.22;
+    group.add(screen);
+    const sliderCount = 3;
+    const sliderMat = new THREE.MeshStandardMaterial({
+      color: 0x9ff5d4,
+      emissive: 0x4dffbf,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+      metalness: 0.15
+    });
+    for (let i = 0; i < sliderCount; i += 1) {
+      const track = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.035, 0.04), sliderMat);
+      const x = -0.24 + 0.22 * ((i * 53) % 3);
+      track.position.set(x, 1.12 - i * 0.17, 0.27);
+      track.rotation.y = 0.22;
+      group.add(track);
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.07), sliderMat);
+      knob.position.set(-0.55 + 0.35 * i, 1.12 - i * 0.17, 0.28);
+      knob.rotation.y = 0.22;
+      group.add(knob);
+    }
+    const gearMat = new THREE.MeshStandardMaterial({
+      color: 0xffd166,
+      emissive: 0xffb84d,
+      emissiveIntensity: 0.4,
+      roughness: 0.35,
+      metalness: 0.55
+    });
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.7, 0.13), gearMat);
+      post.position.set(side * 0.78, 0.72, -0.1);
+      group.add(post);
+    }
+    if (cfg.requiresRestart) {
+      const warnMat = new THREE.MeshStandardMaterial({
+        color: 0xff6b6b,
+        emissive: 0xff6b6b,
+        emissiveIntensity: 0.5,
+        roughness: 0.35,
+        metalness: 0.2
+      });
+      const beacon = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 6), warnMat);
+      beacon.position.set(0.88, 1.62, -0.1);
+      group.add(beacon);
+    }
+    configActive = true;
+    configGroup = group;
+    configKey = cfg.key;
+    configType = cfg.valueType;
+    configSide = cfg.side;
+    configRestart = cfg.requiresRestart;
+    configRange = Number(cfg.maxValue) - Number(cfg.minValue);
+    configParts = group.children.length;
+    group.position.y = -0.04;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1475,6 +1576,17 @@
       if (accentLight) {
         accentLight.intensity = 1.3;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.skyColor) ? node.skyColor : '#78a7ff');
+      }
+      return;
+    }
+
+    if (node.kind === 'config_key') {
+      const visual = buildConfigVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.25;
+        accentLight.color.set(node.requiresRestart ? 0xff8f8f : 0x4dffbf);
       }
       return;
     }
@@ -2066,6 +2178,15 @@
         generator: dimensionGenerator,
         parts: dimensionParts
       }),
+      getConfigVisual: () => ({
+        active: configActive,
+        key: configKey,
+        valueType: configType,
+        side: configSide,
+        requiresRestart: configRestart,
+        range: configRange,
+        parts: configParts
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -2348,6 +2469,10 @@
           if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
         }
         fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
+      }
+      if (configActive && configGroup) {
+        configGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.14;
+        configGroup.position.y = -0.04 + Math.sin(elapsed * 1.3) * 0.02;
       }
       if (dimensionActive && dimensionGroup) {
         dimensionGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.14;

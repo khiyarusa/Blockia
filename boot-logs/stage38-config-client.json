@@ -1,0 +1,11 @@
+{
+  "clientCheck": {
+    "configScreenSource": true,
+    "configScreenCompiled": true,
+    "clientRegistration": true,
+    "clientCompiled": true,
+    "defaultsMatchIr": true,
+    "probeSource": true
+  },
+  "ok": true
+}

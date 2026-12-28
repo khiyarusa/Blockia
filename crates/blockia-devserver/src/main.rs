@@ -77,6 +77,7 @@ fn main() {
     let mut command_demo = false;
     let mut advancement_demo = false;
     let mut dimension_demo = false;
+    let mut config_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -169,6 +170,9 @@ fn main() {
             "--dimension-demo" => {
                 dimension_demo = true;
             }
+            "--config-demo" => {
+                config_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -181,7 +185,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if dimension_demo {
+    let mut bridge = if config_demo {
+        Bridge::new_config_demo()
+    } else if dimension_demo {
         Bridge::new_dimension_demo()
     } else if advancement_demo {
         Bridge::new_advancement_demo()

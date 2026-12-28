@@ -1,0 +1,14 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "config.firecraft.ember_glow.comment": "Controls how bright ember items glow.",
+  "config.firecraft.ember_glow.label": "Ember Glow",
+  "config.firecraft.greeting.comment": "Message shown at the top of the config screen.",
+  "config.firecraft.greeting.label": "Greeting",
+  "config.firecraft.max_ember_blocks.comment": "Upper bound for ember block stacks.",
+  "config.firecraft.max_ember_blocks.label": "Max Ember Blocks",
+  "config.firecraft.show_hints.comment": "Show short hints across screens.",
+  "config.firecraft.show_hints.label": "Show Hints",
+  "config.firecraft.title": "Config",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!"
+}

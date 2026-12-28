@@ -19,6 +19,7 @@ pub mod bus;
 pub mod codegen;
 pub mod command;
 pub mod command_tree;
+pub mod config;
 pub mod crop;
 pub mod dimension;
 pub mod effect;

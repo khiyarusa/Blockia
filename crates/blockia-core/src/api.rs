@@ -124,6 +124,7 @@ pub struct BootView {
     pub commands_ok: bool,
     pub advancements_ok: bool,
     pub dimensions_ok: bool,
+    pub config_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -246,6 +247,8 @@ pub struct Snapshot {
         std::collections::BTreeMap<String, crate::advancement::AdvancementPreview>,
     /// Derived dimension type/portal/JSON preview per dimension uuid (view only).
     pub dimension_preview: std::collections::BTreeMap<String, crate::dimension::DimensionPreview>,
+    /// Derived config key/type/range/screen preview per config key uuid (view only).
+    pub config_preview: std::collections::BTreeMap<String, crate::config::ConfigPreview>,
     pub last_error: Option<BusError>,
 }
 

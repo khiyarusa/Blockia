@@ -421,6 +421,22 @@ pub enum DimensionFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ConfigKeyFieldUpdate {
+    Key(String),
+    NameFa(String),
+    NameEn(String),
+    CommentFa(String),
+    CommentEn(String),
+    ValueType(crate::ir::ConfigValueType),
+    DefaultValue(String),
+    MinValue(f64),
+    MaxValue(f64),
+    Side(crate::ir::ConfigSide),
+    RequiresRestart(bool),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -795,6 +811,20 @@ pub enum Command {
     /// Internal inverse patch: restore a dimension verbatim.
     RestoreDimensionState {
         dimension: crate::ir::DimensionNode,
+    },
+    CreateConfigKey {
+        key: String,
+        name_fa: String,
+        name_en: String,
+        value_type: Option<crate::ir::ConfigValueType>,
+    },
+    SetConfigKeyField {
+        uuid: String,
+        update: ConfigKeyFieldUpdate,
+    },
+    /// Internal inverse patch: restore a config key verbatim.
+    RestoreConfigKeyState {
+        config_key: crate::ir::ConfigKeyNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1675,6 +1705,35 @@ impl Command {
                 label_fa: "بعد برگشت",
                 requires: vec!["dimension uuid matches"],
                 ensures: vec!["exact previous dimension restored"],
+            },
+            Command::CreateConfigKey { .. } => CommandSpec {
+                name_en: "CreateConfigKey",
+                label_fa: "تنظیم ساخته شد",
+                requires: vec![
+                    "lowercase snake key unique among config keys",
+                    "no secret-like key names (secrets never live in config files)",
+                    "type-valid default within range",
+                ],
+                ensures: vec![
+                    "config key node exists with safe defaults",
+                    "inverse deletes config key",
+                ],
+            },
+            Command::SetConfigKeyField { .. } => CommandSpec {
+                name_en: "SetConfigKeyField",
+                label_fa: "تنظیم کانفیگ عوض شد",
+                requires: vec![
+                    "config key exists",
+                    "key valid, unique and not secret-like",
+                    "range/default/type consistent",
+                ],
+                ensures: vec!["config key updated", "inverse restores previous config key"],
+            },
+            Command::RestoreConfigKeyState { .. } => CommandSpec {
+                name_en: "RestoreConfigKeyState",
+                label_fa: "تنظیم کانفیگ برگشت",
+                requires: vec!["config key uuid matches"],
+                ensures: vec!["exact previous config key restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2704,6 +2763,46 @@ impl Command {
             }
             Command::RestoreDimensionState { dimension } => {
                 format!("بعد «{}» برگشت", dimension.display_name())
+            }
+            Command::CreateConfigKey {
+                name_fa,
+                name_en,
+                key,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        key.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("تنظیم «{name}» ساخته شد")
+            }
+            Command::SetConfigKeyField { uuid, update } => {
+                let name = project
+                    .config_key(uuid)
+                    .map(|c| c.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ConfigKeyFieldUpdate::Key(_) => "کلید انگلیسی",
+                    ConfigKeyFieldUpdate::NameFa(_) => "اسم فارسی",
+                    ConfigKeyFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    ConfigKeyFieldUpdate::CommentFa(_) => "توضیح فارسی",
+                    ConfigKeyFieldUpdate::CommentEn(_) => "توضیح انگلیسی",
+                    ConfigKeyFieldUpdate::ValueType(_) => "نوع مقدار",
+                    ConfigKeyFieldUpdate::DefaultValue(_) => "مقدار پیش‌فرض",
+                    ConfigKeyFieldUpdate::MinValue(_) => "کمترین مقدار",
+                    ConfigKeyFieldUpdate::MaxValue(_) => "بیشترین مقدار",
+                    ConfigKeyFieldUpdate::Side(_) => "سمت (مشترک یا بازیکن)",
+                    ConfigKeyFieldUpdate::RequiresRestart(_) => "نیاز به ری‌استارت",
+                };
+                format!("{field} تنظیم «{name}» عوض شد")
+            }
+            Command::RestoreConfigKeyState { config_key } => {
+                format!("تنظیم «{}» برگشت", config_key.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

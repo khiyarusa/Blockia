@@ -1758,6 +1758,103 @@ pub fn dimension_project() -> ModProject {
     project
 }
 
+pub fn config_project() -> ModProject {
+    let mut project = slice_project();
+    use crate::ir::{ConfigKeyNode, ConfigSide, ConfigValueType};
+    let key = |uuid: &str,
+               key: &str,
+               name_fa: &str,
+               name_en: &str,
+               comment_fa: &str,
+               comment_en: &str,
+               value_type: ConfigValueType,
+               default_value: &str,
+               min_value: f64,
+               max_value: f64,
+               side: ConfigSide,
+               requires_restart: bool|
+     -> ConfigKeyNode {
+        ConfigKeyNode {
+            uuid: uuid.to_string(),
+            key: key.to_string(),
+            name_fa: name_fa.to_string(),
+            name_en: name_en.to_string(),
+            comment_fa: comment_fa.to_string(),
+            comment_en: comment_en.to_string(),
+            value_type,
+            default_value: default_value.to_string(),
+            min_value,
+            max_value,
+            side,
+            requires_restart,
+        }
+    };
+    let keys = vec![
+        key(
+            "c9999999-9999-4999-8999-999999999991",
+            "ember_glow",
+            "درخشش اخگر",
+            "Ember Glow",
+            "شدت نور و درخشش وسایل اخگری رو تنظیم می‌کنه.",
+            "Controls how bright ember items glow.",
+            ConfigValueType::Float,
+            "0.5",
+            0.0,
+            1.0,
+            ConfigSide::Common,
+            false,
+        ),
+        key(
+            "c9999999-9999-4999-8999-999999999992",
+            "greeting",
+            "پیام خوش‌آمد",
+            "Greeting",
+            "پیامی که موقع باز کردن صفحهٔ تنظیمات نشون داده می‌شه.",
+            "Message shown at the top of the config screen.",
+            ConfigValueType::String,
+            "سلام از بلاکیا",
+            0.0,
+            0.0,
+            ConfigSide::Client,
+            false,
+        ),
+        key(
+            "c9999999-9999-4999-8999-999999999993",
+            "max_ember_blocks",
+            "بیشترین بلوک اخگر",
+            "Max Ember Blocks",
+            "سقف تعداد بلوک‌های اخگری که یک جا ساخته می‌شن.",
+            "Upper bound for ember block stacks.",
+            ConfigValueType::Int,
+            "8",
+            1.0,
+            64.0,
+            ConfigSide::Common,
+            true,
+        ),
+        key(
+            "c9999999-9999-4999-8999-999999999994",
+            "show_hints",
+            "نشون دادن راهنماها",
+            "Show Hints",
+            "راهنماهای کوتاه توی صفحه‌ها رو نشون بده یا نه.",
+            "Show short hints across screens.",
+            ConfigValueType::Bool,
+            "true",
+            0.0,
+            1.0,
+            ConfigSide::Client,
+            false,
+        ),
+    ];
+    for node in keys {
+        project
+            .nodes
+            .insert(node.uuid.clone(), Node::ConfigKey(node));
+    }
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

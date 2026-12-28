@@ -1,0 +1,111 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "codeOk": true,
+    "langOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "switchOk": true,
+  "nameFaOk": true,
+  "nameFaUndoOk": true,
+  "nameEnOk": true,
+  "commentOk": true,
+  "commentUndoOk": true,
+  "defaultOk": true,
+  "defaultUndoOk": true,
+  "minOk": true,
+  "minUndoOk": true,
+  "maxOk": true,
+  "maxUndoOk": true,
+  "sideOk": true,
+  "sideUndoOk": true,
+  "restartOk": true,
+  "restartUndoOk": true,
+  "keyOk": true,
+  "keyUndoOk": true,
+  "typeOk": true,
+  "typeUndoOk": true,
+  "uiKeyOk": true,
+  "uiSecretOk": true,
+  "uiDefaultOk": true,
+  "uiRangeOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلید تنظیم فقط حرف کوچیک انگلیسی، عدد و _ می‌گیره و باید با حرف شروع بشه (حداکثر ۳۲ حرف)."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلیدهای حساس مثل رمز و توکن نباید توی فایل تنظیمات ذخیره بشن؛ اسم تنظیم رو عوض کن."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلید تنظیم «show_hints» دو بار استفاده شده؛ یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "defaultValue",
+      "ok": true,
+      "gotField": "defaultValue",
+      "msg": "مقدار پیش‌فرض این تنظیم باید عدد باشه (مثل 0.5)."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "defaultValue",
+      "ok": true,
+      "gotField": "defaultValue",
+      "msg": "مقدار پیش‌فرض باید بین 0 تا 1 باشه."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "minValue",
+      "ok": true,
+      "gotField": "minValue",
+      "msg": "کمترین مقدار تنظیم نباید از بیشترین مقدار بیشتر باشه."
+    },
+    {
+      "cmd": "CreateConfigKey",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلید تنظیم «ember_glow» از قبل هست؛ یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateConfigKey",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلیدهای حساس مثل رمز و توکن نباید توی فایل تنظیمات ذخیره بشن؛ اسم تنظیم رو عوض کن."
+    },
+    {
+      "cmd": "CreateConfigKey",
+      "field": "key",
+      "ok": true,
+      "gotField": "key",
+      "msg": "کلید تنظیم فقط حرف کوچیک انگلیسی، عدد و _ می‌گیره و باید با حرف شروع بشه (حداکثر ۳۲ حرف)."
+    },
+    {
+      "cmd": "SetConfigKeyField",
+      "field": "defaultValue",
+      "ok": true,
+      "gotField": "defaultValue",
+      "msg": "مقدار پیش‌فرض این تنظیم باید true یا false باشه."
+    }
+  ]
+}

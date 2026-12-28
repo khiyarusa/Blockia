@@ -9,21 +9,21 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, AdvancementFieldUpdate, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command,
-    CommandFieldUpdate, CreativeTabFieldUpdate, CropFieldUpdate, DimensionFieldUpdate,
-    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate,
-    GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate,
-    ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate,
-    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    CommandFieldUpdate, ConfigKeyFieldUpdate, CreativeTabFieldUpdate, CropFieldUpdate,
+    DimensionFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate,
+    FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate,
+    MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
+    ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
-    BlockTool, CommandNode, CreativeTabNode, CropNode, DimensionNode, EffectNode, EnchantSlot,
-    EnchantmentNode, FeatureNode, FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode,
-    LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior,
-    MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode,
-    RecipeType, SoundCategory, SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry,
-    TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path,
-    validate_registry_id,
+    BlockTool, CommandNode, ConfigKeyNode, CreativeTabNode, CropNode, DimensionNode, EffectNode,
+    EnchantSlot, EnchantmentNode, FeatureNode, FluidNode, FoodEffect, FoodProfileNode,
+    GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
+    MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node,
+    ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup,
+    StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier,
+    canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -455,6 +455,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "command" => "دستور",
         "advancement" => "دستاورد",
         "dimension" => "بعد",
+        "config_key" => "تنظیمات",
         _ => "شیء",
     }
 }
@@ -1041,6 +1042,39 @@ fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
         FluidFieldUpdate::FrameTicks(v) => fluid.frame_ticks = *v,
         FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
         FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
+    }
+}
+
+fn validate_config_key_core(
+    project: &ModProject,
+    config_key: &ConfigKeyNode,
+) -> Result<(), BusError> {
+    if let Some(issue) = crate::config::config_issues(project, config_key)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_config_key_update(config_key: &mut ConfigKeyNode, update: &ConfigKeyFieldUpdate) {
+    match update {
+        ConfigKeyFieldUpdate::Key(v) => config_key.key = v.trim().to_string(),
+        ConfigKeyFieldUpdate::NameFa(v) => config_key.name_fa = v.trim().to_string(),
+        ConfigKeyFieldUpdate::NameEn(v) => config_key.name_en = v.trim().to_string(),
+        ConfigKeyFieldUpdate::CommentFa(v) => config_key.comment_fa = v.trim().to_string(),
+        ConfigKeyFieldUpdate::CommentEn(v) => config_key.comment_en = v.trim().to_string(),
+        ConfigKeyFieldUpdate::ValueType(v) => config_key.value_type = *v,
+        ConfigKeyFieldUpdate::DefaultValue(v) => config_key.default_value = v.trim().to_string(),
+        ConfigKeyFieldUpdate::MinValue(v) => config_key.min_value = *v,
+        ConfigKeyFieldUpdate::MaxValue(v) => config_key.max_value = *v,
+        ConfigKeyFieldUpdate::Side(v) => config_key.side = *v,
+        ConfigKeyFieldUpdate::RequiresRestart(v) => config_key.requires_restart = *v,
     }
 }
 
@@ -4097,6 +4131,81 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateConfigKey {
+            key,
+            name_fa,
+            name_en,
+            value_type,
+        } => {
+            let key = key.trim().to_string();
+            if project.config_key_by_key(&key).is_some() {
+                return Err(BusError::requires(
+                    format!("کلید تنظیم «{key}» از قبل هست؛ یه اسم دیگه انتخاب کن."),
+                    Some("key"),
+                    format!("duplicate config key {key}"),
+                ));
+            }
+            let node = crate::config::default_config_key(
+                create_uuid(),
+                key,
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                value_type,
+            );
+            validate_config_key_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::ConfigKey(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetConfigKeyField { uuid, update } => {
+            let Some(existing) = project.config_key(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این تنظیم پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("config key {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_config_key_update(&mut next, &update);
+            validate_config_key_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::ConfigKey(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreConfigKeyState {
+                    config_key: existing,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreConfigKeyState { config_key } => {
+            let existing = project.config_key(&config_key.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreConfigKeyState { config_key: old },
+                None => Command::DeleteNode {
+                    uuid: config_key.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(config_key.uuid.clone(), Node::ConfigKey(config_key.clone()));
+            let label_fa = format!("تنظیم «{}» برگشت", config_key.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -4360,7 +4469,10 @@ fn apply_step_inner(
             };
             if matches!(
                 existing,
-                Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_)
+                Node::LangEntry(_)
+                    | Node::FoodProfile(_)
+                    | Node::ToolProfile(_)
+                    | Node::ConfigKey(_)
             ) {
                 return Err(BusError::requires(
                     "این شیء شناسهٔ مستقیم نداره؛ از خودِ فرمش ویرایش کن.",
@@ -4398,6 +4510,7 @@ fn apply_step_inner(
                 Node::Command(_) => "command",
                 Node::Advancement(_) => "advancement",
                 Node::Dimension(_) => "dimension",
+                Node::ConfigKey(_) => "config_key",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4436,6 +4549,7 @@ fn apply_step_inner(
                 Node::Command(n) => n.id = new_id.clone(),
                 Node::Advancement(n) => n.id = new_id.clone(),
                 Node::Dimension(n) => n.id = new_id.clone(),
+                Node::ConfigKey(n) => n.key = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);
