@@ -25,6 +25,7 @@ pub mod fixture;
 pub mod ir;
 pub mod language;
 pub mod loot;
+pub mod particle;
 pub mod project_io;
 pub mod search;
 pub mod spawn;

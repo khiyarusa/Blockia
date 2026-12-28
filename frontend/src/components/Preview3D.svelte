@@ -29,6 +29,14 @@
   let currentDataTexture: THREE.DataTexture | null = null;
   let currentMaterial: THREE.MeshStandardMaterial | null = null;
   let currentExtraMaterials: THREE.MeshStandardMaterial[] = [];
+  let particleEmitterNodes: THREE.Mesh[] = [];
+  let particleEmitterActive = false;
+  let particleEmitterMotion = 0;
+  let particleEmitterSpeed = 0.06;
+  let particleEmitterFrameCount = 1;
+  let particleEmitterFrameTicks = 1;
+  let particleEmitterFrame = 0;
+  let particleEmitterAge = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -170,6 +178,7 @@
 
   function disposeMesh() {
     if (!mesh || !scene) return;
+    if (spin) spin.remove(mesh);
     scene.remove(mesh);
     mesh.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -201,6 +210,10 @@
     mesh = null;
     currentMaterial = null;
     currentExtraMaterials = [];
+    particleEmitterNodes = [];
+    particleEmitterActive = false;
+    particleEmitterFrame = 0;
+    particleEmitterAge = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -266,6 +279,35 @@
     haze.position.y = 0.19;
     group.add(haze);
 
+    return group;
+  }
+
+  function buildParticleEmitter(particle: Extract<Node, { kind: 'particle' }>): THREE.Group {
+    const group = new THREE.Group();
+    const color = /^#[0-9a-fA-F]{6}$/.test(particle.color) ? particle.color : '#ff8a3c';
+    const material = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color),
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide
+    });
+    const nodes: THREE.Mesh[] = [];
+    const count = 14;
+    for (let i = 0; i < count; i += 1) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.085, 10), material.clone());
+      m.position.set(0, 0.5, 0);
+      group.add(m);
+      nodes.push(m);
+    }
+    particleEmitterNodes = nodes;
+    particleEmitterActive = true;
+    particleEmitterMotion =
+      particle.motion === 'rise' ? 0 : particle.motion === 'fall' ? 1 : particle.motion === 'spiral' ? 2 : 3;
+    particleEmitterSpeed = Math.max(0.01, particle.speed);
+    particleEmitterFrameCount = Math.max(1, particle.frameCount);
+    particleEmitterFrameTicks = Math.max(1, particle.frameTicks);
+    particleEmitterFrame = 0;
+    particleEmitterAge = 0;
     return group;
   }
 
@@ -452,7 +494,9 @@
                     ? `${JSON.stringify(node.blocks)}:${node.dimension}`
                     : node?.kind === 'effect'
                       ? `${node.color}:${node.category}:${node.tickAction}`
-                      : '';
+                      : node?.kind === 'particle'
+                        ? `${node.color}:${node.motion}:${node.frameCount}:${node.frameTicks}:${node.speed}:${node.emitterKind}:${node.emitterTargetUuid}`
+                        : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -499,6 +543,17 @@
       if (accentLight) {
         accentLight.intensity = 1.25;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.grassColor) ? node.grassColor : '#79c05a');
+      }
+      return;
+    }
+
+    if (node.kind === 'particle') {
+      const emitter = buildParticleEmitter(node);
+      mesh = emitter;
+      spin.add(emitter);
+      if (accentLight) {
+        accentLight.intensity = 1.2;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.color) ? node.color : '#ff8a3c');
       }
       return;
     }
@@ -1020,6 +1075,17 @@
         geometries: renderer?.info.memory.geometries ?? 0,
         textures: renderer?.info.memory.textures ?? 0
       }),
+      getParticleVisual: () => ({
+        active: particleEmitterActive,
+        motion: particleEmitterMotion,
+        speed: particleEmitterSpeed,
+        frameCount: particleEmitterFrameCount,
+        frameTicks: particleEmitterFrameTicks,
+        totalTicks: particleEmitterFrameCount * particleEmitterFrameTicks,
+        currentFrame: particleEmitterFrame,
+        ageTicks: Math.floor(particleEmitterAge),
+        particles: particleEmitterNodes.length
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1214,6 +1280,34 @@
             entityIdleHead.rotation.y = entityHeadYaw;
             entityIdleHead.rotation.x = Math.sin(elapsed * 0.9) * 0.045;
           }
+        }
+      }
+      if (particleEmitterActive && particleEmitterNodes.length > 0) {
+        particleEmitterAge = elapsed * 20;
+        particleEmitterFrame =
+          Math.floor(particleEmitterAge / particleEmitterFrameTicks) % particleEmitterFrameCount;
+        const count = particleEmitterNodes.length;
+        for (let i = 0; i < count; i += 1) {
+          const m = particleEmitterNodes[i];
+          const phase = ((elapsed * Math.max(0.05, particleEmitterSpeed * 12) + i / count) % 1 + 1) % 1;
+          const spread = (i % 5) * 0.17 - 0.34;
+          if (particleEmitterMotion === 0) {
+            m.position.set(spread * (0.45 + phase * 0.4), 0.18 + phase * 1.15, Math.sin(i * 1.7) * 0.22);
+          } else if (particleEmitterMotion === 1) {
+            m.position.set(spread * (0.5 + (1 - phase) * 0.4), 1.33 - phase * 1.1, Math.cos(i * 1.7) * 0.22);
+          } else if (particleEmitterMotion === 2) {
+            const angle = elapsed * (1.0 + particleEmitterSpeed * 18) + i * 2.1;
+            const radius = 0.22 + phase * 0.48;
+            m.position.set(Math.cos(angle) * radius, 0.2 + phase * 1.0, Math.sin(angle) * radius);
+          } else {
+            const angle = i * 2.399 + elapsed * 0.3;
+            const dist = phase * 0.92;
+            m.position.set(Math.cos(angle) * dist, 0.55 + phase * 0.42, Math.sin(angle) * dist);
+          }
+          m.rotation.y = elapsed * 1.4 + i;
+          const scale = 0.7 + 0.4 * Math.sin(phase * Math.PI);
+          m.scale.setScalar(scale);
+          (m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - phase * 0.75);
         }
       }
       if (pedestalRing) {

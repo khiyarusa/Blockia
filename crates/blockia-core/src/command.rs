@@ -301,6 +301,20 @@ pub enum EffectFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ParticleFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Motion(crate::ir::ParticleMotion),
+    Color(String),
+    FrameCount(u8),
+    FrameTicks(u8),
+    Speed(f32),
+    EmitterKind(crate::ir::EmitterTargetKind),
+    EmitterTargetUuid(Option<String>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -508,6 +522,20 @@ pub enum Command {
     /// Internal inverse patch: restore an effect verbatim.
     RestoreEffectState {
         effect: crate::ir::EffectNode,
+    },
+    CreateParticle {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        motion: Option<crate::ir::ParticleMotion>,
+    },
+    SetParticleField {
+        uuid: String,
+        update: ParticleFieldUpdate,
+    },
+    /// Internal inverse patch: restore a particle verbatim.
+    RestoreParticleState {
+        particle: crate::ir::ParticleNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1086,6 +1114,35 @@ impl Command {
                 label_fa: "افکت برگشت",
                 requires: vec!["effect uuid matches"],
                 ensures: vec!["exact previous effect restored"],
+            },
+            Command::CreateParticle { .. } => CommandSpec {
+                name_en: "CreateParticle",
+                label_fa: "ذره ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique particle id",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "particle node exists with bounded frames",
+                    "inverse deletes particle",
+                ],
+            },
+            Command::SetParticleField { .. } => CommandSpec {
+                name_en: "SetParticleField",
+                label_fa: "تنظیم ذره عوض شد",
+                requires: vec![
+                    "particle exists",
+                    "color/frames/ticks/speed in range",
+                    "emitter target resolves with matching kind",
+                ],
+                ensures: vec!["particle field updated", "inverse restores previous value"],
+            },
+            Command::RestoreParticleState { .. } => CommandSpec {
+                name_en: "RestoreParticleState",
+                label_fa: "ذره برگشت",
+                requires: vec!["particle uuid matches"],
+                ensures: vec!["exact previous particle restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1759,6 +1816,28 @@ impl Command {
             }
             Command::RestoreEffectState { effect } => {
                 format!("افکت «{}» برگشت", effect.display_name())
+            }
+            Command::CreateParticle { id, .. } => format!("ذره «{id}» ساخته شد"),
+            Command::SetParticleField { uuid, update } => {
+                let name = project
+                    .particle(uuid)
+                    .map(|p| p.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ParticleFieldUpdate::NameFa(_) => "اسم فارسی",
+                    ParticleFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    ParticleFieldUpdate::Motion(_) => "حرکت",
+                    ParticleFieldUpdate::Color(_) => "رنگ",
+                    ParticleFieldUpdate::FrameCount(_) => "تعداد فریم",
+                    ParticleFieldUpdate::FrameTicks(_) => "مدت هر فریم",
+                    ParticleFieldUpdate::Speed(_) => "سرعت",
+                    ParticleFieldUpdate::EmitterKind(_) => "نوع اتصال",
+                    ParticleFieldUpdate::EmitterTargetUuid(_) => "هدف اتصال",
+                };
+                format!("{field} ذرهٔ «{name}» عوض شد")
+            }
+            Command::RestoreParticleState { particle } => {
+                format!("ذرهٔ «{}» برگشت", particle.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

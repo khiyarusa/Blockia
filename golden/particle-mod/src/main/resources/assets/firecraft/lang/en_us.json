@@ -1,0 +1,9 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "entity.firecraft.ember_golem": "Ember Golem",
+  "item.firecraft.ember_golem_spawn_egg": "Ember Golem Spawn Egg",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!",
+  "particle.firecraft.ember_ash": "Ember Ash",
+  "particle.firecraft.ember_sparkle": "Ember Sparkle"
+}

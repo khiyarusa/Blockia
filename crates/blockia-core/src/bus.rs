@@ -10,16 +10,17 @@ use uuid::Uuid;
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
     EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, PixelPatch, ProjectMetaUpdate,
-    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
+    ProjectMetaUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
     CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
     FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
-    MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, Rarity, RecipeNode,
-    RecipeType, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
-    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, ParticleNode,
+    Rarity, RecipeNode, RecipeType, SpawnGroup, StructureBlock, StructureNode, TagRegistry,
+    TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path,
+    validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -959,6 +960,34 @@ fn validate_effect_core(project: &ModProject, effect: &EffectNode) -> Result<(),
         ));
     }
     Ok(())
+}
+
+fn validate_particle_core(project: &ModProject, particle: &ParticleNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::particle::particle_issues(project, particle)
+        .into_iter()
+        .next()
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_particle_update(particle: &mut ParticleNode, update: &ParticleFieldUpdate) {
+    match update {
+        ParticleFieldUpdate::NameFa(v) => particle.name_fa = v.trim().to_string(),
+        ParticleFieldUpdate::NameEn(v) => particle.name_en = v.trim().to_string(),
+        ParticleFieldUpdate::Motion(v) => particle.motion = *v,
+        ParticleFieldUpdate::Color(v) => particle.color = v.trim().to_string(),
+        ParticleFieldUpdate::FrameCount(v) => particle.frame_count = *v,
+        ParticleFieldUpdate::FrameTicks(v) => particle.frame_ticks = *v,
+        ParticleFieldUpdate::Speed(v) => particle.speed = *v,
+        ParticleFieldUpdate::EmitterKind(v) => particle.emitter_kind = *v,
+        ParticleFieldUpdate::EmitterTargetUuid(v) => particle.emitter_target_uuid = v.clone(),
+    }
 }
 
 fn apply_effect_update(effect: &mut EffectNode, update: &EffectFieldUpdate) {
@@ -2900,6 +2929,101 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateParticle {
+            id,
+            name_fa,
+            name_en,
+            motion,
+        } => {
+            unique_registry_id(project, "particle", &id, None)?;
+            require_mod_namespace(project, &id, "particle")?;
+            let node = crate::particle::default_particle(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                motion.unwrap_or(crate::ir::ParticleMotion::Rise),
+            );
+            validate_particle_core(project, &node)?;
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Particle(node.clone()));
+            let label_fa = format!("ذرهٔ «{}» ساخته شد", node.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetParticleField { uuid, update } => {
+            let Some(existing) = project.particle(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این ذره پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("particle {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                ParticleFieldUpdate::NameFa(_) => {
+                    ParticleFieldUpdate::NameFa(existing.name_fa.clone())
+                }
+                ParticleFieldUpdate::NameEn(_) => {
+                    ParticleFieldUpdate::NameEn(existing.name_en.clone())
+                }
+                ParticleFieldUpdate::Motion(_) => ParticleFieldUpdate::Motion(existing.motion),
+                ParticleFieldUpdate::Color(_) => ParticleFieldUpdate::Color(existing.color.clone()),
+                ParticleFieldUpdate::FrameCount(_) => {
+                    ParticleFieldUpdate::FrameCount(existing.frame_count)
+                }
+                ParticleFieldUpdate::FrameTicks(_) => {
+                    ParticleFieldUpdate::FrameTicks(existing.frame_ticks)
+                }
+                ParticleFieldUpdate::Speed(_) => ParticleFieldUpdate::Speed(existing.speed),
+                ParticleFieldUpdate::EmitterKind(_) => {
+                    ParticleFieldUpdate::EmitterKind(existing.emitter_kind)
+                }
+                ParticleFieldUpdate::EmitterTargetUuid(_) => {
+                    ParticleFieldUpdate::EmitterTargetUuid(existing.emitter_target_uuid.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_particle_update(&mut next, &update);
+            validate_particle_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Particle(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetParticleField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreParticleState { particle } => {
+            let existing = project.particle(&particle.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreParticleState { particle: old },
+                None => Command::DeleteNode {
+                    uuid: particle.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(particle.uuid.clone(), Node::Particle(particle.clone()));
+            let label_fa = format!("ذرهٔ «{}» برگشت", particle.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3192,6 +3316,7 @@ fn apply_step_inner(
                 Node::Structure(_) => "structure",
                 Node::Enchantment(_) => "enchantment",
                 Node::Effect(_) => "effect",
+                Node::Particle(_) => "particle",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3221,6 +3346,7 @@ fn apply_step_inner(
                 Node::Structure(n) => n.id = new_id.clone(),
                 Node::Enchantment(n) => n.id = new_id.clone(),
                 Node::Effect(n) => n.id = new_id.clone(),
+                Node::Particle(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

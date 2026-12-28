@@ -1476,6 +1476,53 @@ pub fn feature_project() -> ModProject {
     project
 }
 
+pub fn fixed_particle_sparkle_uuid() -> String {
+    "b2111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_particle_snow_uuid() -> String {
+    "b2222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 29 fixture: a block-bound rising animated particle + a mob-bound
+/// falling particle with no emitter target yet (bound to mob I guess)
+pub fn particle_project() -> ModProject {
+    use crate::ir::{EmitterTargetKind, ParticleMotion, ParticleNode};
+    let mut project = mob_project();
+    let sparkle = ParticleNode {
+        uuid: fixed_particle_sparkle_uuid(),
+        id: "firecraft:ember_sparkle".to_string(),
+        name_fa: "جرقهٔ اخگر".to_string(),
+        name_en: "Ember Sparkle".to_string(),
+        motion: ParticleMotion::Rise,
+        color: "#ff8a3c".to_string(),
+        frame_count: 4,
+        frame_ticks: 4,
+        speed: 0.06,
+        emitter_kind: EmitterTargetKind::Block,
+        emitter_target_uuid: Some(fixed_block_uuid()),
+    };
+    let snow = ParticleNode {
+        uuid: fixed_particle_snow_uuid(),
+        id: "firecraft:ember_ash".to_string(),
+        name_fa: "خاکستر اخگر".to_string(),
+        name_en: "Ember Ash".to_string(),
+        motion: ParticleMotion::Spiral,
+        color: "#c9a38a".to_string(),
+        frame_count: 3,
+        frame_ticks: 5,
+        speed: 0.04,
+        emitter_kind: EmitterTargetKind::Item,
+        emitter_target_uuid: Some(fixed_item_uuid()),
+    };
+    project
+        .nodes
+        .insert(sparkle.uuid.clone(), Node::Particle(sparkle));
+    project
+        .nodes
+        .insert(snow.uuid.clone(), Node::Particle(snow));
+    project
+}
+
 pub fn fixed_effect_warmth_uuid() -> String {
     "b1111111-1111-4111-8111-111111111111".to_string()
 }

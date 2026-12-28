@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -37,6 +37,7 @@
     { id: 'structure', label: 'سازه‌ها' },
     { id: 'enchantment', label: 'طلسم‌ها' },
     { id: 'effect', label: 'افکت‌ها' },
+    { id: 'particle', label: 'ذره‌ها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -177,6 +178,7 @@
     if (node.kind === 'structure') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'enchantment') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'effect') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'particle') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -221,6 +223,8 @@
         return 'طلسم';
       case 'effect':
         return 'افکت';
+      case 'particle':
+        return 'ذره';
     }
   }
 
@@ -241,6 +245,7 @@
     else if (node.kind === 'structure') app.open('structures');
     else if (node.kind === 'enchantment') app.open('enchantments');
     else if (node.kind === 'effect') app.open('effects');
+    else if (node.kind === 'particle') app.open('particles');
   }
 
   async function createQuickModel() {
@@ -497,6 +502,8 @@
               <Icon name="enchant" size={22} />
             {:else if node.kind === 'effect'}
               <Icon name="effect" size={22} />
+            {:else if node.kind === 'particle'}
+              <Icon name="particle" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

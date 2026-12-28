@@ -938,3 +938,39 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   effect-boot-test.mjs` asserts jar classes/icons/brewing recipe, entries and
   clean effect log on real headless Fabric 26.4.1 (`boot-logs/
   stage28-effect-boot.json`).
+
+## Stage 29 — particles
+
+- `ParticleNode` IR (motion rise/fall/spiral/burst, color, frame count 1–8,
+  frame ticks 1–20 with total lifetime = count × ticks ≤ 120, speed 0–2,
+  emitter kind none/block/item/mob + target node UUID) with `CreateParticle`,
+  `SetParticleField` (`ParticleFieldUpdate`) and `RestoreParticleState`
+  commands (requires/ensures/inverse, Persian labels).
+- `particle.rs` shared exact-field Persian validation (`numeric.particle_color/
+  frames/frame_ticks/lifetime/speed`, `reference.particle_emitter` mismatch/
+  missing target; unbound target warning `particle.emitter_unbound`),
+  deterministic 16×16 frame pixel generator (`frame_at_age` + timing),
+  particle description JSON, and `Snapshot.particlePreview` (frame pixels,
+  total ticks, motion/emitter labels) for the UI.
+- Codegen generates `assets/<mod>/particles/<path>.json` + 16×16 frame PNGs
+  under `assets/<mod>/textures/particle/<path>_<n>.png`, common
+  `registry/ModParticles.java` (`Registry.register(BuiltInRegistries.
+  PARTICLE_TYPE, ... new SimpleParticleType(false))`, `Blockia particles:`
+  log, initializer call), client `<Particle>Particle.java` extending
+  `SingleQuadParticle` with deterministic `FRAME_TICKS`/`FRAME_COUNT`/
+  `TOTAL_TICKS`, atlas sprite frame swaps, motion preset code and
+  `ParticleProvider<SimpleParticleType>` registration through
+  `BuiltInClientRegistries.PARTICLE_PROVIDER` in the client initializer;
+  lang adds `particle.<mod>.<path>`; golden `golden/particle-mod` committed.
+- `ParticlePanel.svelte`: animated frame preview strip with timing note,
+  motion/color/frame/speed form, emitter kind + filtered target picker with
+  Persian validation notes; `Preview3D` renders an animated 3D particle emitter
+  (14 bounded planes, motion presets, frame timing telemetry via
+  `getParticleVisual()`); `scripts/particle-test.mjs` covers fixture, timing
+  math, frame animation advance, edits/undo, emitter binding + mismatch rejects,
+  lifetime cap, create/duplicate/undo and exported client assets; `scripts/
+  particle-boot-test.mjs` performs client asset check (description JSON, every
+  16×16 frame PNG, client source provider registration, jar classes) and boots
+  the exported mod on real headless Fabric 26.4.1 asserting logged entries and
+  clean log (`boot-logs/stage29-particle-boot.json`, `stage29-particle-
+  assets.json`).

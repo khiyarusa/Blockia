@@ -105,10 +105,10 @@
       categoryDraft = e.category;
       colorDraft = e.color;
       attributeDraft = e.attribute;
-      amountDraft = e.modifierAmount;
+      amountDraft = Number(e.modifierAmount.toFixed(4));
       operationDraft = e.modifierOperation;
       tickActionDraft = e.tickAction;
-      tickAmountDraft = e.tickAmount;
+      tickAmountDraft = Number(e.tickAmount.toFixed(4));
       tickIntervalDraft = e.tickIntervalTicks;
       durationDraft = e.durationSeconds;
       iconRefDraft = e.iconTextureRef;

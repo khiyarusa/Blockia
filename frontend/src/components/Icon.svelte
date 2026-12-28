@@ -61,6 +61,7 @@
     structure: `<path d="M3.5 19.5h17M5 19.5V9.5l7-5 7 5v10M9 19.5v-5h6v5M9.5 11.2h1.5M13 11.2h1.5"/><path d="M8 9.5h8"/>`,
     enchant: `<path d="M6 3.8h12v16.4H6z"/><path d="M9 3.8v16.4"/><path d="M12.4 8.2 13.4 11l2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1 1-2.8Z" fill="currentColor" stroke="none" opacity=".8"/>`,
     effect: `<path d="M9.5 3.5h5M10.5 3.5v5.2L5.2 17.8a2.3 2.3 0 0 0 2 3.2h9.6a2.3 2.3 0 0 0 2-3.2l-5.3-9.1V3.5"/><path d="M7.8 14.8h8.4"/><circle cx="10.4" cy="17.2" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="16.2" r=".8" fill="currentColor" stroke="none"/>`,
+    particle: `<path d="M12 3.2 13.4 8l4.8 1.4-4.8 1.4L12 15.6l-1.4-4.8L5.8 9.4 10.6 8 12 3.2Z"/><path d="M18 14.4l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2ZM6 15l.6 1.7 1.7.6-1.7.6L6 19.6l-.6-1.7-1.7-.6 1.7-.6L6 15Z"/>`,
   };
 </script>
 

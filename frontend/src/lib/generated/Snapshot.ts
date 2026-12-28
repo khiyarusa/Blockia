@@ -8,6 +8,7 @@ import type { FocusHint } from "./FocusHint";
 import type { HistoryItem } from "./HistoryItem";
 import type { LangReport } from "./LangReport";
 import type { ModProject } from "./ModProject";
+import type { ParticlePreview } from "./ParticlePreview";
 import type { SpawnPreview } from "./SpawnPreview";
 import type { ValidationReport } from "./ValidationReport";
 
@@ -55,4 +56,8 @@ enchantJson: { [key in string]: string },
 /**
  * Derived linear cost curve points per enchantment uuid (graph view).
  */
-enchantCurves: { [key in string]: Array<EnchantCostPoint> }, lastError: BusError | null, };
+enchantCurves: { [key in string]: Array<EnchantCostPoint> }, 
+/**
+ * Derived particle frame previews and timing per particle uuid (view only).
+ */
+particlePreview: { [key in string]: ParticlePreview }, lastError: BusError | null, };

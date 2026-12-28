@@ -2680,6 +2680,35 @@ fn validate_structure(
     }
 }
 
+fn validate_particle(
+    project: &ModProject,
+    particle: &crate::ir::ParticleNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::particle::particle_issues(project, particle) {
+        report.push(issue(
+            Severity::Error,
+            problem.code,
+            Some(&particle.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    if particle.emitter_kind != crate::ir::EmitterTargetKind::None
+        && particle.emitter_target_uuid.is_none()
+    {
+        report.push(issue(
+            Severity::Warning,
+            "particle.emitter_unbound",
+            Some(&particle.uuid),
+            "emitterTargetUuid",
+            "نوع اتصال انتخاب شده ولی هنوز هدفی انتخاب نکردی؛ یکی از اشیای پروژه رو به عنوان هدف انتخاب کن.",
+            "particle emitter kind selected without target uuid",
+        ));
+    }
+}
+
 fn validate_effect(
     project: &ModProject,
     effect: &crate::ir::EffectNode,
@@ -2981,6 +3010,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
                 validate_enchantment(project, enchantment, &mut report)
             }
             Node::Effect(effect) => validate_effect(project, effect, &mut report),
+            Node::Particle(particle) => validate_particle(project, particle, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -6094,6 +6124,199 @@ mod tests {
         assert_eq!(dup.field.as_deref(), Some("id"));
         bus.undo().expect("undo create");
         assert!(bus.project().effects().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn particle_commands_validate_timing_emitters_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, ParticleFieldUpdate};
+        use crate::ir::{EmitterTargetKind, ParticleMotion};
+        let project = crate::fixture::particle_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "particle fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "particle fixture warnings: {:?}",
+            report.warnings
+        );
+        let uuid = crate::fixture::fixed_particle_sparkle_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::Motion(ParticleMotion::Burst),
+            },
+            Actor::User,
+        )
+        .expect("motion");
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::FrameCount(6),
+            },
+            Actor::User,
+        )
+        .expect("frames");
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::FrameTicks(3),
+            },
+            Actor::User,
+        )
+        .expect("ticks");
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::Speed(0.12),
+            },
+            Actor::User,
+        )
+        .expect("speed");
+        let particle = bus.project().particle(&uuid).unwrap().clone();
+        assert_eq!(particle.motion, ParticleMotion::Burst);
+        assert_eq!(particle.frame_count, 6);
+        assert_eq!(particle.frame_ticks, 3);
+        assert_eq!(particle.total_ticks(), 18);
+        assert_eq!(particle.frame_at_age(0), 0);
+        assert_eq!(particle.frame_at_age(3), 1);
+        assert_eq!(particle.frame_at_age(15), 5);
+        let preview = crate::particle::particle_preview(bus.project(), &particle);
+        assert_eq!(preview.frames.len(), 6);
+        assert_eq!(preview.total_ticks, 18);
+
+        for (update, field) in [
+            (ParticleFieldUpdate::FrameCount(0), "frameCount".to_string()),
+            (ParticleFieldUpdate::FrameTicks(0), "frameTicks".to_string()),
+            (ParticleFieldUpdate::Speed(9.0), "speed".to_string()),
+            (
+                ParticleFieldUpdate::Color("orange".to_string()),
+                "color".to_string(),
+            ),
+            (
+                ParticleFieldUpdate::EmitterKind(EmitterTargetKind::Mob),
+                "emitterTargetUuid".to_string(),
+            ),
+            (
+                ParticleFieldUpdate::EmitterTargetUuid(Some("missing-uuid".to_string())),
+                "emitterTargetUuid".to_string(),
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetParticleField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid particle field");
+            assert_eq!(err.field.as_deref(), Some(field.as_str()));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Lifetime cap: 8 frames * 20 ticks = 160 > 120 rejected.
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::FrameCount(8),
+            },
+            Actor::User,
+        )
+        .expect("8 frames at 3 ticks is 24 ticks");
+        let err = bus
+            .apply(
+                Command::SetParticleField {
+                    uuid: uuid.clone(),
+                    update: ParticleFieldUpdate::FrameTicks(20),
+                },
+                Actor::User,
+            )
+            .expect_err("8*20 exceeds lifetime");
+        assert_eq!(err.field.as_deref(), Some("frameTicks"));
+        // Rebind to another valid item: clear target, change kind, set target + undo.
+        let target_item = crate::fixture::fixed_item_uuid();
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::EmitterTargetUuid(None),
+            },
+            Actor::User,
+        )
+        .expect("clear target");
+        let unbound = crate::validate::validate_project(bus.project());
+        assert!(
+            unbound
+                .warnings
+                .iter()
+                .any(|w| w.code == "particle.emitter_unbound" && w.field == "emitterTargetUuid")
+        );
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::EmitterKind(EmitterTargetKind::Item),
+            },
+            Actor::User,
+        )
+        .expect("kind item");
+        bus.apply(
+            Command::SetParticleField {
+                uuid: uuid.clone(),
+                update: ParticleFieldUpdate::EmitterTargetUuid(Some(target_item.clone())),
+            },
+            Actor::User,
+        )
+        .expect("target item");
+        assert_eq!(
+            bus.project()
+                .particle(&uuid)
+                .unwrap()
+                .emitter_target_uuid
+                .as_deref(),
+            Some(target_item.as_str())
+        );
+        while bus.can_undo() {
+            bus.undo().expect("undo particle");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::CreateParticle {
+                id: "firecraft:test_particle".to_string(),
+                name_fa: "ذرهٔ تست".to_string(),
+                name_en: "Test Particle".to_string(),
+                motion: Some(ParticleMotion::Fall),
+            },
+            Actor::User,
+        )
+        .expect("create particle");
+        let created = bus
+            .project()
+            .particle_by_id("firecraft:test_particle")
+            .unwrap();
+        assert_eq!(created.motion, ParticleMotion::Fall);
+        assert_eq!(created.total_ticks(), 16);
+        let dup = bus
+            .apply(
+                Command::CreateParticle {
+                    id: "firecraft:test_particle".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    motion: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate particle");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        bus.undo().expect("undo create");
+        assert!(bus.project().particles().is_empty());
         empty.nodes.clear();
     }
 }

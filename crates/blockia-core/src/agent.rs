@@ -659,6 +659,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Structure(_) => "structures",
         Node::Enchantment(_) => "enchantments",
         Node::Effect(_) => "effects",
+        Node::Particle(_) => "particles",
     }
 }
 
@@ -682,6 +683,7 @@ fn describe_node(node: &Node) -> String {
         Node::Structure(s) => format!("structure:{}", s.id),
         Node::Enchantment(e) => format!("enchantment:{}", e.id),
         Node::Effect(e) => format!("effect:{}", e.id),
+        Node::Particle(p) => format!("particle:{}", p.id),
     }
 }
 
@@ -1634,6 +1636,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "kind": "effect", "uuid": e.uuid, "id": e.id, "nameFa": e.name_fa,
                 "category": e.category, "color": e.color, "attribute": e.attribute,
                 "modifierAmount": e.modifier_amount, "tickAction": e.tick_action
+            }),
+            Node::Particle(p) => json!({
+                "kind": "particle", "uuid": p.uuid, "id": p.id, "nameFa": p.name_fa,
+                "motion": p.motion, "color": p.color, "frameCount": p.frame_count,
+                "frameTicks": p.frame_ticks, "speed": p.speed,
+                "emitterKind": p.emitter_kind, "emitterTargetUuid": p.emitter_target_uuid
             }),
         };
         nodes.push(value);

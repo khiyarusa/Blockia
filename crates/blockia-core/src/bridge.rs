@@ -92,6 +92,9 @@ impl Bridge {
     pub fn new_effect_demo() -> Self {
         Self::with_project(crate::fixture::effect_project())
     }
+    pub fn new_particle_demo() -> Self {
+        Self::with_project(crate::fixture::particle_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -475,6 +478,13 @@ impl Bridge {
                 crate::enchant::cost_curve(enchantment),
             );
         }
+        let mut particle_preview = std::collections::BTreeMap::new();
+        for particle in project.particles() {
+            particle_preview.insert(
+                particle.uuid.clone(),
+                crate::particle::particle_preview(project, particle),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -499,6 +509,7 @@ impl Bridge {
             structure_json,
             enchant_json,
             enchant_curves,
+            particle_preview,
             last_error: self.last_error.clone(),
         }
     }

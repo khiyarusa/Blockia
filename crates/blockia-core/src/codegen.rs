@@ -1137,6 +1137,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_effects {
         calls.push_str("\t\tModEffects.register();\n");
     }
+    let has_particles = !project.particles().is_empty();
+    if has_particles {
+        calls.push_str("\t\tModParticles.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1163,6 +1167,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_effects {
         imports.push_str(&format!("import {pkg}.registry.ModEffects;\n"));
+    }
+    if has_particles {
+        imports.push_str(&format!("import {pkg}.registry.ModParticles;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1199,7 +1206,8 @@ fn client_java(project: &ModProject) -> String {
     let main = main_class(mod_id);
     let class = format!("{}Client", pascal_case(mod_id));
     let mobs = sorted_mobs(project);
-    if mobs.is_empty() {
+    let particles = project.particles();
+    if mobs.is_empty() && particles.is_empty() {
         return format!(
             "package {pkg}.client;\n\n\
 import net.fabricmc.api.ClientModInitializer;\n\n\
@@ -1211,13 +1219,18 @@ public class {class} implements ClientModInitializer {{\n\
 }}\n"
         );
     }
-    let mut imports = String::from(
-        "import net.fabricmc.api.ClientModInitializer;\n\
-import net.minecraft.client.core.registries.BuiltInClientRegistries;\n\
-import net.minecraft.client.core.registries.ClientRegistries;\n\
-import net.minecraft.client.renderer.entity.EntityRendererProvider;\n\
-import net.minecraft.core.Registry;\n\
-import net.minecraft.resources.ResourceKey;\n",
+    let mut imports = String::from("import net.fabricmc.api.ClientModInitializer;\n");
+    if !mobs.is_empty() || !particles.is_empty() {
+        imports.push_str(
+            "import net.minecraft.client.core.registries.BuiltInClientRegistries;\n\
+import net.minecraft.client.core.registries.ClientRegistries;\n",
+        );
+    }
+    if !mobs.is_empty() {
+        imports.push_str("import net.minecraft.client.renderer.entity.EntityRendererProvider;\n");
+    }
+    imports.push_str(
+        "import net.minecraft.core.Registry;\nimport net.minecraft.resources.ResourceKey;\n",
     );
     imports.push_str(&format!("import {pkg}.{main};\n"));
     let mut body = String::new();
@@ -1229,6 +1242,21 @@ import net.minecraft.resources.ResourceKey;\n",
         body.push_str(&format!(
             "\t\tRegistry.register(BuiltInClientRegistries.ENTITY_RENDERER, ResourceKey.create(ClientRegistries.ENTITY_RENDERER, {main}.id(\"{path}\")), (EntityRendererProvider<{cls}>) context -> new {cls}Renderer(context));\n"
         ));
+    }
+    for particle in &particles {
+        let path = registry_path(&particle.id).unwrap_or(&particle.id);
+        let cls = format!("{}Particle", pascal_case(path));
+        let field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.client.{cls};\n"));
+        imports.push_str("import net.minecraft.client.particle.ParticleProvider;\n");
+        imports.push_str("import net.minecraft.core.particles.SimpleParticleType;\n");
+        body.push_str(&format!(
+            "\t\tParticleProvider<SimpleParticleType> {field}Provider = (type, level, x, y, z, xd, yd, zd, random) -> new {cls}(level, x, y, z, xd, yd, zd);\n\
+\t\tRegistry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, {main}.id(\"{path}\")), {field}Provider);\n"
+        ));
+    }
+    if !mobs.is_empty() {
+        // Keep the BuiltInRegistries import only for source compatibility? unused import is harmless.
     }
     format!(
         "package {pkg}.client;\n\n{imports}\n\
@@ -2755,6 +2783,146 @@ public final class ModBiomes {{\n\
     )
 }
 
+pub fn particle_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for particle in project.particles() {
+        let path = registry_path(&particle.id).unwrap_or(&particle.id);
+        files.insert(
+            format!("assets/{mod_id}/particles/{path}.json"),
+            pretty_json(&crate::particle::particle_asset_json(particle, mod_id)),
+        );
+        for frame in 0..particle.frame_count.max(1) {
+            let pixels = crate::particle::particle_frame_pixels(particle, frame);
+            files.insert(
+                format!("assets/{mod_id}/textures/particle/{path}_{frame}.png"),
+                crate::texture::encode_png_rgba(16, 16, &pixels)?,
+            );
+        }
+    }
+    Ok(files)
+}
+
+fn particle_class_java(project: &ModProject, particle: &crate::ir::ParticleNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let path = registry_path(&particle.id).unwrap_or(&particle.id);
+    let class = format!("{}Particle", pascal_case(path));
+    let motion = particle.motion.mc_const();
+    let speed = format!("{:.4}", particle.speed);
+    let frame_count = particle.frame_count.max(1);
+    let frame_ticks = particle.frame_ticks.max(1);
+    let total = particle.total_ticks();
+    let motion_setup = match particle.motion {
+        crate::ir::ParticleMotion::Rise => {
+            format!("\t\tthis.setParticleSpeed(0.0, {speed}, 0.0);\n")
+        }
+        crate::ir::ParticleMotion::Fall => {
+            format!("\t\tthis.setParticleSpeed(0.0, -{speed}, 0.0);\n")
+        }
+        crate::ir::ParticleMotion::Spiral | crate::ir::ParticleMotion::Burst => String::new(),
+    };
+    let spiral_tick = match particle.motion {
+        crate::ir::ParticleMotion::Spiral => "\t\tif (MOTION == 2) {\n\t\t\tdouble angle = this.age * 0.4;\n\t\t\tthis.setParticleSpeed(Math.cos(angle) * SPEED, 0.015, Math.sin(angle) * SPEED);\n\t\t}\n".to_string(),
+        crate::ir::ParticleMotion::Burst => "\t\tif (MOTION == 3 && this.age == 0) {\n\t\t\tdouble a = this.random.nextDouble() * Math.PI * 2.0;\n\t\t\tthis.setParticleSpeed(Math.cos(a) * SPEED * 2.0, (this.random.nextDouble() - 0.2) * SPEED * 2.0, Math.sin(a) * SPEED * 2.0);\n\t\t}\n".to_string(),
+        _ => String::new(),
+    };
+    format!(
+        "package {pkg}.client;\n\n\
+import com.blockia.firecraft.{main};\n\
+import net.minecraft.client.Minecraft;\n\
+import net.minecraft.client.multiplayer.ClientLevel;\n\
+import net.minecraft.client.particle.SingleQuadParticle;\n\
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;\n\
+import net.minecraft.data.AtlasIds;\n\n\
+/**\n\
+* Animated particle `{id}` generated by Blockia.\n\
+* Frames advance every FRAME_TICKS ticks; total lifetime = FRAME_COUNT * FRAME_TICKS.\n\
+*/\n\
+public class {class} extends SingleQuadParticle {{\n\
+\tprivate static final int FRAME_COUNT = {frame_count};\n\
+\tprivate static final int FRAME_TICKS = {frame_ticks};\n\
+\tprivate static final int TOTAL_TICKS = {total};\n\
+\tprivate static final int MOTION = {motion};\n\
+\tprivate static final double SPEED = {speed};\n\n\
+\tpublic {class}(ClientLevel level, double x, double y, double z, double xd, double yd, double zd) {{\n\
+\t\tsuper(level, x, y, z, xd, yd, zd, sprite(0));\n\
+\t\tthis.setLifetime(TOTAL_TICKS);\n\
+\t\tthis.setSize(0.12F, 0.12F);\n\
+{motion_setup}\t}}\n\n\
+\tprivate static TextureAtlasSprite sprite(int frame) {{\n\
+\t\treturn Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES)\n\
+\t\t\t.getSprite({main}.id(\"{path}_\" + frame));\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic void tick() {{\n\
+\t\tint frame = Math.min(FRAME_COUNT - 1, (this.age / FRAME_TICKS) % FRAME_COUNT);\n\
+\t\tthis.setSprite(sprite(frame));\n\
+{spiral_tick}\t\tsuper.tick();\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic SingleQuadParticle.Layer getLayer() {{\n\
+\t\treturn SingleQuadParticle.Layer.TRANSLUCENT;\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        id = particle.id,
+        class = class,
+        frame_count = frame_count,
+        frame_ticks = frame_ticks,
+        total = total,
+        motion = motion,
+        speed = speed,
+        motion_setup = motion_setup,
+        spiral_tick = spiral_tick,
+        path = path
+    )
+}
+
+fn mod_particles_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let particles = project.particles();
+    let mut fields = String::new();
+    let mut entries = Vec::new();
+    for particle in &particles {
+        let path = registry_path(&particle.id).unwrap_or(&particle.id);
+        let field = upper_snake(path);
+        fields.push_str(&format!(
+            "\tpublic static final SimpleParticleType {field} = Registry.register(BuiltInRegistries.PARTICLE_TYPE, {main}.id(\"{path}\"), new SimpleParticleType(false));\n"
+        ));
+        entries.push(format!(
+            "\"{}\"",
+            crate::particle::particle_summary(project, particle)
+        ));
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.particles.SimpleParticleType;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import {pkg}.{main};\n\n\
+/**\n\
+* Particle types generated by Blockia. Client providers live in the client source set.\n\
+*/\n\
+public final class ModParticles {{\n\
+\tprivate ModParticles() {{}}\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\
+{fields}\n\
+\tpublic static void register() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia particles: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        entries = entries.join(", "),
+        fields = fields
+    )
+}
+
 pub fn effect_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mod_id = &project.meta.mod_id;
     let mut files = BTreeMap::new();
@@ -3483,6 +3651,23 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             );
         }
         for (path, bytes) in effect_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.particles().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModParticles.java"),
+            mod_particles_java(project).into_bytes(),
+        );
+        for particle in project.particles() {
+            let path = registry_path(&particle.id).unwrap_or(&particle.id);
+            let class = format!("{}Particle", pascal_case(path));
+            files.insert(
+                format!("{client_path}/{class}.java"),
+                particle_class_java(project, particle).into_bytes(),
+            );
+        }
+        for (path, bytes) in particle_files(project)? {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -4544,6 +4729,87 @@ mod tests {
                 std::fs::read(&target).unwrap_or_else(|_| panic!("missing biome golden {path}"));
             assert_eq!(&actual, bytes, "biome golden drift in {path}");
         }
+    }
+
+    #[test]
+    fn particle_project_matches_committed_golden_sources() {
+        let project = crate::fixture::particle_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/particle-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing particle golden {path}"));
+            assert_eq!(&actual, bytes, "particle golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn particle_project_generates_frames_client_provider_and_java() {
+        let project = crate::fixture::particle_project();
+        let files = project_files(&project).expect("particle files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let sparkle_json = get("src/main/resources/assets/firecraft/particles/ember_sparkle.json");
+        assert!(sparkle_json.contains("firecraft:ember_sparkle_0"));
+        assert!(sparkle_json.contains("firecraft:ember_sparkle_3"));
+        for i in 0..4 {
+            let png = files
+                .get(&format!(
+                    "src/main/resources/assets/firecraft/textures/particle/ember_sparkle_{i}.png"
+                ))
+                .unwrap();
+            assert_eq!(&png[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+        }
+        for i in 0..3 {
+            assert!(files.contains_key(&format!(
+                "src/main/resources/assets/firecraft/textures/particle/ember_ash_{i}.png"
+            )));
+        }
+        let sparkle_java =
+            get("src/client/java/com/blockia/firecraft/client/EmberSparkleParticle.java");
+        assert!(
+            sparkle_java.contains("public class EmberSparkleParticle extends SingleQuadParticle")
+        );
+        assert!(sparkle_java.contains("FRAME_COUNT = 4"));
+        assert!(sparkle_java.contains("FRAME_TICKS = 4"));
+        assert!(sparkle_java.contains("TOTAL_TICKS = 16"));
+        assert!(sparkle_java.contains("MOTION = 0"));
+        assert!(sparkle_java.contains("this.setLifetime(TOTAL_TICKS);"));
+        assert!(sparkle_java.contains("getLayer()"));
+        assert!(sparkle_java.contains("return SingleQuadParticle.Layer.TRANSLUCENT;"));
+        let ash_java = get("src/client/java/com/blockia/firecraft/client/EmberAshParticle.java");
+        assert!(ash_java.contains("FRAME_COUNT = 3"));
+        assert!(ash_java.contains("FRAME_TICKS = 5"));
+        assert!(ash_java.contains("TOTAL_TICKS = 15"));
+        assert!(ash_java.contains("MOTION = 2"));
+        assert!(ash_java.contains("Math.cos(angle) * SPEED"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("ParticleProvider<SimpleParticleType> EMBER_SPARKLEProvider"));
+        assert!(client.contains("Registry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, FirecraftMod.id(\"ember_sparkle\")), EMBER_SPARKLEProvider);"));
+        let registry = get("src/main/java/com/blockia/firecraft/registry/ModParticles.java");
+        assert!(registry.contains("new SimpleParticleType(false)"));
+        assert!(registry.contains("Blockia particles:"));
+        assert!(registry.contains("firecraft:ember_sparkle|rise|color:#ff8a3c|frames:4@4=16t|speed:0.06|emitter:block:firecraft:ember_block"));
+        assert!(registry.contains("firecraft:ember_ash|spiral|color:#c9a38a|frames:3@5=15t|speed:0.04|emitter:item:firecraft:ember_shard"));
+        assert!(
+            get("src/main/java/com/blockia/firecraft/FirecraftMod.java")
+                .contains("ModParticles.register();")
+        );
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        assert!(fa.contains("particle.firecraft.ember_sparkle"));
+        assert!(fa.contains("جرقهٔ اخگر"));
+        assert_eq!(project_files(&project).unwrap(), files);
     }
 
     #[test]

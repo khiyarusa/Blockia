@@ -219,6 +219,8 @@ pub struct Snapshot {
     pub enchant_json: std::collections::BTreeMap<String, String>,
     /// Derived linear cost curve points per enchantment uuid (graph view).
     pub enchant_curves: std::collections::BTreeMap<String, Vec<crate::enchant::EnchantCostPoint>>,
+    /// Derived particle frame previews and timing per particle uuid (view only).
+    pub particle_preview: std::collections::BTreeMap<String, crate::particle::ParticlePreview>,
     pub last_error: Option<BusError>,
 }
 

@@ -1808,6 +1808,94 @@ impl EffectNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ParticleMotion {
+    Rise,
+    Fall,
+    Spiral,
+    Burst,
+}
+
+impl ParticleMotion {
+    pub const ALL: [ParticleMotion; 4] = [
+        ParticleMotion::Rise,
+        ParticleMotion::Fall,
+        ParticleMotion::Spiral,
+        ParticleMotion::Burst,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            ParticleMotion::Rise => "بالا رفتن (مثل شعله)",
+            ParticleMotion::Fall => "پایین افتادن (مثل برف)",
+            ParticleMotion::Spiral => "چرخش مارپیچی",
+            ParticleMotion::Burst => "پخش‌شدن از یک نقطه (مثل انفجار)",
+        }
+    }
+    pub fn mc_const(self) -> &'static str {
+        match self {
+            ParticleMotion::Rise => "0",
+            ParticleMotion::Fall => "1",
+            ParticleMotion::Spiral => "2",
+            ParticleMotion::Burst => "3",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EmitterTargetKind {
+    None,
+    Block,
+    Item,
+    Mob,
+}
+
+impl EmitterTargetKind {
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            EmitterTargetKind::None => "بدون اتصال",
+            EmitterTargetKind::Block => "بلوک",
+            EmitterTargetKind::Item => "آیتم",
+            EmitterTargetKind::Mob => "موجود",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ParticleNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub motion: ParticleMotion,
+    pub color: String,
+    pub frame_count: u8,
+    pub frame_ticks: u8,
+    pub speed: f32,
+    pub emitter_kind: EmitterTargetKind,
+    pub emitter_target_uuid: Option<NodeId>,
+}
+
+impl ParticleNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn total_ticks(&self) -> u16 {
+        (self.frame_count.max(1) as u16) * (self.frame_ticks.max(1) as u16)
+    }
+    pub fn frame_at_age(&self, age: u16) -> u8 {
+        let count = self.frame_count.max(1);
+        let ticks = self.frame_ticks.max(1) as u32;
+        (((age as u32) / ticks) % count as u32) as u8
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1838,6 +1926,7 @@ pub enum Node {
     Structure(StructureNode),
     Enchantment(EnchantmentNode),
     Effect(EffectNode),
+    Particle(ParticleNode),
 }
 
 impl Node {
@@ -1861,6 +1950,7 @@ impl Node {
             Node::Structure(n) => &n.uuid,
             Node::Enchantment(n) => &n.uuid,
             Node::Effect(n) => &n.uuid,
+            Node::Particle(n) => &n.uuid,
         }
     }
 
@@ -1884,6 +1974,7 @@ impl Node {
             Node::Structure(n) => &n.id,
             Node::Enchantment(n) => &n.id,
             Node::Effect(n) => &n.id,
+            Node::Particle(n) => &n.id,
         }
     }
 
@@ -1907,6 +1998,7 @@ impl Node {
             Node::Structure(_) => "structure",
             Node::Enchantment(_) => "enchantment",
             Node::Effect(_) => "effect",
+            Node::Particle(_) => "particle",
         }
     }
 
@@ -1930,6 +2022,7 @@ impl Node {
             Node::Structure(_) => "سازه",
             Node::Enchantment(_) => "طلسم",
             Node::Effect(_) => "افکت",
+            Node::Particle(_) => "ذره",
         }
     }
 
@@ -1965,6 +2058,7 @@ impl Node {
             Node::Structure(n) => n.display_name(),
             Node::Enchantment(n) => n.display_name(),
             Node::Effect(n) => n.display_name(),
+            Node::Particle(n) => n.display_name(),
         }
     }
 }
@@ -2229,6 +2323,30 @@ impl ModProject {
         self.effects().into_iter().find(|e| e.id == id)
     }
 
+    pub fn particle(&self, uuid: &str) -> Option<&ParticleNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Particle(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    pub fn particles(&self) -> Vec<&ParticleNode> {
+        let mut out: Vec<&ParticleNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Particle(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn particle_by_id(&self, id: &str) -> Option<&ParticleNode> {
+        self.particles().into_iter().find(|p| p.id == id)
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -2417,6 +2535,14 @@ impl ModProject {
                         map.insert(
                             format!("potion.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (e.name_fa.clone(), e.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Particle(p) => {
+                    if let Some(path) = registry_path(&p.id) {
+                        map.insert(
+                            format!("particle.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (p.name_fa.clone(), p.name_en.clone()),
                         );
                     }
                 }
