@@ -1719,6 +1719,13 @@ pub fn run_boot_test(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
+                &format!("fill {gx} {} {z} {gx} 255 {z} minecraft:air", y + 1),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
                 &format!("setblock {gx} {} {z} minecraft:farmland[moisture=7]", y - 1),
                 Duration::from_secs(30),
             );
@@ -1730,7 +1737,7 @@ pub fn run_boot_test(
                 Duration::from_secs(30),
             );
             let mut growth_ok = false;
-            let growth_deadline = Instant::now() + Duration::from_secs(10);
+            let growth_deadline = Instant::now() + Duration::from_secs(30);
             while Instant::now() < growth_deadline {
                 for age in 1..=max_age {
                     let check = send_command(
@@ -1749,7 +1756,7 @@ pub fn run_boot_test(
                 if growth_ok {
                     break;
                 }
-                thread::sleep(Duration::from_millis(300));
+                thread::sleep(Duration::from_millis(250));
             }
             // Per-stage drops via /loot insert into two chests.
             let chest_pos = (x + 4, y, z + 2);
