@@ -1,0 +1,105 @@
+{
+  "particles": [
+    {
+      "id": "firecraft:ember_sparkle",
+      "frameCount": 4,
+      "frameTicks": 4,
+      "totalTicks": 16,
+      "descriptionTextures": 4,
+      "descriptionOk": true,
+      "frames": [
+        {
+          "frame": 0,
+          "sprite": "firecraft:ember_sparkle_0",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        },
+        {
+          "frame": 1,
+          "sprite": "firecraft:ember_sparkle_1",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        },
+        {
+          "frame": 2,
+          "sprite": "firecraft:ember_sparkle_2",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        },
+        {
+          "frame": 3,
+          "sprite": "firecraft:ember_sparkle_3",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        }
+      ],
+      "framesOk": true,
+      "clientSourceOk": true,
+      "clientClass": "com/blockia/firecraft/client/EmberSparkleParticle.class"
+    },
+    {
+      "id": "firecraft:ember_ash",
+      "frameCount": 3,
+      "frameTicks": 5,
+      "totalTicks": 15,
+      "descriptionTextures": 3,
+      "descriptionOk": true,
+      "frames": [
+        {
+          "frame": 0,
+          "sprite": "firecraft:ember_ash_0",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        },
+        {
+          "frame": 1,
+          "sprite": "firecraft:ember_ash_1",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        },
+        {
+          "frame": 2,
+          "sprite": "firecraft:ember_ash_2",
+          "present": true,
+          "size": {
+            "width": 16,
+            "height": 16
+          },
+          "ok": true
+        }
+      ],
+      "framesOk": true,
+      "clientSourceOk": true,
+      "clientClass": "com/blockia/firecraft/client/EmberAshParticle.class"
+    }
+  ],
+  "ok": true,
+  "clientClassesInJar": true,
+  "modParticlesClass": true,
+  "clientInitializerInJar": true,
+  "particleAssetsInJar": true
+}

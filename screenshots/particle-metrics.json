@@ -1,5 +1,5 @@
 {
-  "ok": false,
+  "ok": true,
   "fixtureOk": true,
   "preview3dOk": true,
   "humanCopy": true,
@@ -24,8 +24,8 @@
   "createdOk": true,
   "duplicateOk": true,
   "createUndoOk": true,
-  "exportOk": false,
-  "frameElapsed": 125,
+  "exportOk": true,
+  "frameElapsed": 97,
   "previewVisual1": {
     "active": true,
     "motion": 0,
@@ -33,8 +33,8 @@
     "frameCount": 4,
     "frameTicks": 4,
     "totalTicks": 16,
-    "currentFrame": 0,
-    "ageTicks": 97,
+    "currentFrame": 2,
+    "ageTicks": 122,
     "particles": 14
   },
   "previewVisual2": {
@@ -44,8 +44,8 @@
     "frameCount": 4,
     "frameTicks": 4,
     "totalTicks": 16,
-    "currentFrame": 1,
-    "ageTicks": 117,
+    "currentFrame": 3,
+    "ageTicks": 143,
     "particles": 14
   }
 }
