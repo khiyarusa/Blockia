@@ -404,7 +404,13 @@ fn run_machine_reload_phase(
 ) -> (bool, bool) {
     let (mx, my, mz) = machine_pos;
     let mut child = match Command::new("java")
-        .args(["-Xmx1G", "-jar", "fabric-server-launch.jar", "nogui"])
+        .args([
+            "-Xmx1G",
+            "-Dblockia.bootProbe=true",
+            "-jar",
+            "fabric-server-launch.jar",
+            "nogui",
+        ])
         .current_dir(work)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -628,7 +634,13 @@ pub fn run_boot_test(
             .map_err(|e| format!("write server.properties: {e}"))?;
 
         let mut child = Command::new("java")
-            .args(["-Xmx1G", "-jar", "fabric-server-launch.jar", "nogui"])
+            .args([
+                "-Xmx1G",
+                "-Dblockia.bootProbe=true",
+                "-jar",
+                "fabric-server-launch.jar",
+                "nogui",
+            ])
             .current_dir(&work)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -710,6 +722,7 @@ pub fn run_boot_test(
         let mut crops_ok = true;
         let mut fluids_ok = true;
         let mut commands_ok = true;
+        let mut advancements_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -1416,6 +1429,36 @@ pub fn run_boot_test(
         // insert input + fuel through /item replace, wait for processing, assert
         // output in block data and comparator energized, then save for reload.
         let machine_list: Vec<&crate::ir::MachineNode> = project.machines();
+        // Advancement harness: the bundled boot probe creates a FakePlayer and
+        // fires the configured trigger so the real advancement JSON must load,
+        // grant criteria and apply xp/recipe rewards (no direct grant bypass).
+        for advancement in project.advancements() {
+            let response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "/blockia_probe {} {} {}",
+                    advancement.id,
+                    advancement.trigger_kind.as_str(),
+                    advancement.trigger_target
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let expected = format!(
+                "Blockia advancement {}: done=true recipes=true",
+                advancement.id
+            );
+            if !response.contains(&expected) {
+                advancements_ok = false;
+                failures.push(format!(
+                    "{}: advancement not granted ({})",
+                    advancement.id,
+                    response.trim()
+                ));
+            }
+        }
         if !machine_list.is_empty() {
             let _ = send_command(
                 &mut stdin,
@@ -2375,6 +2418,7 @@ pub fn run_boot_test(
             && crops_ok
             && fluids_ok
             && commands_ok
+            && advancements_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -2453,6 +2497,7 @@ pub fn run_boot_test(
             crops_ok,
             fluids_ok,
             commands_ok,
+            advancements_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

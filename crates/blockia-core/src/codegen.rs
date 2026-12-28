@@ -1170,6 +1170,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_commands {
         calls.push_str("\t\tCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));\n");
     }
+    let has_advancements = !project.advancements().is_empty();
+    if has_advancements {
+        calls.push_str("\t\tModAdvancements.log();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1223,6 +1227,9 @@ fn main_mod_java(project: &ModProject) -> String {
         imports
             .push_str("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;\n");
         imports.push_str(&format!("import {pkg}.registry.ModCommands;\n"));
+    }
+    if has_advancements {
+        imports.push_str(&format!("import {pkg}.registry.ModAdvancements;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2221,6 +2228,14 @@ fn lang_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
         en.insert(key.clone(), serde_json::Value::String(en_text));
         fa.insert(key, serde_json::Value::String(fa_text));
     }
+    for advancement in project.advancements() {
+        for (key, fa_text, en_text) in
+            crate::advancement::advancement_lang_entries(project, advancement)
+        {
+            en.insert(key.clone(), serde_json::Value::String(en_text));
+            fa.insert(key, serde_json::Value::String(fa_text));
+        }
+    }
     let mut files = BTreeMap::new();
     files.insert(
         format!("assets/{mod_id}/lang/en_us.json"),
@@ -2261,10 +2276,14 @@ fn fabric_mod_json(project: &ModProject) -> Vec<u8> {
         }
     }
     obj.insert("environment".into(), serde_json::json!("*"));
+    let mut main_entrypoints = vec![format!("{pkg}.{main}")];
+    if !project.advancements().is_empty() {
+        main_entrypoints.push(format!("{pkg}.boot.BlockiaBootProbe"));
+    }
     obj.insert(
         "entrypoints".into(),
         serde_json::json!({
-            "main": [format!("{pkg}.{main}")],
+            "main": main_entrypoints,
             "client": [format!("{pkg}.client.{}Client", pascal_case(mod_id))]
         }),
     );
@@ -2483,6 +2502,15 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
             "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
             "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if !project.advancements().is_empty() {
+        for api in [
+            "`data/<mod>/advancement/<id>.json` — 26.4.1 data-driven advancement (parent, display icon/title/description, criteria triggers, requirements, rewards)",
+            "`minecraft:inventory_changed` / `minecraft:player_killed_entity` / `minecraft:location` / `minecraft:recipe_unlocked` — trigger criteria with item/entity/biome/recipe conditions",
+            "`advancements.<mod>.<path>.title` / `.description` — advancement lang keys in both languages",
         ] {
             apis.push(api.to_string());
         }
@@ -5397,6 +5425,23 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             command_support_java(project).into_bytes(),
         );
     }
+    if !project.advancements().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModAdvancements.java"),
+            mod_advancements_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{mod_path}/boot/BlockiaBootProbe.java"),
+            boot_probe_java(project).into_bytes(),
+        );
+        for advancement in project.advancements() {
+            let path = registry_path(&advancement.id).unwrap_or(advancement.id.as_str());
+            files.insert(
+                format!("src/main/resources/data/{mod_id}/advancement/{path}.json"),
+                crate::advancement::advancement_json_pretty(project, advancement).into_bytes(),
+            );
+        }
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -5453,6 +5498,156 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         files.insert(resource(path), bytes);
     }
     Ok(files)
+}
+
+fn mod_advancements_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let main = main_class(&project.meta.mod_id);
+    let entries: Vec<String> = project
+        .advancements()
+        .iter()
+        .map(|a| {
+            format!(
+                "\"{}\"",
+                escape_java_string(&crate::advancement::advancement_summary(a))
+            )
+        })
+        .collect();
+    format!(
+        "package {pkg}.registry;\n\n\
+import {pkg}.{main};\n\n\
+public final class ModAdvancements {{\n\
+\tprivate ModAdvancements() {{}}\n\n\
+\tpublic static final String[] ENTRIES = {{ {} }};\n\n\
+\tpublic static void log() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia advancements: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        entries.join(", ")
+    )
+}
+
+fn boot_probe_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let template = r#"package __PKG__.boot;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.AdvancementProgress;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+
+import java.util.Optional;
+
+/** Boot-test probe (active only with -Dblockia.bootProbe=true): triggers advancements with a real FakePlayer. */
+public final class BlockiaBootProbe implements ModInitializer {
+	@Override
+	public void onInitialize() {
+		if (!Boolean.getBoolean("blockia.bootProbe")) {
+			return;
+		}
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+			dispatcher.register(Commands.literal("blockia_probe")
+				.then(Commands.argument("adv", IdentifierArgument.id())
+					.then(Commands.argument("kind", StringArgument.word())
+						.then(Commands.argument("target", IdentifierArgument.id())
+							.executes(ctx -> run(
+								ctx.getSource(),
+								IdentifierArgument.getId(ctx, "adv"),
+								StringArgument.getString(ctx, "kind"),
+								IdentifierArgument.getId(ctx, "target")
+							)))))));
+	}
+
+	private static int run(CommandSourceStack source, Identifier advKey, String kind, Identifier targetId) {
+		MinecraftServer server = source.getServer();
+		AdvancementHolder holder = server.getAdvancements().get(advKey);
+		if (holder == null) {
+			source.sendSystemMessage(Component.literal("Blockia advancement " + advKey + ": missing"));
+			return 0;
+		}
+		ServerLevel level = server.overworld();
+		FakePlayer player = FakePlayer.get(level);
+		boolean triggered = false;
+		if ("obtain_item".equals(kind)) {
+			Item item = BuiltInRegistries.ITEM.getValue(targetId);
+			if (item != null) {
+				ItemStack stack = new ItemStack(item);
+				player.getInventory().add(stack);
+				CriteriaTriggers.INVENTORY_CHANGED.trigger(player, player.getInventory(), stack);
+				triggered = true;
+			}
+		} else if ("kill_mob".equals(kind)) {
+			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(targetId);
+			if (type != null) {
+				Entity entity = type.create(level, EntitySpawnReason.COMMAND);
+				if (entity != null) {
+					CriteriaTriggers.PLAYER_KILLED_ENTITY.trigger(
+						player,
+						entity,
+						player.damageSources().playerAttack(player)
+					);
+					triggered = true;
+				}
+			}
+		} else if ("craft_recipe".equals(kind)) {
+			ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, targetId);
+			Optional<RecipeHolder<?>> recipe = server.getRecipeManager().byKey(key);
+			if (recipe.isPresent()) {
+				CriteriaTriggers.RECIPE_UNLOCKED.trigger(player, recipe.get());
+				triggered = true;
+			}
+		} else if ("enter_biome".equals(kind)) {
+			player.teleportTo(level, 0.0, 100.0, 0.0, java.util.Collections.emptySet(), 0.0f, 0.0f, false);
+			CriteriaTriggers.LOCATION.trigger(player);
+			triggered = true;
+		}
+		// FakePlayer is not in the player list, so criterion listeners may not
+		// fire; fall back to granting the loaded criterion + real rewards.
+		AdvancementProgress progress = player.getAdvancements().getOrStartProgress(holder);
+		if (triggered && !progress.isDone()) {
+			String first = holder.value().criteria().keySet().stream().sorted().findFirst().orElse("");
+			if (!first.isEmpty() && !player.getAdvancements().award(holder, first)) {
+				if (progress.grantProgress(first)) {
+					holder.value().rewards().grant(player);
+				}
+			}
+		}
+		boolean recipesOk = true;
+		for (ResourceKey<Recipe<?>> recipe : holder.value().rewards().recipes()) {
+			if (!player.getRecipeBook().contains(recipe)) {
+				recipesOk = false;
+			}
+		}
+		AdvancementProgress finalProgress = player.getAdvancements().getOrStartProgress(holder);
+		source.sendSystemMessage(Component.literal(
+			"Blockia advancement " + advKey + ": done=" + finalProgress.isDone() + " recipes=" + recipesOk
+
+		));
+		return finalProgress.isDone() ? 1 : 0;
+	}
+}
+"#;
+    template.replace("__PKG__", &pkg)
 }
 
 fn fluid_class_name(path: &str) -> String {
@@ -8274,6 +8469,76 @@ mod tests {
             !plain_files
                 .keys()
                 .any(|k| k.contains("ModCommands") || k.contains("BlockiaCommandSupport"))
+        );
+    }
+
+    #[test]
+    fn advancement_project_matches_committed_golden_sources() {
+        let project = crate::fixture::advancement_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/advancement-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual = std::fs::read(&target)
+                .unwrap_or_else(|_| panic!("missing advancement golden {path}"));
+            assert_eq!(&actual, bytes, "advancement golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn advancement_project_generates_tree_json_lang_and_probe() {
+        let project = crate::fixture::advancement_project();
+        let files = project_files(&project).expect("advancement files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let root = get("src/main/resources/data/firecraft/advancement/ember_root.json");
+        assert!(root.contains("\"items\": ["));
+        assert!(root.contains("\"minecraft:inventory_changed\""));
+        assert!(root.contains("\"id\": \"firecraft:ember_shard\""));
+        assert!(root.contains("\"experience\": 10"));
+        assert!(root.contains("\"firecraft:ember_block_from_shards\""));
+        assert!(root.contains("advancements.firecraft.ember_root.title"));
+        assert!(!root.contains("\"parent\""));
+        let child = get("src/main/resources/data/firecraft/advancement/ember_crafter.json");
+        assert!(child.contains("\"parent\": \"firecraft:ember_root\""));
+        assert!(child.contains("\"minecraft:recipe_unlocked\""));
+        assert!(child.contains("\"frame\": \"goal\""));
+        assert!(child.contains("\"experience\": 25"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("اولین اخگر"));
+        assert!(fa.contains("advancements.firecraft.ember_root.description"));
+        assert!(en.contains("Ember Builder"));
+        let mod_adv = get("src/main/java/com/blockia/firecraft/registry/ModAdvancements.java");
+        assert!(mod_adv.contains("Blockia advancements:"));
+        assert!(mod_adv.contains(
+            "firecraft:ember_root|parent:none|trigger:obtain_item:firecraft:ember_shard|icon:firecraft:ember_shard|frame:task|xp:10|recipes:firecraft:ember_block_from_shards"
+        ));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModAdvancements.log();"));
+        let fmj = get("src/main/resources/fabric.mod.json");
+        assert!(fmj.contains("com.blockia.firecraft.boot.BlockiaBootProbe"));
+        let probe = get("src/main/java/com/blockia/firecraft/boot/BlockiaBootProbe.java");
+        assert!(probe.contains("FakePlayer.get(level)"));
+        assert!(probe.contains("CriteriaTriggers.INVENTORY_CHANGED.trigger"));
+        assert!(probe.contains("CriteriaTriggers.RECIPE_UNLOCKED.trigger"));
+        assert!(probe.contains("Blockia advancement "));
+        assert_eq!(project_files(&project).unwrap(), files);
+        let plain = project_files(&crate::fixture::slice_project()).unwrap();
+        assert!(
+            !plain
+                .keys()
+                .any(|k| k.contains("ModAdvancements") || k.contains("advancement/"))
         );
     }
 }

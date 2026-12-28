@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "obtain_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "firecraft:ember_shard"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "background": "minecraft:gui/advancements/backgrounds/stone",
+    "description": {
+      "translate": "advancements.firecraft.ember_root.description"
+    },
+    "icon": {
+      "id": "firecraft:ember_shard"
+    },
+    "title": {
+      "translate": "advancements.firecraft.ember_root.title"
+    }
+  },
+  "requirements": [
+    [
+      "obtain_item"
+    ]
+  ],
+  "rewards": {
+    "experience": 10,
+    "recipes": [
+      "firecraft:ember_block_from_shards"
+    ]
+  }
+}

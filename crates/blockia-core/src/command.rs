@@ -384,6 +384,22 @@ pub enum CommandFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum AdvancementFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    DescriptionFa(String),
+    DescriptionEn(String),
+    Icon(String),
+    Frame(crate::ir::AdvancementFrame),
+    Parent(Option<String>),
+    TriggerKind(crate::ir::AdvancementTriggerKind),
+    TriggerTarget(String),
+    RewardXp(u32),
+    RewardRecipes(Vec<String>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -731,6 +747,20 @@ pub enum Command {
     /// Internal inverse patch: restore a command tree verbatim.
     RestoreCommandState {
         command: crate::ir::CommandNode,
+    },
+    CreateAdvancement {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        icon: Option<String>,
+    },
+    SetAdvancementField {
+        uuid: String,
+        update: AdvancementFieldUpdate,
+    },
+    /// Internal inverse patch: restore an advancement verbatim.
+    RestoreAdvancementState {
+        advancement: crate::ir::AdvancementNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1546,6 +1576,39 @@ impl Command {
                 label_fa: "دستور برگشت",
                 requires: vec!["command uuid matches"],
                 ensures: vec!["exact previous command tree restored"],
+            },
+            Command::CreateAdvancement { .. } => CommandSpec {
+                name_en: "CreateAdvancement",
+                label_fa: "دستاورد ساخته شد",
+                requires: vec![
+                    "valid registry-style id (namespace = mod id)",
+                    "unique advancement id",
+                    "icon and trigger target reference real project objects",
+                ],
+                ensures: vec![
+                    "advancement node exists with safe defaults",
+                    "inverse deletes advancement",
+                ],
+            },
+            Command::SetAdvancementField { .. } => CommandSpec {
+                name_en: "SetAdvancementField",
+                label_fa: "تنظیم دستاورد عوض شد",
+                requires: vec![
+                    "advancement exists",
+                    "id unique and references resolve",
+                    "parent chain stays acyclic",
+                    "xp within 0..=10000",
+                ],
+                ensures: vec![
+                    "advancement field updated",
+                    "inverse restores previous advancement",
+                ],
+            },
+            Command::RestoreAdvancementState { .. } => CommandSpec {
+                name_en: "RestoreAdvancementState",
+                label_fa: "دستاورد برگشت",
+                requires: vec!["advancement uuid matches"],
+                ensures: vec!["exact previous advancement restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2491,6 +2554,46 @@ impl Command {
             }
             Command::RestoreCommandState { command } => {
                 format!("دستور «{}» برگشت", command.display_name())
+            }
+            Command::CreateAdvancement {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("دستاورد «{name}» ساخته شد")
+            }
+            Command::SetAdvancementField { uuid, update } => {
+                let name = project
+                    .advancement(uuid)
+                    .map(|a| a.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    AdvancementFieldUpdate::NameFa(_) => "اسم فارسی",
+                    AdvancementFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    AdvancementFieldUpdate::DescriptionFa(_) => "توضیح فارسی",
+                    AdvancementFieldUpdate::DescriptionEn(_) => "توضیح انگلیسی",
+                    AdvancementFieldUpdate::Icon(_) => "آیکون",
+                    AdvancementFieldUpdate::Frame(_) => "نوع دستاورد",
+                    AdvancementFieldUpdate::Parent(_) => "دستاورد والد",
+                    AdvancementFieldUpdate::TriggerKind(_) => "نوع شرط",
+                    AdvancementFieldUpdate::TriggerTarget(_) => "هدف شرط",
+                    AdvancementFieldUpdate::RewardXp(_) => "تجربهٔ جایزه",
+                    AdvancementFieldUpdate::RewardRecipes(_) => "دستورهای ساخت جایزه",
+                };
+                format!("{field} دستاورد «{name}» عوض شد")
+            }
+            Command::RestoreAdvancementState { advancement } => {
+                format!("دستاورد «{}» برگشت", advancement.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

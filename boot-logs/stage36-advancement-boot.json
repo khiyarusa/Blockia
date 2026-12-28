@@ -1,0 +1,41 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cropsOk": true,
+  "fluidsOk": true,
+  "commandsOk": true,
+  "advancementsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 66829,
+  "modAdvancementsClass": true,
+  "bootProbeClass": true,
+  "modItemsClass": true,
+  "rootInJar": true,
+  "childInJar": true,
+  "sourceOk": true,
+  "entriesOk": true,
+  "probeRoot": true,
+  "probeChild": true,
+  "cleanAdvancementLog": true,
+  "advancementEntries": [
+    "firecraft:ember_crafter|parent:firecraft:ember_root|trigger:craft_recipe:firecraft:ember_block_from_shards|icon:firecraft:ember_block|frame:goal|xp:25|recipes:",
+    "firecraft:ember_root|parent:none|trigger:obtain_item:firecraft:ember_shard|icon:firecraft:ember_shard|frame:task|xp:10|recipes:firecraft:ember_block_from_shards"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_crafter|parent:firecraft:ember_root|trigger:craft_recipe:firecraft:ember_block_from_shards|icon:firecraft:ember_block|frame:goal|xp:25|recipes:",
+    "firecraft:ember_root|parent:none|trigger:obtain_item:firecraft:ember_shard|icon:firecraft:ember_shard|frame:task|xp:10|recipes:firecraft:ember_block_from_shards"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "advancementLogLine": "[16:22:08] [main/INFO]: Blockia advancements: firecraft:ember_crafter|parent:firecraft:ember_root|trigger:craft_recipe:firecraft:ember_block_from_shards|icon:firecraft:ember_block|frame:goal|xp:25|recipes:;firecraft:ember_root|parent:none|trigger:obtain_item:firecraft:ember_shard|icon:firecraft:ember_shard|frame:task|xp:10|recipes:firecraft:ember_block_from_shards"
+}

@@ -1,0 +1,9 @@
+{
+  "advancements.firecraft.ember_crafter.description": "دستور ساخت بلوک اخگر رو باز کن و اولین بلوک رو بساز.",
+  "advancements.firecraft.ember_crafter.title": "سازندهٔ بلوک اخگر",
+  "advancements.firecraft.ember_root.description": "یه خردهٔ اخگر به دست بیار تا راه بلوک اخگر باز بشه.",
+  "advancements.firecraft.ember_root.title": "اولین اخگر",
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!"
+}

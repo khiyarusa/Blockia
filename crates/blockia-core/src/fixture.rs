@@ -1673,6 +1673,58 @@ pub fn command_project() -> ModProject {
     project
 }
 
+pub fn fixed_advancement_uuid() -> String {
+    "c7777777-7777-4777-8777-777777777777".to_string()
+}
+
+pub fn fixed_advancement_child_uuid() -> String {
+    "c7777777-7777-4777-8777-777777777778".to_string()
+}
+
+/// Stage 36 fixture: a root advancement (obtain item + recipe reward) and a
+/// child advancement (craft recipe unlock, goal frame) in the same tree.
+pub fn advancement_project() -> ModProject {
+    let mut project = slice_project();
+    use crate::ir::{AdvancementFrame, AdvancementNode, AdvancementTriggerKind};
+    let root = AdvancementNode {
+        uuid: fixed_advancement_uuid(),
+        id: "firecraft:ember_root".to_string(),
+        name_fa: "اولین اخگر".to_string(),
+        name_en: "First Ember".to_string(),
+        description_fa: "یه خردهٔ اخگر به دست بیار تا راه بلوک اخگر باز بشه.".to_string(),
+        description_en: "Get an ember shard to unlock the ember block recipe.".to_string(),
+        icon: "firecraft:ember_shard".to_string(),
+        frame: AdvancementFrame::Task,
+        parent: None,
+        trigger_kind: AdvancementTriggerKind::ObtainItem,
+        trigger_target: "firecraft:ember_shard".to_string(),
+        reward_xp: 10,
+        reward_recipes: vec!["firecraft:ember_block_from_shards".to_string()],
+    };
+    let child = AdvancementNode {
+        uuid: fixed_advancement_child_uuid(),
+        id: "firecraft:ember_crafter".to_string(),
+        name_fa: "سازندهٔ بلوک اخگر".to_string(),
+        name_en: "Ember Builder".to_string(),
+        description_fa: "دستور ساخت بلوک اخگر رو باز کن و اولین بلوک رو بساز.".to_string(),
+        description_en: "Unlock and craft your first ember block.".to_string(),
+        icon: "firecraft:ember_block".to_string(),
+        frame: AdvancementFrame::Goal,
+        parent: Some("firecraft:ember_root".to_string()),
+        trigger_kind: AdvancementTriggerKind::CraftRecipe,
+        trigger_target: "firecraft:ember_block_from_shards".to_string(),
+        reward_xp: 25,
+        reward_recipes: vec![],
+    };
+    project
+        .nodes
+        .insert(root.uuid.clone(), Node::Advancement(root));
+    project
+        .nodes
+        .insert(child.uuid.clone(), Node::Advancement(child));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

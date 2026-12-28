@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "craft_recipe": {
+      "conditions": {
+        "recipes": "firecraft:ember_block_from_shards"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.firecraft.ember_crafter.description"
+    },
+    "frame": "goal",
+    "icon": {
+      "id": "firecraft:ember_block"
+    },
+    "title": {
+      "translate": "advancements.firecraft.ember_crafter.title"
+    }
+  },
+  "parent": "firecraft:ember_root",
+  "requirements": [
+    [
+      "craft_recipe"
+    ]
+  ],
+  "rewards": {
+    "experience": 25
+  }
+}

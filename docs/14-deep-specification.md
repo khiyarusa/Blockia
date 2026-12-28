@@ -1285,3 +1285,55 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   screenshots `stage35-command-1280x800.png`, `stage35-command-1024x640.png`,
   `stage35-command-branches-1280x800.png`,
   `stage35-command-branches-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 36 — advancements
+
+- `AdvancementNode` IR (id/names, description fa/en, icon item id,
+  `AdvancementFrame` task/goal/challenge, optional parent advancement id,
+  `AdvancementTriggerKind` obtain_item/kill_mob/enter_biome/craft_recipe +
+  trigger target, reward xp 0–10000, reward recipe ids for recipe unlock) with
+  `CreateAdvancement`, `SetAdvancementField` (`AdvancementFieldUpdate`) and
+  `RestoreAdvancementState` commands (requires/ensures/inverse, Persian
+  labels); `advancement.rs` shared exact-field Persian validation
+  (`identity.name_missing`, `advancement.bad_id/id_conflict/parent_cycle/
+  duplicate_reward_recipe`, `reference.advancement_icon/item/mob/biome/
+  recipe/parent/reward_recipe`, `numeric.advancement_reward_xp`,
+  `advancement.description_missing` warning), parent-chain walk with depth
+  and cycle detection, `Snapshot.advancementPreview` (Persian trigger/parent/
+  frame/icon/reward labels, tree depth, summary, pretty 26.4.1 JSON preview,
+  lang keys).
+- Codegen emits deterministic 26.4.1
+  `data/<mod>/advancement/<path>.json` (optional parent, display icon
+  `{"id": ...}`, translated title/description keys, frame when not task,
+  root background `minecraft:gui/advancements/backgrounds/stone`, criteria
+  triggers `minecraft:inventory_changed` items / `minecraft:player_killed_entity`
+  entity_properties `minecraft:entity_type` / `minecraft:location` biome
+  predicate / `minecraft:recipe_unlocked` recipes, requirements, rewards
+  experience + recipes), lang keys
+  `advancements.<mod>.<path>.title`/`.description` in fa/en,
+  `registry/ModAdvancements.java` with `Blockia advancements:` startup summary
+  log and main-initializer call, and `boot/BlockiaBootProbe.java` main
+  entrypoint (active only with `-Dblockia.bootProbe=true`, registers
+  `/blockia_probe` using `FakePlayer`, real item/criteria triggers and
+  recipe-reward verification); golden `golden/advancement-mod`.
+- `AdvancementPanel.svelte`: indented tree view with depth data attrs and
+  selection, trophy preview card with title/description/trigger/parent/frame/
+  icon/rewards/depth + wrapped JSON preview, trigger kind/target pickers with
+  Persian field errors, title/description/icon pickers, parent select + frame,
+  reward xp input and project recipe checkboxes, server/client split note,
+  export file list, create/duplicate/delete/undo; `Preview3D` lit advancement
+  trophy pedestal with frame-colored cup/star/recipe ribbons and
+  `getAdvancementVisual()`; `scripts/advancement-test.mjs`
+  (`screenshots/advancement-metrics.json` ok:true: fixture/export JSON/Java/
+  lang/APIs, 3D telemetry, human copy/tree DOM/selection, all field edits+
+  undo, parent detach+undo, UI Persian rejects, description warning, create
+  defaults/warning/delete/undo, 14 API rejects including tree cycles and
+  every trigger reference); boot harness calls `/blockia_probe` for each
+  advancement and asserts FakePlayer grant `done=true recipes=true` exposed as
+  `BootView.advancementsOk`; `scripts/advancement-boot-test.mjs` real headless
+  Fabric 26.4.1 boot (`boot-logs/stage36-advancement-boot.json`/`.log`:
+  `advancementsOk` true, probe responses for both requirements, logged summary
+  entries, jar classes/JSON/lang, clean shutdown); screenshots
+  `stage36-advancement-1280x800.png`, `stage36-advancement-1024x640.png`,
+  `stage36-advancement-tree-1280x800.png`,
+  `stage36-advancement-tree-1024x640.png` in `screenshots/visual-report.json`.

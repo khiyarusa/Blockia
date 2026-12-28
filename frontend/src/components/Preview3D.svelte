@@ -80,6 +80,14 @@
   let commandPermission = '';
   let commandBranches = 0;
   let commandArgs = 0;
+  let advancementActive = false;
+  let advancementGroup: THREE.Group | null = null;
+  let advancementId = '';
+  let advancementFrame = '';
+  let advancementTrigger = '';
+  let advancementXp = 0;
+  let advancementRecipes = 0;
+  let advancementParts = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -300,6 +308,14 @@
     commandPermission = '';
     commandBranches = 0;
     commandArgs = 0;
+    advancementActive = false;
+    advancementGroup = null;
+    advancementId = '';
+    advancementFrame = '';
+    advancementTrigger = '';
+    advancementXp = 0;
+    advancementRecipes = 0;
+    advancementParts = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -922,6 +938,88 @@
     return group;
   }
 
+  function buildAdvancementVisual(adv: Extract<Node, { kind: 'advancement' }>): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.42, 0.18, 36),
+      new THREE.MeshStandardMaterial({ color: 0x2c2933, roughness: 0.84, metalness: 0.15 })
+    );
+    base.position.y = 0.2;
+    base.receiveShadow = true;
+    group.add(base);
+    const frameColor =
+      adv.frame === 'challenge' ? 0xff6b6b : adv.frame === 'goal' ? 0xffc857 : 0x9c7bff;
+    const cupMat = new THREE.MeshStandardMaterial({
+      color: frameColor,
+      emissive: frameColor,
+      emissiveIntensity: adv.frame === 'task' ? 0.25 : 0.5,
+      roughness: 0.32,
+      metalness: 0.55
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.7, 24, 1, true), cupMat);
+    body.position.y = 1.12;
+    body.castShadow = true;
+    group.add(body);
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 16), cupMat);
+    bowl.scale.y = 0.55;
+    bowl.position.y = 0.86;
+    group.add(bowl);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.42, 16), cupMat);
+    stem.position.y = 0.55;
+    group.add(stem);
+    const plaque = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.26, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x2d243a, roughness: 0.6, metalness: 0.3 })
+    );
+    plaque.position.y = 0.31;
+    group.add(plaque);
+    for (const side of [-1, 1]) {
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 10, 22), cupMat);
+      handle.position.set(side * 0.55, 1.15, 0);
+      handle.rotation.y = Math.PI / 2;
+      group.add(handle);
+    }
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff1b8,
+        emissive: 0xffd166,
+        emissiveIntensity: 0.7,
+        roughness: 0.25,
+        metalness: 0.4
+      })
+    );
+    star.position.y = 1.72;
+    star.rotation.z = Math.PI / 4;
+    group.add(star);
+    const recipeCount = Math.min(6, adv.rewardRecipes.length);
+    const ribbonMat = new THREE.MeshStandardMaterial({
+      color: 0x6ee7ff,
+      emissive: 0x3aa6e0,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+      metalness: 0.2
+    });
+    for (let i = 0; i < recipeCount; i += 1) {
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.4, 0.05), ribbonMat);
+      const angle = (i / Math.max(1, recipeCount)) * Math.PI * 2;
+      ribbon.position.set(Math.cos(angle) * 0.7, 1.45 + (i % 2) * 0.12, Math.sin(angle) * 0.7);
+      ribbon.rotation.y = -angle;
+      group.add(ribbon);
+    }
+    advancementActive = true;
+    advancementGroup = group;
+    advancementId = adv.id;
+    advancementFrame = adv.frame;
+    advancementTrigger = adv.triggerKind;
+    advancementXp = adv.rewardXp;
+    advancementRecipes = adv.rewardRecipes.length;
+    advancementParts = group.children.length;
+    group.scale.setScalar(0.74);
+    group.position.y = -0.04;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1214,6 +1312,19 @@
       if (accentLight) {
         accentLight.intensity = 1.3;
         accentLight.color.set(0x9c7bff);
+      }
+      return;
+    }
+
+    if (node.kind === 'advancement') {
+      const visual = buildAdvancementVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.35;
+        accentLight.color.set(
+          node.frame === 'challenge' ? 0xff6b6b : node.frame === 'goal' ? 0xffc857 : 0x9c7bff
+        );
       }
       return;
     }
@@ -1783,6 +1894,15 @@
         args: commandArgs,
         floaters: commandFloaters.length
       }),
+      getAdvancementVisual: () => ({
+        active: advancementActive,
+        id: advancementId,
+        frame: advancementFrame,
+        triggerKind: advancementTrigger,
+        rewardXp: advancementXp,
+        recipes: advancementRecipes,
+        parts: advancementParts
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -2065,6 +2185,10 @@
           if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
         }
         fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
+      }
+      if (advancementActive && advancementGroup) {
+        advancementGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.16;
+        advancementGroup.position.y = -0.04 + Math.sin(elapsed * 1.4) * 0.025;
       }
       if (commandActive && commandGroup && commandFloaters.length > 0) {
         for (let i = 0; i < commandFloaters.length; i += 1) {

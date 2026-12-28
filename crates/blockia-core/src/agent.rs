@@ -666,6 +666,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Crop(_) => "crops",
         Node::Fluid(_) => "fluids",
         Node::Command(_) => "commands",
+        Node::Advancement(_) => "advancements",
     }
 }
 
@@ -696,6 +697,7 @@ fn describe_node(node: &Node) -> String {
         Node::Crop(c) => format!("crop:{}", c.id),
         Node::Fluid(f) => format!("fluid:{}", f.id),
         Node::Command(c) => format!("command:{}", c.id),
+        Node::Advancement(a) => format!("advancement:{}", a.id),
     }
 }
 
@@ -1694,6 +1696,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "literal": c.literal, "permission": c.permission,
                 "branches": c.branches.len(),
                 "args": c.branches.iter().map(|b| b.arguments.len()).sum::<usize>()
+            }),
+            Node::Advancement(a) => json!({
+                "kind": "advancement", "uuid": a.uuid, "id": a.id, "nameFa": a.name_fa,
+                "icon": a.icon, "frame": a.frame, "parent": a.parent,
+                "trigger": format!("{}:{}", a.trigger_kind.as_str(), a.trigger_target),
+                "rewardXp": a.reward_xp, "rewardRecipes": a.reward_recipes
             }),
         };
         nodes.push(value);

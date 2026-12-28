@@ -1,0 +1,9 @@
+{
+  "advancements.firecraft.ember_crafter.description": "Unlock and craft your first ember block.",
+  "advancements.firecraft.ember_crafter.title": "Ember Builder",
+  "advancements.firecraft.ember_root.description": "Get an ember shard to unlock the ember block recipe.",
+  "advancements.firecraft.ember_root.title": "First Ember",
+  "block.firecraft.ember_block": "Ember Block",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!"
+}

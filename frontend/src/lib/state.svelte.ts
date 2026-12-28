@@ -28,6 +28,7 @@ export type ScreenName =
   | 'crops'
   | 'fluids'
   | 'commands'
+  | 'advancements'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -115,6 +116,7 @@ class AppStore {
           'crops',
           'fluids',
           'commands',
+          'advancements',
           'block',
           'painter',
           'recipe',
@@ -172,6 +174,7 @@ class AppStore {
       crop: 3.6,
       fluid: 3.7,
       command: 3.8,
+      advancement: 3.9,
       texture: 8,
       lang_entry: 9
     };

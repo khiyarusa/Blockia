@@ -2741,6 +2741,27 @@ fn validate_command(
     }
 }
 
+fn validate_advancement(
+    project: &ModProject,
+    advancement: &crate::ir::AdvancementNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::advancement::advancement_issues(project, advancement) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&advancement.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_crop(project: &ModProject, crop: &crate::ir::CropNode, report: &mut ValidationReport) {
     for problem in crate::crop::crop_issues(project, crop) {
         report.push(issue(
@@ -3158,6 +3179,9 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Crop(crop) => validate_crop(project, crop, &mut report),
             Node::Fluid(fluid) => validate_fluid(project, fluid, &mut report),
             Node::Command(command) => validate_command(project, command, &mut report),
+            Node::Advancement(advancement) => {
+                validate_advancement(project, advancement, &mut report)
+            }
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(

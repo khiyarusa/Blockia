@@ -75,6 +75,7 @@ fn main() {
     let mut crop_demo = false;
     let mut fluid_demo = false;
     let mut command_demo = false;
+    let mut advancement_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -161,6 +162,9 @@ fn main() {
             "--command-demo" => {
                 command_demo = true;
             }
+            "--advancement-demo" => {
+                advancement_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -173,7 +177,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if command_demo {
+    let mut bridge = if advancement_demo {
+        Bridge::new_advancement_demo()
+    } else if command_demo {
         Bridge::new_command_demo()
     } else if fluid_demo {
         Bridge::new_fluid_demo()

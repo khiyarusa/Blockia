@@ -2146,6 +2146,72 @@ impl CommandNode {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
+pub enum AdvancementFrame {
+    Task,
+    Goal,
+    Challenge,
+}
+
+impl AdvancementFrame {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AdvancementFrame::Task => "task",
+            AdvancementFrame::Goal => "goal",
+            AdvancementFrame::Challenge => "challenge",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AdvancementTriggerKind {
+    ObtainItem,
+    KillMob,
+    EnterBiome,
+    CraftRecipe,
+}
+
+impl AdvancementTriggerKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AdvancementTriggerKind::ObtainItem => "obtain_item",
+            AdvancementTriggerKind::KillMob => "kill_mob",
+            AdvancementTriggerKind::EnterBiome => "enter_biome",
+            AdvancementTriggerKind::CraftRecipe => "craft_recipe",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvancementNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub description_fa: String,
+    pub description_en: String,
+    pub icon: String,
+    pub frame: AdvancementFrame,
+    pub parent: Option<String>,
+    pub trigger_kind: AdvancementTriggerKind,
+    pub trigger_target: String,
+    pub reward_xp: u32,
+    pub reward_recipes: Vec<String>,
+}
+
+impl AdvancementNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
     Furnace,
     Crusher,
@@ -2328,6 +2394,7 @@ pub enum Node {
     Crop(CropNode),
     Fluid(FluidNode),
     Command(CommandNode),
+    Advancement(AdvancementNode),
 }
 
 impl Node {
@@ -2358,6 +2425,7 @@ impl Node {
             Node::Crop(n) => &n.uuid,
             Node::Fluid(n) => &n.uuid,
             Node::Command(n) => &n.uuid,
+            Node::Advancement(n) => &n.uuid,
         }
     }
 
@@ -2388,6 +2456,7 @@ impl Node {
             Node::Crop(n) => &n.id,
             Node::Fluid(n) => &n.id,
             Node::Command(n) => &n.id,
+            Node::Advancement(n) => &n.id,
         }
     }
 
@@ -2418,6 +2487,7 @@ impl Node {
             Node::Crop(_) => "crop",
             Node::Fluid(_) => "fluid",
             Node::Command(_) => "command",
+            Node::Advancement(_) => "advancement",
         }
     }
 
@@ -2448,6 +2518,7 @@ impl Node {
             Node::Crop(_) => "گیاه",
             Node::Fluid(_) => "مایع",
             Node::Command(_) => "دستور",
+            Node::Advancement(_) => "دستاورد",
         }
     }
 
@@ -2490,6 +2561,7 @@ impl Node {
             Node::Crop(n) => n.display_name(),
             Node::Fluid(n) => n.display_name(),
             Node::Command(n) => n.display_name(),
+            Node::Advancement(n) => n.display_name(),
         }
     }
 }
@@ -2920,6 +2992,30 @@ impl ModProject {
 
     pub fn command_by_id(&self, id: &str) -> Option<&CommandNode> {
         self.commands().into_iter().find(|c| c.id == id)
+    }
+
+    pub fn advancement(&self, uuid: &str) -> Option<&AdvancementNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Advancement(a)) => Some(a),
+            _ => None,
+        }
+    }
+
+    pub fn advancements(&self) -> Vec<&AdvancementNode> {
+        let mut out: Vec<&AdvancementNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Advancement(a) => Some(a),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id).then(a.uuid.cmp(&b.uuid)));
+        out
+    }
+
+    pub fn advancement_by_id(&self, id: &str) -> Option<&AdvancementNode> {
+        self.advancements().into_iter().find(|a| a.id == id)
     }
 
     /// Block wired to this sound set, if any (view helper for codegen).

@@ -122,6 +122,7 @@ pub struct BootView {
     pub crops_ok: bool,
     pub fluids_ok: bool,
     pub commands_ok: bool,
+    pub advancements_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -239,6 +240,9 @@ pub struct Snapshot {
     pub fluid_preview: std::collections::BTreeMap<String, crate::fluid::FluidPreview>,
     /// Derived command completion tree/limits preview per command uuid (view only).
     pub command_preview: std::collections::BTreeMap<String, crate::command_tree::CommandPreview>,
+    /// Derived advancement trigger/tree/JSON preview per advancement uuid (view only).
+    pub advancement_preview:
+        std::collections::BTreeMap<String, crate::advancement::AdvancementPreview>,
     pub last_error: Option<BusError>,
 }
 

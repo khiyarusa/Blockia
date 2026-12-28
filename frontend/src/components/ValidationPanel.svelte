@@ -68,6 +68,8 @@
         return 'مایع';
       case 'command':
         return 'دستور';
+      case 'advancement':
+        return 'دستاورد';
     }
   }
 
@@ -79,7 +81,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -104,7 +106,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'guis' | 'machines' | 'crops' | 'fluids' | 'commands' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'guis' | 'machines' | 'crops' | 'fluids' | 'commands' | 'advancements' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -147,6 +149,8 @@
         return 'fluids';
       case 'command':
         return 'commands';
+      case 'advancement':
+        return 'advancements';
       case 'block':
         return 'block';
       case 'texture':

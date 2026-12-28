@@ -8,6 +8,7 @@
 //! Blockia heavy core. Owns the IR, the Command Bus, validation, codegen,
 //! project IO and boot-test orchestration. The UI never mutates state itself.
 
+pub mod advancement;
 pub mod agent;
 pub mod api;
 pub mod bbmodel;

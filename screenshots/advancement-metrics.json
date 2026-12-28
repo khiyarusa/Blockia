@@ -1,0 +1,137 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "jsonOk": true,
+    "codeOk": true,
+    "langOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "childSelectedOk": true,
+  "titleFaOk": true,
+  "titleFaUndoOk": true,
+  "titleEnOk": true,
+  "descFaOk": true,
+  "descEnOk": true,
+  "iconOk": true,
+  "iconUndoOk": true,
+  "triggerTargetOk": true,
+  "triggerTargetUndoOk": true,
+  "frameOk": true,
+  "frameUndoOk": true,
+  "xpOk": true,
+  "xpUndoOk": true,
+  "recipeOffOk": true,
+  "recipeUndoOk": true,
+  "parentDetachOk": true,
+  "parentDetachUndoOk": true,
+  "uiXpOk": true,
+  "uiTargetOk": true,
+  "uiParentOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetAdvancementField",
+      "field": "icon",
+      "ok": true,
+      "gotField": "icon",
+      "msg": "آیکون «firecraft:nope» پیدا نشد؛ باید شناسهٔ یه آیتم یا بلوکی باشه که توی پروژه ساختی."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "triggerTarget",
+      "ok": true,
+      "gotField": "triggerTarget",
+      "msg": "آیتم «firecraft:nope» برای شرط دستاورد پیدا نشد؛ باید توی پروژه ساخته شده باشه."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "triggerTarget",
+      "ok": true,
+      "gotField": "triggerTarget",
+      "msg": "موجود «firecraft:ember_shard» برای شرط کشتن پیدا نشد؛ اول توی پروژه بسازش."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "triggerTarget",
+      "ok": true,
+      "gotField": "triggerTarget",
+      "msg": "زیست‌بوم «firecraft:ember_shard» برای شرط ورود پیدا نشد؛ اول توی پروژه بسازش."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "triggerTarget",
+      "ok": true,
+      "gotField": "triggerTarget",
+      "msg": "دستور ساخت «firecraft:ember_shard» برای شرط ساخت پیدا نشد؛ اول توی پروژه بسازش."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "parent",
+      "ok": true,
+      "gotField": "parent",
+      "msg": "دستاورد والد «firecraft:nope» پیدا نشد؛ یا توی پروژه بسازش یا «بدون والد» بذار."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "parent",
+      "ok": true,
+      "gotField": "parent",
+      "msg": "یه دستاورد نمی‌تونه والد خودش باشه؛ یه دستاورد دیگه یا «بدون والد» انتخاب کن."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "parent",
+      "ok": true,
+      "gotField": "parent",
+      "msg": "زنجیرهٔ والد دستاوردها حلقه شده؛ یه والد دیگه انتخاب کن تا چرخه درست نشه."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "rewardXp",
+      "ok": true,
+      "gotField": "rewardXp",
+      "msg": "تجربهٔ جایزه دستاورد باید بین ۰ تا ۱۰۰۰۰ باشه."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "rewardRecipes[0]",
+      "ok": true,
+      "gotField": "rewardRecipes[0]",
+      "msg": "دستور ساخت «firecraft:nope» توی جایزه‌ها پیدا نشد؛ اول توی پروژه بسازش."
+    },
+    {
+      "cmd": "SetAdvancementField",
+      "field": "rewardRecipes[1]",
+      "ok": true,
+      "gotField": "rewardRecipes[1]",
+      "msg": "دستور ساخت «firecraft:ember_block_from_shards» دو بار توی جایزه‌ها تکرار شده."
+    },
+    {
+      "cmd": "CreateAdvancement",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه دستاورد دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateAdvancement",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "شناسه باید با اسم مود تو شروع بشه: «firecraft:…»."
+    },
+    {
+      "cmd": "CreateAdvancement",
+      "field": "icon",
+      "ok": true,
+      "gotField": "icon",
+      "msg": "آیکون «firecraft:nope» پیدا نشد؛ باید شناسهٔ یه آیتم یا بلوکی باشه که توی پروژه ساختی."
+    }
+  ]
+}

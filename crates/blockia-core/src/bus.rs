@@ -8,21 +8,21 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CommandFieldUpdate,
-    CreativeTabFieldUpdate, CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate,
-    FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate,
-    PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
-    ToolFieldUpdate,
+    Actor, AdvancementFieldUpdate, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command,
+    CommandFieldUpdate, CreativeTabFieldUpdate, CropFieldUpdate, EffectFieldUpdate,
+    EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate,
+    ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
+    ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate,
+    TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
-    ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode,
-    FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext,
-    LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject,
-    ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory,
-    SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
-    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
+    BlockTool, CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode,
+    FeatureNode, FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode,
+    LootContext, LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn,
+    ModProject, ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType,
+    SoundCategory, SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode,
+    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -452,6 +452,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "crop" => "گیاه",
         "fluid" => "مایع",
         "command" => "دستور",
+        "advancement" => "دستاورد",
         _ => "شیء",
     }
 }
@@ -1038,6 +1039,53 @@ fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
         FluidFieldUpdate::FrameTicks(v) => fluid.frame_ticks = *v,
         FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
         FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
+    }
+}
+
+fn validate_advancement_core(
+    project: &ModProject,
+    advancement: &AdvancementNode,
+) -> Result<(), BusError> {
+    if let Some(issue) = crate::advancement::advancement_issues(project, advancement)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_advancement_update(advancement: &mut AdvancementNode, update: &AdvancementFieldUpdate) {
+    match update {
+        AdvancementFieldUpdate::NameFa(v) => advancement.name_fa = v.trim().to_string(),
+        AdvancementFieldUpdate::NameEn(v) => advancement.name_en = v.trim().to_string(),
+        AdvancementFieldUpdate::DescriptionFa(v) => {
+            advancement.description_fa = v.trim().to_string()
+        }
+        AdvancementFieldUpdate::DescriptionEn(v) => {
+            advancement.description_en = v.trim().to_string()
+        }
+        AdvancementFieldUpdate::Icon(v) => advancement.icon = v.trim().to_string(),
+        AdvancementFieldUpdate::Frame(v) => advancement.frame = *v,
+        AdvancementFieldUpdate::Parent(v) => {
+            advancement.parent = v
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(|p| p.to_string())
+        }
+        AdvancementFieldUpdate::TriggerKind(v) => advancement.trigger_kind = *v,
+        AdvancementFieldUpdate::TriggerTarget(v) => {
+            advancement.trigger_target = v.trim().to_string()
+        }
+        AdvancementFieldUpdate::RewardXp(v) => advancement.reward_xp = *v,
+        AdvancementFieldUpdate::RewardRecipes(v) => {
+            advancement.reward_recipes = v.iter().map(|r| r.trim().to_string()).collect()
+        }
     }
 }
 
@@ -3867,6 +3915,81 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateAdvancement {
+            id,
+            name_fa,
+            name_en,
+            icon,
+        } => {
+            unique_registry_id(project, "advancement", &id, None)?;
+            require_mod_namespace(project, &id, "دستاورد")?;
+            let mut node = crate::advancement::default_advancement(
+                project,
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+            );
+            if let Some(icon) = icon {
+                if !icon.trim().is_empty() {
+                    node.icon = icon.trim().to_string();
+                }
+            }
+            validate_advancement_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Advancement(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetAdvancementField { uuid, update } => {
+            let Some(existing) = project.advancement(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این دستاورد پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("advancement {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_advancement_update(&mut next, &update);
+            validate_advancement_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Advancement(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreAdvancementState {
+                    advancement: existing,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreAdvancementState { advancement } => {
+            let existing = project.advancement(&advancement.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreAdvancementState { advancement: old },
+                None => Command::DeleteNode {
+                    uuid: advancement.uuid.clone(),
+                },
+            };
+            project.nodes.insert(
+                advancement.uuid.clone(),
+                Node::Advancement(advancement.clone()),
+            );
+            let label_fa = format!("دستاورد «{}» برگشت", advancement.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -4166,6 +4289,7 @@ fn apply_step_inner(
                 Node::Crop(_) => "block",
                 Node::Fluid(_) => "fluid",
                 Node::Command(_) => "command",
+                Node::Advancement(_) => "advancement",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4202,6 +4326,7 @@ fn apply_step_inner(
                 Node::Crop(n) => n.id = new_id.clone(),
                 Node::Fluid(n) => n.id = new_id.clone(),
                 Node::Command(n) => n.id = new_id.clone(),
+                Node::Advancement(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

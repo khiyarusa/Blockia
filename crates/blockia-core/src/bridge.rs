@@ -113,6 +113,9 @@ impl Bridge {
     pub fn new_command_demo() -> Self {
         Self::with_project(crate::fixture::command_project())
     }
+    pub fn new_advancement_demo() -> Self {
+        Self::with_project(crate::fixture::advancement_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -536,6 +539,13 @@ impl Bridge {
                 crate::command_tree::command_preview(command),
             );
         }
+        let mut advancement_preview = std::collections::BTreeMap::new();
+        for advancement in project.advancements() {
+            advancement_preview.insert(
+                advancement.uuid.clone(),
+                crate::advancement::advancement_preview(&project, advancement),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -567,6 +577,7 @@ impl Bridge {
             crop_preview,
             fluid_preview,
             command_preview,
+            advancement_preview,
             last_error: self.last_error.clone(),
         }
     }
