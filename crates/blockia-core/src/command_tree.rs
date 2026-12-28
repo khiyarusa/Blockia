@@ -800,7 +800,10 @@ mod tests {
     #[test]
     fn command_issues_catch_vanilla_collision_ranges_actions_and_permission() {
         let project = crate::fixture::command_project();
-        let mut command = project.command_by_id("firecraft:ember_cmd").unwrap().clone();
+        let mut command = project
+            .command_by_id("firecraft:ember_cmd")
+            .unwrap()
+            .clone();
         command.literal = "give".to_string();
         command.permission = CommandPermission::All;
         command.branches[0].literal = "Bad Name".to_string();
@@ -841,9 +844,11 @@ mod tests {
         command.branches[0].text = "سلام".to_string();
         command.branches[0].literal = "greet".to_string();
         let issues = command_issues(&project, &command);
-        assert!(issues
-            .iter()
-            .any(|i| i.code == "command.permission_open" && i.severity == "warning"));
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.code == "command.permission_open" && i.severity == "warning")
+        );
         command.branches.clear();
         let issues = command_issues(&project, &command);
         assert!(issues.iter().any(|i| i.code == "command.branches_empty"));

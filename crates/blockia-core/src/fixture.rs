@@ -1610,15 +1610,14 @@ pub fn command_project() -> ModProject {
         CommandActionKind, CommandArgKind, CommandArgument, CommandBranch, CommandNode,
         CommandPermission,
     };
-    let arg = |name: &str, kind: CommandArgKind, min: i32, max: i32, choices: &[&str]| {
-        CommandArgument {
+    let arg =
+        |name: &str, kind: CommandArgKind, min: i32, max: i32, choices: &[&str]| CommandArgument {
             name: name.to_string(),
             kind,
             min,
             max,
             choices: choices.iter().map(|c| c.to_string()).collect(),
-        }
-    };
+        };
     let command = CommandNode {
         uuid: fixed_command_uuid(),
         id: "firecraft:ember_cmd".to_string(),

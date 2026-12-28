@@ -2720,7 +2720,11 @@ fn validate_particle(
     }
 }
 
-fn validate_command(project: &ModProject, command: &crate::ir::CommandNode, report: &mut ValidationReport) {
+fn validate_command(
+    project: &ModProject,
+    command: &crate::ir::CommandNode,
+    report: &mut ValidationReport,
+) {
     for problem in crate::command_tree::command_issues(project, command) {
         report.push(issue(
             if problem.severity == "warning" {
@@ -7592,8 +7596,16 @@ mod tests {
         use crate::ir::{CommandActionKind, CommandBranch, CommandPermission};
         let project = crate::fixture::command_project();
         let report = crate::validate::validate_project(&project);
-        assert!(report.errors.is_empty(), "command fixture errors: {:?}", report.errors);
-        assert!(report.warnings.is_empty(), "command fixture warnings: {:?}", report.warnings);
+        assert!(
+            report.errors.is_empty(),
+            "command fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "command fixture warnings: {:?}",
+            report.warnings
+        );
         let before = crate::ir::canonical_json(&project);
         let uuid = crate::fixture::fixed_command_uuid();
         let mut bus = CommandBus::new(project.clone());
@@ -7691,10 +7703,12 @@ mod tests {
         )
         .expect("all with message/sum only is warning");
         let report = crate::validate::validate_project(bus.project());
-        assert!(report
-            .warnings
-            .iter()
-            .any(|w| w.code == "command.permission_open"));
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "command.permission_open")
+        );
         while bus.can_undo() {
             bus.undo().expect("undo command");
         }

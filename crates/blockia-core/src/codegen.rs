@@ -1220,7 +1220,8 @@ fn main_mod_java(project: &ModProject) -> String {
         imports.push_str(&format!("import {pkg}.registry.ModFluidBlocks;\n"));
     }
     if has_commands {
-        imports.push_str("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;\n");
+        imports
+            .push_str("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;\n");
         imports.push_str(&format!("import {pkg}.registry.ModCommands;\n"));
     }
     if has_tabs {
@@ -5787,7 +5788,10 @@ fn command_handler_java(
                     arg.min,
                     arg.max
                 ));
-                replacements.push((format!("{{{}}}", arg.name), format!("String.valueOf({var})")));
+                replacements.push((
+                    format!("{{{}}}", arg.name),
+                    format!("String.valueOf({var})"),
+                ));
             }
             crate::ir::CommandArgKind::String => {
                 if arg.choices.is_empty() {
@@ -5885,9 +5889,7 @@ fn command_handler_java(
                 .unwrap_or_else(|| "null".to_string());
             if target != "null" {
                 lines.push(format!("\t\t{target}.setHealth({target}.getMaxHealth());"));
-                lines.push(format!(
-                    "\t\tfinal ServerPlayer healed = {target};"
-                ));
+                lines.push(format!("\t\tfinal ServerPlayer healed = {target};"));
                 lines.push(
                     "\t\tctx.getSource().sendSuccess(() -> Component.literal(\"سلامتی \" + healed.getScoreboardName() + \" پر شد\"), false);"
                         .to_string(),
@@ -5915,9 +5917,7 @@ fn command_handler_java(
                 lines.push(format!(
                     "\t\t{target}.getInventory().add(new ItemStack(item));"
                 ));
-                lines.push(format!(
-                    "\t\tfinal ServerPlayer receiver = {target};"
-                ));
+                lines.push(format!("\t\tfinal ServerPlayer receiver = {target};"));
                 lines.push(
                     "\t\tctx.getSource().sendSuccess(() -> Component.literal(\"آیتم به \" + receiver.getScoreboardName() + \" داده شد\"), false);"
                         .to_string(),
@@ -5966,7 +5966,10 @@ fn mod_commands_java(project: &ModProject) -> String {
             }
             let mut chain = String::new();
             if branch.arguments.is_empty() {
-                chain.push_str(&format!("Commands.literal(\"{}\").executes(ModCommands::{method})", escape_java_string(&branch.literal)));
+                chain.push_str(&format!(
+                    "Commands.literal(\"{}\").executes(ModCommands::{method})",
+                    escape_java_string(&branch.literal)
+                ));
             } else {
                 let mut inner = String::new();
                 for (ai, arg) in branch.arguments.iter().enumerate().rev() {
@@ -6007,19 +6010,32 @@ fn mod_commands_java(project: &ModProject) -> String {
     if uses_blockpos {
         extra_imports.push_str("import net.minecraft.commands.arguments.coordinates.BlockPosArgument;\nimport net.minecraft.core.BlockPos;\n");
     }
-    if commands
-        .iter()
-        .any(|c| c.branches.iter().any(|b| b.arguments.iter().any(|a| !a.choices.is_empty())))
-    {
+    if commands.iter().any(|c| {
+        c.branches
+            .iter()
+            .any(|b| b.arguments.iter().any(|a| !a.choices.is_empty()))
+    }) {
         extra_imports.push_str("import net.minecraft.commands.suggestions.SuggestLiteralString;\n");
     }
     if uses_player {
         extra_imports.push_str("import net.minecraft.server.level.ServerPlayer;\n");
     }
-    if commands.iter().any(|c| c.branches.iter().any(|b| b.action == crate::ir::CommandActionKind::GiveItem)) {
+    if commands.iter().any(|c| {
+        c.branches
+            .iter()
+            .any(|b| b.action == crate::ir::CommandActionKind::GiveItem)
+    }) {
         extra_imports.push_str("import net.minecraft.core.registries.BuiltInRegistries;\nimport net.minecraft.resources.Identifier;\nimport net.minecraft.world.item.Item;\nimport net.minecraft.world.item.ItemStack;\n");
     }
-    if commands.iter().any(|c| c.branches.iter().any(|b| b.arguments.iter().any(|a| a.kind == crate::ir::CommandArgKind::Player) || b.action == crate::ir::CommandActionKind::HealPlayer || b.action == crate::ir::CommandActionKind::GiveItem)) {
+    if commands.iter().any(|c| {
+        c.branches.iter().any(|b| {
+            b.arguments
+                .iter()
+                .any(|a| a.kind == crate::ir::CommandArgKind::Player)
+                || b.action == crate::ir::CommandActionKind::HealPlayer
+                || b.action == crate::ir::CommandActionKind::GiveItem
+        })
+    }) {
         extra_imports.push_str("import net.minecraft.commands.arguments.EntityArgument;\n");
     }
     let _ = (uses_blockpos, uses_item);
@@ -8208,20 +8224,31 @@ mod tests {
         assert!(commands.contains("public final class ModCommands"));
         assert!(commands.contains("firecraft:ember_cmd|literal:ember_cmd|perm:gamemasters|branches:5|args:8|actions:message,sum,heal_player,give_item,message"));
         assert!(commands.contains("Commands.literal(\"ember_cmd\")"));
-        assert!(commands.contains(".requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))"));
+        assert!(commands.contains(
+            ".requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))"
+        ));
         assert!(commands.contains("Commands.literal(\"greet\")"));
         assert!(commands.contains("Commands.argument(\"count\", StringArgument.word())"));
-        assert!(commands.contains(".suggests(SuggestLiteralString.suggestLiteral(\"ember\", \"spark\"))"));
-        assert!(commands.contains("import net.minecraft.commands.suggestions.SuggestLiteralString;"));
+        assert!(
+            commands
+                .contains(".suggests(SuggestLiteralString.suggestLiteral(\"ember\", \"spark\"))")
+        );
+        assert!(
+            commands.contains("import net.minecraft.commands.suggestions.SuggestLiteralString;")
+        );
         assert!(commands.contains("BlockiaCommandSupport.integer(ctx, \"count\", 1, 9)"));
-        assert!(commands.contains("BlockiaCommandSupport.choice(ctx, \"word\", new String[]{\"ember\", \"spark\"})"));
+        assert!(commands.contains(
+            "BlockiaCommandSupport.choice(ctx, \"word\", new String[]{\"ember\", \"spark\"})"
+        ));
         assert!(commands.contains("BlockiaCommandSupport.player(ctx, \"target\")"));
         assert!(commands.contains("ItemArgument.getItem(ctx, \"stack\")"));
         assert!(commands.contains("BlockPosArgument.getBlockPos(ctx, \"pos\")"));
         assert!(commands.contains("final int result = arg_a + arg_b;"));
         assert!(commands.contains("arg_target.setHealth(arg_target.getMaxHealth());"));
         assert!(commands.contains("BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(\"firecraft\", \"ember_shard\"))"));
-        assert!(commands.contains("message = message.replace(\"{count}\", String.valueOf(arg_count));"));
+        assert!(
+            commands.contains("message = message.replace(\"{count}\", String.valueOf(arg_count));")
+        );
         assert!(commands.contains("message = message.replace(\"{word}\", arg_word);"));
         assert!(commands.contains("Blockia commands:"));
         let support = get("src/main/java/com/blockia/firecraft/command/BlockiaCommandSupport.java");
@@ -8230,7 +8257,9 @@ mod tests {
         assert!(support.contains("یکی از این‌ها رو بنویس"));
         assert!(support.contains("بازیکن «"));
         let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
-        assert!(main.contains("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;"));
+        assert!(
+            main.contains("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;")
+        );
         assert!(main.contains("CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));"));
         assert!(main.contains("import com.blockia.firecraft.registry.ModCommands;"));
         let apis = get("BLOCKIA-APIS.md");
@@ -8241,8 +8270,10 @@ mod tests {
         // Plain slice stays free of command classes.
         let plain = crate::fixture::slice_project();
         let plain_files = project_files(&plain).unwrap();
-        assert!(!plain_files
-            .keys()
-            .any(|k| k.contains("ModCommands") || k.contains("BlockiaCommandSupport")));
+        assert!(
+            !plain_files
+                .keys()
+                .any(|k| k.contains("ModCommands") || k.contains("BlockiaCommandSupport"))
+        );
     }
 }

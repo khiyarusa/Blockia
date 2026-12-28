@@ -8,19 +8,20 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CommandFieldUpdate, CreativeTabFieldUpdate,
-    CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate,
-    FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate,
-    MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate,
-    SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CommandFieldUpdate,
+    CreativeTabFieldUpdate, CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate,
+    FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate,
+    LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate,
+    PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
+    ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FluidNode,
-    FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry,
-    LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
-    ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
-    SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
+    CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode,
+    FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext,
+    LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject,
+    ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory,
+    SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
     ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
