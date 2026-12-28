@@ -1900,6 +1900,15 @@ pub fn run_boot_test(
                 && growth_farm.contains("Changed")
                 && growth_ready.contains("Test passed")
                 && growth_farmland.contains("Test passed");
+            // Freeze random ticks before placing the drop-test crops so a
+            // fresh age-0 crop cannot grow to a drop-less stage mid-test.
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "gamerule random_tick_speed 0",
+                Duration::from_secs(30),
+            );
             // Per-stage drops via /loot insert into two chests.
             let chest_pos = (x + 4, y, z + 2);
             let _ = send_command(
