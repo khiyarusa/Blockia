@@ -1,0 +1,18 @@
+{
+  "clientCheck": {
+    "screenExtendsContainerScreen": true,
+    "screenBackgroundBlit": true,
+    "screenLabels": true,
+    "screenDimensions": true,
+    "screenRegistered": true,
+    "menuSlots": true,
+    "shiftRules": true,
+    "menuRegistered": true,
+    "backgroundPng": true
+  },
+  "ok": true,
+  "backgroundPng": {
+    "width": 176,
+    "height": 166
+  }
+}

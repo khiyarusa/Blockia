@@ -1,0 +1,44 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "cleanShutdown": true,
+  "durationMs": 66787,
+  "clientOk": true,
+  "clientCheck": {
+    "screenExtendsContainerScreen": true,
+    "screenBackgroundBlit": true,
+    "screenLabels": true,
+    "screenDimensions": true,
+    "screenRegistered": true,
+    "menuSlots": true,
+    "shiftRules": true,
+    "menuRegistered": true,
+    "backgroundPng": true
+  },
+  "modMenusClass": true,
+  "menuClass": true,
+  "screenClass": true,
+  "clientClass": true,
+  "bgInJar": true,
+  "langOk": true,
+  "entriesOk": true,
+  "cleanGuiLog": true,
+  "guiEntries": [
+    "firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "guiLogLine": "[04:05:49] [main/INFO]: Blockia guis: firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
+}

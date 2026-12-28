@@ -131,6 +131,12 @@ async function main() {
   await page.locator('[data-testid="new-block-fa"]').fill('بلوک دوم');
   await page.waitForTimeout(350);
   await page.locator('[data-testid="new-block-id"]').fill('firecraft:ember_block');
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="new-block-id"]')?.value === 'firecraft:ember_block',
+    null,
+    { timeout: 3000, polling: 50 }
+  );
+  await page.waitForTimeout(120);
   await page.locator('[data-testid="create-block-submit"]').click();
   const err = page.locator('[data-testid="block-create-card"] .field-error').first();
   await err.waitFor({ timeout: 5000 });
