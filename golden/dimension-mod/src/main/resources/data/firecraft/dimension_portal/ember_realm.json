@@ -1,0 +1,6 @@
+{
+  "data_only": true,
+  "dimension": "firecraft:ember_realm",
+  "note": "Portal block link metadata only; automatic portal teleport is not generated in this stage.",
+  "portal_block": "firecraft:ember_block"
+}

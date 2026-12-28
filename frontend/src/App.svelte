@@ -37,6 +37,7 @@
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
   import AdvancementPanel from './components/AdvancementPanel.svelte';
+  import DimensionPanel from './components/DimensionPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -62,6 +63,7 @@
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
     { id: 'advancements', icon: 'advancement', label: 'دستاوردها' },
+    { id: 'dimensions', icon: 'dimension', label: 'بعدها' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -92,6 +94,7 @@
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
     advancements: { title: 'دستاوردها، درخت والد و جایزه‌ها', icon: 'advancement' },
+    dimensions: { title: 'بعدها، آسمان، پورتال و تولید زمین', icon: 'dimension' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -127,6 +130,7 @@
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
     { label: 'دستاوردها', hint: 'دستاورد با شرط، درخت والد، جایزه و باز کردن دستور ساخت', icon: 'advancement', run: () => app.open('advancements') },
+    { label: 'بعدها', hint: 'بعد تازه با آسمان، مه، زمان، بلوک پورتال و تولید زمین', icon: 'dimension', run: () => app.open('dimensions') },
     { label: 'خروجی گرفتن', hint: 'ساختن فایل jar', icon: 'export', run: () => app.open('export') },
     { label: 'باز کردن دستیار', hint: 'تغییر زنده با مرور', icon: 'agent', run: () => app.open('agent') },
     { label: 'ذخیرهٔ پروژه', hint: 'Ctrl + S', icon: 'save', run: () => app.save() },
@@ -163,7 +167,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
@@ -225,6 +229,8 @@
         return 'دستور';
       case 'advancement':
         return 'دستاورد';
+      case 'dimension':
+        return 'بعد';
     }
   }
 
@@ -594,6 +600,8 @@
             <CommandPanel />
           {:else if app.screen === 'advancements'}
             <AdvancementPanel />
+          {:else if app.screen === 'dimensions'}
+            <DimensionPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

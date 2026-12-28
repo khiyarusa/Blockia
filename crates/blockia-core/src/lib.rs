@@ -20,6 +20,7 @@ pub mod codegen;
 pub mod command;
 pub mod command_tree;
 pub mod crop;
+pub mod dimension;
 pub mod effect;
 pub mod enchant;
 pub mod export;

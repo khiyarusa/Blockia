@@ -667,6 +667,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Fluid(_) => "fluids",
         Node::Command(_) => "commands",
         Node::Advancement(_) => "advancements",
+        Node::Dimension(_) => "dimensions",
     }
 }
 
@@ -698,6 +699,7 @@ fn describe_node(node: &Node) -> String {
         Node::Fluid(f) => format!("fluid:{}", f.id),
         Node::Command(c) => format!("command:{}", c.id),
         Node::Advancement(a) => format!("advancement:{}", a.id),
+        Node::Dimension(d) => format!("dimension:{}", d.id),
     }
 }
 
@@ -1702,6 +1704,14 @@ fn project_context(bridge: &Bridge) -> String {
                 "icon": a.icon, "frame": a.frame, "parent": a.parent,
                 "trigger": format!("{}:{}", a.trigger_kind.as_str(), a.trigger_target),
                 "rewardXp": a.reward_xp, "rewardRecipes": a.reward_recipes
+            }),
+            Node::Dimension(d) => json!({
+                "kind": "dimension", "uuid": d.uuid, "id": d.id, "nameFa": d.name_fa,
+                "skylight": d.has_skylight, "ceiling": d.has_ceiling,
+                "fixedTime": d.has_fixed_time, "scale": d.coordinate_scale,
+                "minY": d.min_y, "height": d.height, "logicalHeight": d.logical_height,
+                "generator": d.generator.as_str(), "topBlock": d.top_block,
+                "portalBlock": d.portal_block
             }),
         };
         nodes.push(value);

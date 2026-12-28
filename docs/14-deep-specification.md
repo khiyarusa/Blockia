@@ -1337,3 +1337,93 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `stage36-advancement-1280x800.png`, `stage36-advancement-1024x640.png`,
   `stage36-advancement-tree-1280x800.png`,
   `stage36-advancement-tree-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 37 implementation notes — Dimensions and portals
+
+- `DimensionNode` IR (`DimensionGenerator` flat/noise, sky/fog/ambient
+  colors, ambient light, skylight/ceiling/fixed time flags, coordinate
+  scale, minY/height/logical height, top block, portal block) with
+  `CreateDimension`/`SetDimensionField` (`DimensionFieldUpdate`)/
+  `RestoreDimensionState` commands (requires/ensures/inverse, Persian
+  labels; rename/delete/undo supported on the shared Command Bus).
+- `dimension.rs` shared exact-field Persian validation
+  (`identity.name_missing`, `dimension.bad_id/id_conflict`,
+  `numeric.dimension_sky_color/fog_color/ambient_color/ambient_light/
+  coordinate_scale/min_y/height/logical_height`, `dimension.bad_top_block`,
+  `reference.dimension_top_block/portal`), honest warnings
+  `dimension.portal_data_only`, `dimension.portal_not_linked` and
+  `dimension.noise_heavy`, deterministic 26.4.1 dimension type JSON
+  (attributes `minecraft:visual/sky_color`, `fog_color`,
+  `ambient_light_color`, `minecraft:gameplay/bed_rule`,
+  `respawn_anchor_works`, `timelines`, `default_clock` only when time
+  advances, height/min_y/coordinate scale/light limits), dimension JSON
+  (flat layered generator with top block or noise multi_noise overworld
+  preset), data-only portal link metadata and `Snapshot.dimensionPreview`
+  (labels, warnings, JSON previews, summary).
+- Codegen emits `data/<mod>/dimension/<path>.json`,
+  `data/<mod>/dimension_type/<path>_type.json`,
+  `data/<mod>/dimension_portal/<path>.json` (honest data-only link),
+  `registry/ModDimensions.java` with `Blockia dimensions:` startup summary
+  log and main-initializer call, `BLOCKIA-APIS.md` entries; golden
+  `golden/dimension-mod`.
+- `DimensionPanel.svelte` advanced form with sky/fog preview, labelled
+  flags/generator/scale/height/color controls, top/portal block pickers,
+  strong portal/teleport limits note and warnings, JSON previews, server/
+  client/portal split note, export file list, create/duplicate/delete/undo;
+  `Preview3D` lit dimension diorama with glowing portal ring and
+  `getDimensionVisual()`; `scripts/dimension-test.mjs`
+  (`screenshots/dimension-metrics.json`); boot harness executes
+  `/execute in <dimension> run setblock` + block check on a fresh headless
+  Fabric 26.4.1 world (`BootView.dimensionsOk`); `scripts/dimension-boot-test.mjs`
+  (`boot-logs/stage37-dimension-boot.json`/`.log`); screenshots
+  `stage37-dimension-1280x800.png`, `stage37-dimension-1024x640.png`,
+  `stage37-dimension-portal-1280x800.png`,
+  `stage37-dimension-portal-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 37 — dimensions and portals
+
+- `DimensionNode` IR (id/names, skylight/ceiling/fixed-time flags,
+  coordinate scale 0.1–16, min_y -64..0, height 16–384 multiple of 16,
+  logical height, ambient light 0..1, sky/fog/ambient colors, generator
+  flat/noise, top block, portal block link) with `CreateDimension`,
+  `SetDimensionField` (`DimensionFieldUpdate`) and `RestoreDimensionState`
+  commands (requires/ensures/inverse, Persian labels); `dimension.rs` shared
+  exact-field Persian validation (`identity.name_missing`, `dimension.bad_id/
+  id_conflict/bad_top_block`, `reference.dimension_top_block/dimension_portal`,
+  `numeric.dimension_sky_color/fog_color/ambient_color/ambient_light/
+  coordinate_scale/min_y/height/logical_height`, warnings
+  `dimension.portal_data_only`, `dimension.portal_not_linked`,
+  `dimension.noise_heavy`), deterministic dimension type + LevelStem JSON
+  builders and `Snapshot.dimensionPreview` (type id, swatch colors, flags/
+  time/portal/generator Persian labels, honest advanced limits note,
+  warnings_fa, summary, both pretty JSON previews).
+- Codegen emits `data/<mod>/dimension/<path>.json` (type ref, flat layered
+  generator with chosen top block or noise overworld preset) and
+  `data/<mod>/dimension_type/<path>_type.json` (26.4.1 attributes sky/fog/
+  ambient colors, bed rules, skylight/ceiling/fixed time, height/min_y/
+  logical height, coordinate scale, timelines), `registry/ModDimensions.java`
+  with `Blockia dimensions:` startup summary including the portal link entry
+  and main initializer call, `BLOCKIA-APIS.md` dimension notes; golden
+  `golden/dimension-mod`.
+- `DimensionPanel.svelte`: color swatch preview + Persian flags/time/portal/
+  height/generator summary, honest warnings box (data-only portal, noise
+  heavy), wrapped dimension/type JSON previews, title fields, skylight/
+  ceiling/fixed-time toggles, sky/fog/ambient color text inputs with color
+  dots, ambient light/scale/min_y/height/logical height numeric fields with
+  Persian field errors, generator picker with explanatory hints, top block
+  input, portal block select from project blocks with data-only warning,
+  server/client split note, export list, create/duplicate/delete/undo;
+  `Preview3D` lit dimension diorama (platform, glowing portal arch, ceiling,
+  clouds, sun/moon orb, crystals) with `getDimensionVisual()`;
+  `scripts/dimension-test.mjs` (`screenshots/dimension-metrics.json` ok:true:
+  fixture/export JSON/Java/APIs, 3D telemetry, human copy/warnings/JSON DOM,
+  title/colors/flags/ambient light/scale/min_y/logical+height/generator/top
+  block/portal edits+undo, UI Persian rejects, create defaults/warnings/
+  delete/undo, 13 API rejects); boot harness executes a real `/setblock`
+  inside each custom dimension via `/execute in <id>` and verifies the block,
+  exposed as `BootView.dimensionsOk`; `scripts/dimension-boot-test.mjs` real
+  headless Fabric 26.4.1 fresh-world boot (`boot-logs/stage37-dimension-boot.json`/`.log`:
+  `dimensionsOk` true, dimension command log, expected summary entries, jar
+  classes/JSON, clean shutdown); screenshots `stage37-dimension-1280x800.png`,
+  `stage37-dimension-1024x640.png`, `stage37-dimension-portal-1280x800.png`,
+  `stage37-dimension-portal-1024x640.png` in `screenshots/visual-report.json`.

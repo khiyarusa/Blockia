@@ -2212,6 +2212,55 @@ impl AdvancementNode {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
+pub enum DimensionGenerator {
+    Flat,
+    Noise,
+}
+
+impl DimensionGenerator {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DimensionGenerator::Flat => "flat",
+            DimensionGenerator::Noise => "noise",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DimensionNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub has_skylight: bool,
+    pub has_ceiling: bool,
+    pub has_fixed_time: bool,
+    pub coordinate_scale: f32,
+    pub min_y: i32,
+    pub height: i32,
+    pub logical_height: i32,
+    pub ambient_light: f32,
+    pub sky_color: String,
+    pub fog_color: String,
+    pub ambient_color: String,
+    pub generator: DimensionGenerator,
+    pub top_block: String,
+    pub portal_block: String,
+}
+
+impl DimensionNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
     Furnace,
     Crusher,
@@ -2395,6 +2444,7 @@ pub enum Node {
     Fluid(FluidNode),
     Command(CommandNode),
     Advancement(AdvancementNode),
+    Dimension(DimensionNode),
 }
 
 impl Node {
@@ -2426,6 +2476,7 @@ impl Node {
             Node::Fluid(n) => &n.uuid,
             Node::Command(n) => &n.uuid,
             Node::Advancement(n) => &n.uuid,
+            Node::Dimension(n) => &n.uuid,
         }
     }
 
@@ -2457,6 +2508,7 @@ impl Node {
             Node::Fluid(n) => &n.id,
             Node::Command(n) => &n.id,
             Node::Advancement(n) => &n.id,
+            Node::Dimension(n) => &n.id,
         }
     }
 
@@ -2488,6 +2540,7 @@ impl Node {
             Node::Fluid(_) => "fluid",
             Node::Command(_) => "command",
             Node::Advancement(_) => "advancement",
+            Node::Dimension(_) => "dimension",
         }
     }
 
@@ -2519,6 +2572,7 @@ impl Node {
             Node::Fluid(_) => "مایع",
             Node::Command(_) => "دستور",
             Node::Advancement(_) => "دستاورد",
+            Node::Dimension(_) => "بعد",
         }
     }
 
@@ -2562,6 +2616,7 @@ impl Node {
             Node::Fluid(n) => n.display_name(),
             Node::Command(n) => n.display_name(),
             Node::Advancement(n) => n.display_name(),
+            Node::Dimension(n) => n.display_name(),
         }
     }
 }
@@ -3016,6 +3071,30 @@ impl ModProject {
 
     pub fn advancement_by_id(&self, id: &str) -> Option<&AdvancementNode> {
         self.advancements().into_iter().find(|a| a.id == id)
+    }
+
+    pub fn dimension(&self, uuid: &str) -> Option<&DimensionNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Dimension(d)) => Some(d),
+            _ => None,
+        }
+    }
+
+    pub fn dimensions(&self) -> Vec<&DimensionNode> {
+        let mut out: Vec<&DimensionNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Dimension(d) => Some(d),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id).then(a.uuid.cmp(&b.uuid)));
+        out
+    }
+
+    pub fn dimension_by_id(&self, id: &str) -> Option<&DimensionNode> {
+        self.dimensions().into_iter().find(|d| d.id == id)
     }
 
     /// Block wired to this sound set, if any (view helper for codegen).

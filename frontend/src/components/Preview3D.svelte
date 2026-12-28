@@ -88,6 +88,20 @@
   let advancementXp = 0;
   let advancementRecipes = 0;
   let advancementParts = 0;
+  let dimensionActive = false;
+  let dimensionGroup: THREE.Group | null = null;
+  let dimensionId = '';
+  let dimensionSky = '';
+  let dimensionFog = '';
+  let dimensionSkylight = false;
+  let dimensionCeiling = false;
+  let dimensionFixedTime = false;
+  let dimensionScale = 1;
+  let dimensionPortal = '';
+  let dimensionGenerator = '';
+  let dimensionParts = 0;
+  let dimensionPortalMat: THREE.MeshStandardMaterial | null = null;
+  let dimensionOrb: THREE.Mesh | null = null;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -316,6 +330,20 @@
     advancementXp = 0;
     advancementRecipes = 0;
     advancementParts = 0;
+    dimensionActive = false;
+    dimensionGroup = null;
+    dimensionId = '';
+    dimensionSky = '';
+    dimensionFog = '';
+    dimensionSkylight = false;
+    dimensionCeiling = false;
+    dimensionFixedTime = false;
+    dimensionScale = 1;
+    dimensionPortal = '';
+    dimensionGenerator = '';
+    dimensionParts = 0;
+    dimensionPortalMat = null;
+    dimensionOrb = null;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -1020,6 +1048,115 @@
     return group;
   }
 
+  function buildDimensionVisual(dim: Extract<Node, { kind: 'dimension' }>): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.54, 0.18, 40),
+      new THREE.MeshStandardMaterial({ color: 0x27232f, roughness: 0.85, metalness: 0.12 })
+    );
+    base.position.y = 0.16;
+    base.receiveShadow = true;
+    group.add(base);
+    const groundColor = dim.generator === 'flat' ? 0x5c7a55 : 0x6b6f7a;
+    const ground = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.25, 1.33, 0.14, 36),
+      new THREE.MeshStandardMaterial({ color: groundColor, roughness: 0.9, metalness: 0.04 })
+    );
+    ground.position.y = 0.32;
+    group.add(ground);
+    const portalColor = /^#[0-9a-fA-F]{6}$/.test(dim.skyColor) ? dim.skyColor : '#78a7ff';
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x2f2a3c,
+      roughness: 0.42,
+      metalness: 0.35
+    });
+    const portalMat = new THREE.MeshStandardMaterial({
+      color: portalColor,
+      emissive: portalColor,
+      emissiveIntensity: 0.65,
+      roughness: 0.2,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.82
+    });
+    const portalGroup = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.25, 0.24), frameMat);
+      pillar.position.set(side * 0.48, 1.04, 0);
+      pillar.castShadow = true;
+      portalGroup.add(pillar);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.18, 0.24), frameMat);
+    lintel.position.set(0, 1.72, 0);
+    portalGroup.add(lintel);
+    const portalPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 1.12), portalMat);
+    portalPlane.position.set(0, 1.02, 0.01);
+    portalGroup.add(portalPlane);
+    if (!dim.portalBlock.trim()) {
+      portalGroup.visible = false;
+    }
+    portalGroup.position.set(0.05, 0, 0.05);
+    portalGroup.rotation.y = 0.35;
+    group.add(portalGroup);
+    if (dim.hasCeiling) {
+      const ceiling = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 0.14, 1.7),
+        new THREE.MeshStandardMaterial({ color: 0x35313f, roughness: 0.85, metalness: 0.1 })
+      );
+      ceiling.position.set(-0.15, 1.95, -0.2);
+      group.add(ceiling);
+    }
+    if (dim.hasSkylight) {
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xf2f5ff,
+        emissive: 0xbfd4ff,
+        emissiveIntensity: 0.18,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.72
+      });
+      for (let i = 0; i < 4; i += 1) {
+        const cloud = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), cloudMat);
+        cloud.scale.set(1.8, 0.55, 1.1);
+        cloud.position.set(-0.9 + i * 0.62, 1.82 + (i % 2) * 0.18, -0.72 + (i % 3) * 0.24);
+        group.add(cloud);
+      }
+    }
+    const orbColor = dim.hasFixedTime ? (dim.hasSkylight ? 0xfff1b8 : 0xd57bff) : 0xffd166;
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: orbColor,
+      emissive: orbColor,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+      metalness: 0.25
+    });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 14), orbMat);
+    orb.position.set(-0.92, 1.56, 0.45);
+    group.add(orb);
+    for (let i = 0; i < 3; i += 1) {
+      const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 5), frameMat);
+      const angle = (i / 3) * Math.PI * 2 + 0.5;
+      crystal.position.set(Math.cos(angle) * 0.78, 0.55, Math.sin(angle) * 0.78);
+      group.add(crystal);
+    }
+    dimensionActive = true;
+    dimensionGroup = group;
+    dimensionId = dim.id;
+    dimensionSky = dim.skyColor;
+    dimensionFog = dim.fogColor;
+    dimensionSkylight = dim.hasSkylight;
+    dimensionCeiling = dim.hasCeiling;
+    dimensionFixedTime = dim.hasFixedTime;
+    dimensionScale = dim.coordinateScale;
+    dimensionPortal = dim.portalBlock;
+    dimensionGenerator = dim.generator;
+    dimensionParts = group.children.length;
+    dimensionPortalMat = portalMat;
+    dimensionOrb = orb;
+    group.position.y = -0.04;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1177,7 +1314,9 @@
                             ? `${node.cols}:${node.rows}:${JSON.stringify(node.slots)}:${node.playerInventory}:${node.backgroundRef}`
                             : node?.kind === 'machine'
                               ? `${node.preset}:${node.slotCount}:${node.inputSlot}:${node.fuelSlot}:${node.outputSlot}:${node.processes.length}:${node.comparator}:${node.guiRef}`
-                              : '';
+                              : node?.kind === 'dimension'
+                                ? `${node.skyColor}:${node.fogColor}:${node.ambientColor}:${node.hasSkylight}:${node.hasCeiling}:${node.hasFixedTime}:${node.generator}:${node.portalBlock}:${node.topBlock}`
+                                : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -1325,6 +1464,17 @@
         accentLight.color.set(
           node.frame === 'challenge' ? 0xff6b6b : node.frame === 'goal' ? 0xffc857 : 0x9c7bff
         );
+      }
+      return;
+    }
+
+    if (node.kind === 'dimension') {
+      const visual = buildDimensionVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.3;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.skyColor) ? node.skyColor : '#78a7ff');
       }
       return;
     }
@@ -1903,6 +2053,19 @@
         recipes: advancementRecipes,
         parts: advancementParts
       }),
+      getDimensionVisual: () => ({
+        active: dimensionActive,
+        id: dimensionId,
+        skyColor: dimensionSky,
+        fogColor: dimensionFog,
+        skylight: dimensionSkylight,
+        ceiling: dimensionCeiling,
+        fixedTime: dimensionFixedTime,
+        scale: dimensionScale,
+        portal: dimensionPortal,
+        generator: dimensionGenerator,
+        parts: dimensionParts
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -2185,6 +2348,15 @@
           if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
         }
         fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
+      }
+      if (dimensionActive && dimensionGroup) {
+        dimensionGroup.rotation.y = Math.sin(elapsed * 0.4) * 0.14;
+        if (dimensionPortalMat) {
+          dimensionPortalMat.emissiveIntensity = 0.55 + Math.sin(elapsed * 2.2) * 0.22;
+        }
+        if (dimensionOrb) {
+          dimensionOrb.position.y = 1.56 + Math.sin(elapsed * 1.2) * 0.06;
+        }
       }
       if (advancementActive && advancementGroup) {
         advancementGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.16;

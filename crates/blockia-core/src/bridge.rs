@@ -116,6 +116,9 @@ impl Bridge {
     pub fn new_advancement_demo() -> Self {
         Self::with_project(crate::fixture::advancement_project())
     }
+    pub fn new_dimension_demo() -> Self {
+        Self::with_project(crate::fixture::dimension_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -546,6 +549,13 @@ impl Bridge {
                 crate::advancement::advancement_preview(project, advancement),
             );
         }
+        let mut dimension_preview = std::collections::BTreeMap::new();
+        for dimension in project.dimensions() {
+            dimension_preview.insert(
+                dimension.uuid.clone(),
+                crate::dimension::dimension_preview(project, dimension),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -578,6 +588,7 @@ impl Bridge {
             fluid_preview,
             command_preview,
             advancement_preview,
+            dimension_preview,
             last_error: self.last_error.clone(),
         }
     }

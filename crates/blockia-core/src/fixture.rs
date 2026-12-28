@@ -1725,6 +1725,39 @@ pub fn advancement_project() -> ModProject {
     project
 }
 
+pub fn fixed_dimension_uuid() -> String {
+    "c8888888-8888-4888-8888-888888888888".to_string()
+}
+
+/// Stage 37 fixture: a flat ember realm dimension with portal block link.
+pub fn dimension_project() -> ModProject {
+    let mut project = slice_project();
+    let dimension = crate::ir::DimensionNode {
+        uuid: fixed_dimension_uuid(),
+        id: "firecraft:ember_realm".to_string(),
+        name_fa: "قلمرو اخگر".to_string(),
+        name_en: "Ember Realm".to_string(),
+        has_skylight: true,
+        has_ceiling: false,
+        has_fixed_time: false,
+        coordinate_scale: 1.0,
+        min_y: 0,
+        height: 256,
+        logical_height: 256,
+        ambient_light: 0.2,
+        sky_color: "#6a8cff".to_string(),
+        fog_color: "#b0c8ff".to_string(),
+        ambient_color: "#101018".to_string(),
+        generator: crate::ir::DimensionGenerator::Flat,
+        top_block: "minecraft:grass_block".to_string(),
+        portal_block: "firecraft:ember_block".to_string(),
+    };
+    project
+        .nodes
+        .insert(dimension.uuid.clone(), Node::Dimension(dimension));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

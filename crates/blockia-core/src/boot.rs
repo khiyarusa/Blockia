@@ -723,6 +723,7 @@ pub fn run_boot_test(
         let mut fluids_ok = true;
         let mut commands_ok = true;
         let mut advancements_ok = true;
+        let mut dimensions_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -1456,6 +1457,42 @@ pub fn run_boot_test(
                     "{}: advancement not granted ({})",
                     advancement.id,
                     response.trim()
+                ));
+            }
+        }
+        // Dimension harness: execute a real command inside each custom
+        // dimension to prove the dimension JSON loaded and the level exists.
+        for dimension in project.dimensions() {
+            let y = dimension.min_y + (dimension.height / 2).clamp(1, dimension.height.max(1) - 1);
+            let placed = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "execute in {} run setblock 0 {} 0 minecraft:stone",
+                    dimension.id, y
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let checked = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "execute in {} if block 0 {} 0 minecraft:stone",
+                    dimension.id, y
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !placed.contains("Changed") || !checked.contains("Test passed") {
+                dimensions_ok = false;
+                failures.push(format!(
+                    "{}: dimension did not load or accept commands ({} | {})",
+                    dimension.id,
+                    placed.trim(),
+                    checked.trim()
                 ));
             }
         }
@@ -2419,6 +2456,7 @@ pub fn run_boot_test(
             && fluids_ok
             && commands_ok
             && advancements_ok
+            && dimensions_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -2467,6 +2505,9 @@ pub fn run_boot_test(
             if !fluids_ok {
                 problems.push("مایع ثبت نشد، جاری نشد یا سطل و بلوکش درست کار نکردن".to_string());
             }
+            if !dimensions_ok {
+                problems.push("بعد سفارشی لود نشد یا دستور توش اجرا نشد".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -2498,6 +2539,7 @@ pub fn run_boot_test(
             fluids_ok,
             commands_ok,
             advancements_ok,
+            dimensions_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

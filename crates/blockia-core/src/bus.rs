@@ -9,20 +9,21 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, AdvancementFieldUpdate, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command,
-    CommandFieldUpdate, CreativeTabFieldUpdate, CropFieldUpdate, EffectFieldUpdate,
-    EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate,
-    ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
-    ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate,
-    TagFieldUpdate, ToolFieldUpdate,
+    CommandFieldUpdate, CreativeTabFieldUpdate, CropFieldUpdate, DimensionFieldUpdate,
+    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate, FoodFieldUpdate,
+    GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate,
+    ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate,
+    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
-    BlockTool, CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode,
-    FeatureNode, FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode,
-    LootContext, LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn,
-    ModProject, ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType,
-    SoundCategory, SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode,
-    TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
+    BlockTool, CommandNode, CreativeTabNode, CropNode, DimensionNode, EffectNode, EnchantSlot,
+    EnchantmentNode, FeatureNode, FluidNode, FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode,
+    LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode, MachineNode, MobBehavior,
+    MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, ParticleNode, Rarity, RecipeNode,
+    RecipeType, SoundCategory, SoundNode, SpawnGroup, StructureBlock, StructureNode, TagRegistry,
+    TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path,
+    validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -453,6 +454,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "fluid" => "مایع",
         "command" => "دستور",
         "advancement" => "دستاورد",
+        "dimension" => "بعد",
         _ => "شیء",
     }
 }
@@ -1039,6 +1041,44 @@ fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
         FluidFieldUpdate::FrameTicks(v) => fluid.frame_ticks = *v,
         FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
         FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
+    }
+}
+
+fn validate_dimension_core(
+    project: &ModProject,
+    dimension: &DimensionNode,
+) -> Result<(), BusError> {
+    if let Some(issue) = crate::dimension::dimension_issues(project, dimension)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_dimension_update(dimension: &mut DimensionNode, update: &DimensionFieldUpdate) {
+    match update {
+        DimensionFieldUpdate::NameFa(v) => dimension.name_fa = v.trim().to_string(),
+        DimensionFieldUpdate::NameEn(v) => dimension.name_en = v.trim().to_string(),
+        DimensionFieldUpdate::HasSkylight(v) => dimension.has_skylight = *v,
+        DimensionFieldUpdate::HasCeiling(v) => dimension.has_ceiling = *v,
+        DimensionFieldUpdate::HasFixedTime(v) => dimension.has_fixed_time = *v,
+        DimensionFieldUpdate::CoordinateScale(v) => dimension.coordinate_scale = *v,
+        DimensionFieldUpdate::MinY(v) => dimension.min_y = *v,
+        DimensionFieldUpdate::Height(v) => dimension.height = *v,
+        DimensionFieldUpdate::LogicalHeight(v) => dimension.logical_height = *v,
+        DimensionFieldUpdate::AmbientLight(v) => dimension.ambient_light = *v,
+        DimensionFieldUpdate::SkyColor(v) => dimension.sky_color = v.trim().to_string(),
+        DimensionFieldUpdate::FogColor(v) => dimension.fog_color = v.trim().to_string(),
+        DimensionFieldUpdate::AmbientColor(v) => dimension.ambient_color = v.trim().to_string(),
+        DimensionFieldUpdate::Generator(v) => dimension.generator = *v,
+        DimensionFieldUpdate::TopBlock(v) => dimension.top_block = v.trim().to_string(),
+        DimensionFieldUpdate::PortalBlock(v) => dimension.portal_block = v.trim().to_string(),
     }
 }
 
@@ -3990,6 +4030,73 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateDimension {
+            id,
+            name_fa,
+            name_en,
+        } => {
+            unique_registry_id(project, "dimension", &id, None)?;
+            require_mod_namespace(project, &id, "بعد")?;
+            let node = crate::dimension::default_dimension(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+            );
+            validate_dimension_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Dimension(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetDimensionField { uuid, update } => {
+            let Some(existing) = project.dimension(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این بعد پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("dimension {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_dimension_update(&mut next, &update);
+            validate_dimension_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Dimension(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreDimensionState {
+                    dimension: existing,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreDimensionState { dimension } => {
+            let existing = project.dimension(&dimension.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreDimensionState { dimension: old },
+                None => Command::DeleteNode {
+                    uuid: dimension.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(dimension.uuid.clone(), Node::Dimension(dimension.clone()));
+            let label_fa = format!("بعد «{}» برگشت", dimension.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -4290,6 +4397,7 @@ fn apply_step_inner(
                 Node::Fluid(_) => "fluid",
                 Node::Command(_) => "command",
                 Node::Advancement(_) => "advancement",
+                Node::Dimension(_) => "dimension",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4327,6 +4435,7 @@ fn apply_step_inner(
                 Node::Fluid(n) => n.id = new_id.clone(),
                 Node::Command(n) => n.id = new_id.clone(),
                 Node::Advancement(n) => n.id = new_id.clone(),
+                Node::Dimension(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

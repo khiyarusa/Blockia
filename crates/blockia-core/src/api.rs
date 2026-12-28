@@ -123,6 +123,7 @@ pub struct BootView {
     pub fluids_ok: bool,
     pub commands_ok: bool,
     pub advancements_ok: bool,
+    pub dimensions_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -243,6 +244,8 @@ pub struct Snapshot {
     /// Derived advancement trigger/tree/JSON preview per advancement uuid (view only).
     pub advancement_preview:
         std::collections::BTreeMap<String, crate::advancement::AdvancementPreview>,
+    /// Derived dimension type/portal/JSON preview per dimension uuid (view only).
+    pub dimension_preview: std::collections::BTreeMap<String, crate::dimension::DimensionPreview>,
     pub last_error: Option<BusError>,
 }
 

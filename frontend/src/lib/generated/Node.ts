@@ -3,6 +3,7 @@ import type { ArmorSetNode } from "./ArmorSetNode";
 import type { BiomeNode } from "./BiomeNode";
 import type { AdvancementNode } from "./AdvancementNode";
 import type { BlockNode } from "./BlockNode";
+import type { DimensionNode } from "./DimensionNode";
 import type { CommandNode } from "./CommandNode";
 import type { CreativeTabNode } from "./CreativeTabNode";
 import type { CropNode } from "./CropNode";
@@ -26,4 +27,4 @@ import type { TagSetNode } from "./TagSetNode";
 import type { TextureNode } from "./TextureNode";
 import type { ToolProfileNode } from "./ToolProfileNode";
 
-export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode | { "kind": "tag_set" } & TagSetNode | { "kind": "creative_tab" } & CreativeTabNode | { "kind": "mob" } & MobNode | { "kind": "biome" } & BiomeNode | { "kind": "feature" } & FeatureNode | { "kind": "structure" } & StructureNode | { "kind": "enchantment" } & EnchantmentNode | { "kind": "effect" } & EffectNode | { "kind": "particle" } & ParticleNode | { "kind": "sound" } & SoundNode | { "kind": "gui_screen" } & GuiScreenNode | { "kind": "machine" } & MachineNode | { "kind": "crop" } & CropNode | { "kind": "fluid" } & FluidNode | { "kind": "command" } & CommandNode | { "kind": "advancement" } & AdvancementNode;
+export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode | { "kind": "tag_set" } & TagSetNode | { "kind": "creative_tab" } & CreativeTabNode | { "kind": "mob" } & MobNode | { "kind": "biome" } & BiomeNode | { "kind": "feature" } & FeatureNode | { "kind": "structure" } & StructureNode | { "kind": "enchantment" } & EnchantmentNode | { "kind": "effect" } & EffectNode | { "kind": "particle" } & ParticleNode | { "kind": "sound" } & SoundNode | { "kind": "gui_screen" } & GuiScreenNode | { "kind": "machine" } & MachineNode | { "kind": "crop" } & CropNode | { "kind": "fluid" } & FluidNode | { "kind": "command" } & CommandNode | { "kind": "advancement" } & AdvancementNode | { "kind": "dimension" } & DimensionNode;

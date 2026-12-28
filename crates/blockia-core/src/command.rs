@@ -400,6 +400,27 @@ pub enum AdvancementFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum DimensionFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    HasSkylight(bool),
+    HasCeiling(bool),
+    HasFixedTime(bool),
+    CoordinateScale(f32),
+    MinY(i32),
+    Height(i32),
+    LogicalHeight(i32),
+    AmbientLight(f32),
+    SkyColor(String),
+    FogColor(String),
+    AmbientColor(String),
+    Generator(crate::ir::DimensionGenerator),
+    TopBlock(String),
+    PortalBlock(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -761,6 +782,19 @@ pub enum Command {
     /// Internal inverse patch: restore an advancement verbatim.
     RestoreAdvancementState {
         advancement: crate::ir::AdvancementNode,
+    },
+    CreateDimension {
+        id: String,
+        name_fa: String,
+        name_en: String,
+    },
+    SetDimensionField {
+        uuid: String,
+        update: DimensionFieldUpdate,
+    },
+    /// Internal inverse patch: restore a dimension verbatim.
+    RestoreDimensionState {
+        dimension: crate::ir::DimensionNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1609,6 +1643,38 @@ impl Command {
                 label_fa: "دستاورد برگشت",
                 requires: vec!["advancement uuid matches"],
                 ensures: vec!["exact previous advancement restored"],
+            },
+            Command::CreateDimension { .. } => CommandSpec {
+                name_en: "CreateDimension",
+                label_fa: "بعد ساخته شد",
+                requires: vec![
+                    "valid registry-style id (namespace = mod id)",
+                    "unique dimension id",
+                    "height multiple of 16 within generation limits",
+                ],
+                ensures: vec![
+                    "dimension node exists with safe defaults and honest portal warning",
+                    "inverse deletes dimension",
+                ],
+            },
+            Command::SetDimensionField { .. } => CommandSpec {
+                name_en: "SetDimensionField",
+                label_fa: "تنظیم بعد عوض شد",
+                requires: vec![
+                    "dimension exists",
+                    "colors/ranges valid",
+                    "portal/top block references real blocks or valid vanilla ids",
+                ],
+                ensures: vec![
+                    "dimension field updated",
+                    "inverse restores previous dimension",
+                ],
+            },
+            Command::RestoreDimensionState { .. } => CommandSpec {
+                name_en: "RestoreDimensionState",
+                label_fa: "بعد برگشت",
+                requires: vec!["dimension uuid matches"],
+                ensures: vec!["exact previous dimension restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2594,6 +2660,50 @@ impl Command {
             }
             Command::RestoreAdvancementState { advancement } => {
                 format!("دستاورد «{}» برگشت", advancement.display_name())
+            }
+            Command::CreateDimension {
+                name_fa,
+                name_en,
+                id,
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("بعد «{name}» ساخته شد")
+            }
+            Command::SetDimensionField { uuid, update } => {
+                let name = project
+                    .dimension(uuid)
+                    .map(|d| d.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    DimensionFieldUpdate::NameFa(_) => "اسم فارسی",
+                    DimensionFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    DimensionFieldUpdate::HasSkylight(_) => "آسمان و نور خورشید",
+                    DimensionFieldUpdate::HasCeiling(_) => "سقف",
+                    DimensionFieldUpdate::HasFixedTime(_) => "زمان ثابت",
+                    DimensionFieldUpdate::CoordinateScale(_) => "مقیاس مختصات",
+                    DimensionFieldUpdate::MinY(_) => "کمترین ارتفاع",
+                    DimensionFieldUpdate::Height(_) => "ارتفاع کل",
+                    DimensionFieldUpdate::LogicalHeight(_) => "ارتفاع منطقی",
+                    DimensionFieldUpdate::AmbientLight(_) => "نور محیطی",
+                    DimensionFieldUpdate::SkyColor(_) => "رنگ آسمان",
+                    DimensionFieldUpdate::FogColor(_) => "رنگ مه",
+                    DimensionFieldUpdate::AmbientColor(_) => "رنگ نور محیطی",
+                    DimensionFieldUpdate::Generator(_) => "نوع تولید زمین",
+                    DimensionFieldUpdate::TopBlock(_) => "بلوک رویی",
+                    DimensionFieldUpdate::PortalBlock(_) => "بلوک پورتال",
+                };
+                format!("{field} بعد «{name}» عوض شد")
+            }
+            Command::RestoreDimensionState { dimension } => {
+                format!("بعد «{}» برگشت", dimension.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

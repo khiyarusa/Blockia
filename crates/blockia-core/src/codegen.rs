@@ -1174,6 +1174,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_advancements {
         calls.push_str("\t\tModAdvancements.log();\n");
     }
+    let has_dimensions = !project.dimensions().is_empty();
+    if has_dimensions {
+        calls.push_str("\t\tModDimensions.log();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1230,6 +1234,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_advancements {
         imports.push_str(&format!("import {pkg}.registry.ModAdvancements;\n"));
+    }
+    if has_dimensions {
+        imports.push_str(&format!("import {pkg}.registry.ModDimensions;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2502,6 +2509,15 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
             "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
             "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if !project.dimensions().is_empty() {
+        for api in [
+            "`data/<mod>/dimension/<id>.json` — 26.4.1 LevelStem (dimension type link + flat/noise chunk generator)",
+            "`data/<mod>/dimension_type/<id>_type.json` — 26.4.1 DimensionType with sky/fog colors, skylight, ceiling, time, height and coordinate scale",
+            "`data/<mod>/dimension_portal/<id>.json` — data-only portal block link metadata; automatic portal teleport or custom portal logic is not promised",
         ] {
             apis.push(api.to_string());
         }
@@ -5450,6 +5466,42 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             block_class_java(project, block).into_bytes(),
         );
     }
+    if !project.dimensions().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModDimensions.java"),
+            mod_dimensions_java(project).into_bytes(),
+        );
+        for dimension in project.dimensions() {
+            let path = registry_path(&dimension.id).unwrap_or(dimension.id.as_str());
+            let ns = crate::ir::registry_namespace(&dimension.id).unwrap_or(mod_id.as_str());
+            let mut dimension_json =
+                serde_json::to_string_pretty(&crate::dimension::dimension_json_value(dimension))
+                    .unwrap_or_else(|_| "{}".to_string());
+            dimension_json.push('\n');
+            files.insert(
+                format!("src/main/resources/data/{ns}/dimension/{path}.json"),
+                dimension_json.into_bytes(),
+            );
+            let mut type_json = serde_json::to_string_pretty(
+                &crate::dimension::dimension_type_json_value(dimension),
+            )
+            .unwrap_or_else(|_| "{}".to_string());
+            type_json.push('\n');
+            files.insert(
+                format!("src/main/resources/data/{ns}/dimension_type/{path}_type.json"),
+                type_json.into_bytes(),
+            );
+            let mut link_json = serde_json::to_string_pretty(
+                &crate::dimension::dimension_portal_link_value(dimension),
+            )
+            .unwrap_or_else(|_| "{}".to_string());
+            link_json.push('\n');
+            files.insert(
+                format!("src/main/resources/data/{ns}/dimension_portal/{path}.json"),
+                link_json.into_bytes(),
+            );
+        }
+    }
     let resource = |path: String| format!("src/main/resources/{path}");
     files.insert(
         "src/main/resources/fabric.mod.json".into(),
@@ -5648,6 +5700,33 @@ public final class BlockiaBootProbe implements ModInitializer {
 }
 "#;
     template.replace("__PKG__", &pkg)
+}
+
+fn mod_dimensions_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let main = main_class(&project.meta.mod_id);
+    let entries: Vec<String> = project
+        .dimensions()
+        .iter()
+        .map(|d| {
+            format!(
+                "\"{}\"",
+                escape_java_string(&crate::dimension::dimension_summary(d))
+            )
+        })
+        .collect();
+    format!(
+        "package {pkg}.registry;\n\n\
+import {pkg}.{main};\n\n\
+public final class ModDimensions {{\n\
+\tprivate ModDimensions() {{}}\n\n\
+\tpublic static final String[] ENTRIES = {{ {} }};\n\n\
+\tpublic static void log() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia dimensions: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        entries.join(", ")
+    )
 }
 
 fn fluid_class_name(path: &str) -> String {
@@ -8539,6 +8618,59 @@ mod tests {
             !plain
                 .keys()
                 .any(|k| k.contains("ModAdvancements") || k.contains("advancement/"))
+        );
+    }
+
+    #[test]
+    fn dimension_project_matches_committed_golden_sources() {
+        let project = crate::fixture::dimension_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/dimension-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual = std::fs::read(&target)
+                .unwrap_or_else(|_| panic!("missing dimension golden {path}"));
+            assert_eq!(&actual, bytes, "dimension golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn dimension_project_generates_type_and_dimension_json() {
+        let project = crate::fixture::dimension_project();
+        let files = project_files(&project).expect("dimension files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let dim = get("src/main/resources/data/firecraft/dimension/ember_realm.json");
+        assert!(dim.contains("\"type\": \"firecraft:ember_realm_type\""));
+        assert!(dim.contains("\"type\": \"minecraft:flat\""));
+        assert!(dim.contains("\"block\": \"minecraft:grass_block\""));
+        let ty = get("src/main/resources/data/firecraft/dimension_type/ember_realm_type.json");
+        assert!(ty.contains("\"has_skylight\": true"));
+        assert!(ty.contains("\"has_ceiling\": false"));
+        assert!(ty.contains("\"minecraft:visual/sky_color\": \"#6a8cff\""));
+        assert!(ty.contains("\"minecraft:visual/fog_color\": \"#b0c8ff\""));
+        assert!(ty.contains("\"height\": 256"));
+        let mod_dim = get("src/main/java/com/blockia/firecraft/registry/ModDimensions.java");
+        assert!(mod_dim.contains("Blockia dimensions:"));
+        assert!(mod_dim.contains("firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModDimensions.log();"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        let plain = project_files(&crate::fixture::slice_project()).unwrap();
+        assert!(
+            !plain
+                .keys()
+                .any(|k| k.contains("ModDimensions") || k.contains("dimension/"))
         );
     }
 }

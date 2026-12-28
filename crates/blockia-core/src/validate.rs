@@ -2741,6 +2741,27 @@ fn validate_command(
     }
 }
 
+fn validate_dimension(
+    project: &ModProject,
+    dimension: &crate::ir::DimensionNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::dimension::dimension_issues(project, dimension) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&dimension.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_advancement(
     project: &ModProject,
     advancement: &crate::ir::AdvancementNode,
@@ -3182,6 +3203,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Advancement(advancement) => {
                 validate_advancement(project, advancement, &mut report)
             }
+            Node::Dimension(dimension) => validate_dimension(project, dimension, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -7785,5 +7807,178 @@ mod tests {
         bus.undo().expect("undo create command");
         assert!(bus.project().commands().is_empty());
         empty.nodes.clear();
+    }
+    #[test]
+    fn dimension_commands_validate_fields_warnings_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, DimensionFieldUpdate};
+        use crate::ir::DimensionGenerator;
+        let project = crate::fixture::dimension_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "dimension fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "dimension.portal_data_only"),
+            "portal data-only warning expected"
+        );
+        let before = crate::ir::canonical_json(&project);
+        let uuid = crate::fixture::fixed_dimension_uuid();
+        let mut bus = CommandBus::new(project.clone());
+        for update in [
+            DimensionFieldUpdate::NameFa("قلمرو دوم".to_string()),
+            DimensionFieldUpdate::NameEn("Second Realm".to_string()),
+            DimensionFieldUpdate::HasSkylight(false),
+            DimensionFieldUpdate::HasCeiling(true),
+            DimensionFieldUpdate::HasFixedTime(true),
+            DimensionFieldUpdate::CoordinateScale(4.0),
+            DimensionFieldUpdate::MinY(-32),
+            DimensionFieldUpdate::LogicalHeight(96),
+            DimensionFieldUpdate::Height(128),
+            DimensionFieldUpdate::AmbientLight(0.4),
+            DimensionFieldUpdate::SkyColor("#112233".to_string()),
+            DimensionFieldUpdate::FogColor("#445566".to_string()),
+            DimensionFieldUpdate::AmbientColor("#778899".to_string()),
+            DimensionFieldUpdate::Generator(DimensionGenerator::Noise),
+            DimensionFieldUpdate::TopBlock("minecraft:stone".to_string()),
+            DimensionFieldUpdate::PortalBlock(String::new()),
+        ] {
+            bus.apply(
+                Command::SetDimensionField {
+                    uuid: uuid.clone(),
+                    update,
+                },
+                Actor::User,
+            )
+            .expect("set dimension field");
+        }
+        let dim = bus.project().dimension(&uuid).unwrap().clone();
+        assert_eq!(dim.name_fa, "قلمرو دوم");
+        assert_eq!(dim.name_en, "Second Realm");
+        assert!(!dim.has_skylight);
+        assert!(dim.has_ceiling);
+        assert!(dim.has_fixed_time);
+        assert_eq!(dim.coordinate_scale, 4.0);
+        assert_eq!(dim.min_y, -32);
+        assert_eq!(dim.height, 128);
+        assert_eq!(dim.logical_height, 96);
+        assert_eq!(dim.ambient_light, 0.4);
+        assert_eq!(dim.sky_color, "#112233");
+        assert_eq!(dim.fog_color, "#445566");
+        assert_eq!(dim.ambient_color, "#778899");
+        assert_eq!(dim.generator, DimensionGenerator::Noise);
+        assert_eq!(dim.top_block, "minecraft:stone");
+        assert_eq!(dim.portal_block, "");
+        let report = crate::validate::validate_project(bus.project());
+        let codes: Vec<&str> = report.warnings.iter().map(|w| w.code.as_str()).collect();
+        assert!(codes.contains(&"dimension.portal_not_linked"));
+        assert!(codes.contains(&"dimension.noise_heavy"));
+        let invalid: Vec<(DimensionFieldUpdate, &str)> = vec![
+            (
+                DimensionFieldUpdate::SkyColor("blue".to_string()),
+                "skyColor",
+            ),
+            (
+                DimensionFieldUpdate::FogColor("#xyzxyz".to_string()),
+                "fogColor",
+            ),
+            (
+                DimensionFieldUpdate::AmbientColor("#12".to_string()),
+                "ambientColor",
+            ),
+            (DimensionFieldUpdate::AmbientLight(1.5), "ambientLight"),
+            (
+                DimensionFieldUpdate::CoordinateScale(0.0),
+                "coordinateScale",
+            ),
+            (DimensionFieldUpdate::MinY(-100), "minY"),
+            (DimensionFieldUpdate::Height(250), "height"),
+            (DimensionFieldUpdate::LogicalHeight(300), "logicalHeight"),
+            (
+                DimensionFieldUpdate::TopBlock("firecraft:nope".to_string()),
+                "topBlock",
+            ),
+            (
+                DimensionFieldUpdate::PortalBlock("firecraft:nope".to_string()),
+                "portalBlock",
+            ),
+            (
+                DimensionFieldUpdate::PortalBlock("not an id".to_string()),
+                "portalBlock",
+            ),
+            (DimensionFieldUpdate::NameFa(String::new()), "nameFa"),
+        ];
+        for (update, field) in invalid {
+            let mut check = CommandBus::new(project.clone());
+            if matches!(update, DimensionFieldUpdate::NameFa(_)) {
+                // Clearing only the Persian name is allowed while English exists;
+                // empty both names on the fresh fixture to hit identity.name_missing.
+                check
+                    .apply(
+                        Command::SetDimensionField {
+                            uuid: uuid.clone(),
+                            update: DimensionFieldUpdate::NameEn(String::new()),
+                        },
+                        Actor::User,
+                    )
+                    .expect("clear en name");
+            }
+            let err = check
+                .apply(
+                    Command::SetDimensionField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid dimension field");
+            assert_eq!(
+                err.field.as_deref(),
+                Some(field),
+                "unexpected field for {:?}: {:?}",
+                field,
+                err
+            );
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo dimension");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty_bus = CommandBus::new(crate::ir::ModProject::empty_slice());
+        let out = empty_bus
+            .apply(
+                Command::CreateDimension {
+                    id: "firecraft:test_realm".to_string(),
+                    name_fa: "قلمرو تست".to_string(),
+                    name_en: "Test Realm".to_string(),
+                },
+                Actor::User,
+            )
+            .expect("create dimension");
+        let new_uuid = out.created_nodes[0].clone();
+        let created = empty_bus.project().dimension(&new_uuid).unwrap().clone();
+        assert_eq!(created.generator, DimensionGenerator::Flat);
+        assert_eq!(created.height, 256);
+        assert_eq!(created.top_block, "minecraft:grass_block");
+        assert_eq!(created.portal_block, "");
+        let err = empty_bus
+            .apply(
+                Command::CreateDimension {
+                    id: "firecraft:test_realm".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate dimension id");
+        assert_eq!(err.field.as_deref(), Some("id"));
+        empty_bus.undo().expect("undo create dimension");
+        assert!(empty_bus.project().dimensions().is_empty());
     }
 }

@@ -29,6 +29,7 @@ export type ScreenName =
   | 'fluids'
   | 'commands'
   | 'advancements'
+  | 'dimensions'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -117,6 +118,7 @@ class AppStore {
           'fluids',
           'commands',
           'advancements',
+          'dimensions',
           'block',
           'painter',
           'recipe',
@@ -175,6 +177,7 @@ class AppStore {
       fluid: 3.7,
       command: 3.8,
       advancement: 3.9,
+      dimension: 4.0,
       texture: 8,
       lang_entry: 9
     };
