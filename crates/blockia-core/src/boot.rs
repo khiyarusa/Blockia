@@ -1722,22 +1722,68 @@ pub fn run_boot_test(
                 &format!("fill {gx} {} {z} {gx} 255 {z} minecraft:air", y + 1),
                 Duration::from_secs(30),
             );
+            // Irrigate the farmland (water adjacent) so it cannot dry out and
+            // turn to dirt while random ticks are accelerated; otherwise the
+            // crop can be uprooted before any age increment is observed.
             let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {} {} minecraft:water", gx + 1, y - 1, z),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "weather clear",
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "time set day",
+                Duration::from_secs(30),
+            );
+            let growth_farm = send_command(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
                 &format!("setblock {gx} {} {z} minecraft:farmland[moisture=7]", y - 1),
                 Duration::from_secs(30),
-            );
-            let _ = send_command(
+            )
+            .unwrap_or_default();
+            let growth_place = send_command(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
                 &format!("setblock {gx} {y} {z} {}[age=0]", crop.id),
                 Duration::from_secs(30),
-            );
+            )
+            .unwrap_or_default();
+            let growth_ready = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {gx} {y} {z} {}[age=0]", crop.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
             let mut growth_ok = false;
             let growth_deadline = Instant::now() + Duration::from_secs(30);
+            let mut sprint_rounds = 0u32;
+            // Sprint bounded game ticks so growth does not depend on wall
+            // clock throughput of a slow CI runner. Random ticks still do the
+            // actual growing; the assertion is unchanged.
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "tick sprint 200",
+                Duration::from_secs(30),
+            );
+            sprint_rounds += 1;
             while Instant::now() < growth_deadline {
                 for age in 1..=max_age {
                     let check = send_command(
@@ -1756,8 +1802,31 @@ pub fn run_boot_test(
                 if growth_ok {
                     break;
                 }
+                if sprint_rounds < 12 {
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        "tick sprint 100",
+                        Duration::from_secs(30),
+                    );
+                    sprint_rounds += 1;
+                }
                 thread::sleep(Duration::from_millis(250));
             }
+            let growth_farmland = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {gx} {} {z} minecraft:farmland", y - 1),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            growth_ok = growth_ok
+                && growth_place.contains("Changed")
+                && growth_farm.contains("Changed")
+                && growth_ready.contains("Test passed")
+                && growth_farmland.contains("Test passed");
             // Per-stage drops via /loot insert into two chests.
             let chest_pos = (x + 4, y, z + 2);
             let _ = send_command(
