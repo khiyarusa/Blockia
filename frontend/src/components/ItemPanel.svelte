@@ -243,7 +243,7 @@
   async function createItem() {
     const fa = newNameFa.trim();
     const en = newNameEn.trim();
-    const id = (idInput?.value ?? newId).trim();
+    const id = newId.trim();
     createError = null;
     app.clearErrorField('id');
     if (!id) {
