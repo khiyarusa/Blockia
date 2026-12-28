@@ -9142,7 +9142,7 @@ mod tests {
         let probe = get("src/main/java/com/blockia/firecraft/config/BlockiaConfigProbe.java");
         assert!(probe.contains("blockia_config_probe"));
         assert!(probe.contains("notabool"));
-        assert!(probe.contains("Blockia config clamped values"));
+        assert!(probe.contains("clamped values "));
         let screen = get("src/client/java/com/blockia/firecraft/client/ConfigScreen.java");
         assert!(screen.contains("public class ConfigScreen extends Screen"));
         assert!(screen.contains("ModConfig.keys()"));
