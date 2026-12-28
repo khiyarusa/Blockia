@@ -2326,6 +2326,22 @@ impl ConfigKeyNode {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectJavaNode {
+    pub uuid: NodeId,
+    pub class_name: String,
+    pub package_name: String,
+    pub source: String,
+    pub boundary_marker: String,
+}
+
+impl DirectJavaNode {
+    pub fn display_name(&self) -> String {
+        format!("{}.java", self.class_name)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
@@ -2513,6 +2529,7 @@ pub enum Node {
     Advancement(AdvancementNode),
     Dimension(DimensionNode),
     ConfigKey(ConfigKeyNode),
+    DirectJava(DirectJavaNode),
 }
 
 impl Node {
@@ -2546,6 +2563,7 @@ impl Node {
             Node::Advancement(n) => &n.uuid,
             Node::Dimension(n) => &n.uuid,
             Node::ConfigKey(n) => &n.uuid,
+            Node::DirectJava(n) => &n.uuid,
         }
     }
 
@@ -2579,6 +2597,7 @@ impl Node {
             Node::Advancement(n) => &n.id,
             Node::Dimension(n) => &n.id,
             Node::ConfigKey(n) => &n.key,
+            Node::DirectJava(n) => &n.class_name,
         }
     }
 
@@ -2612,6 +2631,7 @@ impl Node {
             Node::Advancement(_) => "advancement",
             Node::Dimension(_) => "dimension",
             Node::ConfigKey(_) => "config_key",
+            Node::DirectJava(_) => "direct_java",
         }
     }
 
@@ -2645,6 +2665,7 @@ impl Node {
             Node::Advancement(_) => "دستاورد",
             Node::Dimension(_) => "بعد",
             Node::ConfigKey(_) => "کلید تنظیمات",
+            Node::DirectJava(_) => "فایل جاوا",
         }
     }
 
@@ -2690,6 +2711,7 @@ impl Node {
             Node::Advancement(n) => n.display_name(),
             Node::Dimension(n) => n.display_name(),
             Node::ConfigKey(n) => n.display_name(),
+            Node::DirectJava(n) => n.display_name(),
         }
     }
 }
@@ -3192,6 +3214,41 @@ impl ModProject {
 
     pub fn config_key_by_key(&self, key: &str) -> Option<&ConfigKeyNode> {
         self.config_keys().into_iter().find(|c| c.key == key)
+    }
+
+    pub fn direct_java(&self, uuid: &str) -> Option<&DirectJavaNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::DirectJava(f)) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn direct_javas(&self) -> Vec<&DirectJavaNode> {
+        let mut out: Vec<&DirectJavaNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::DirectJava(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            a.package_name
+                .cmp(&b.package_name)
+                .then(a.class_name.cmp(&b.class_name))
+                .then(a.uuid.cmp(&b.uuid))
+        });
+        out
+    }
+
+    pub fn direct_java_by_class(
+        &self,
+        package_name: &str,
+        class_name: &str,
+    ) -> Option<&DirectJavaNode> {
+        self.direct_javas()
+            .into_iter()
+            .find(|f| f.package_name == package_name && f.class_name == class_name)
     }
 
     /// Block wired to this sound set, if any (view helper for codegen).

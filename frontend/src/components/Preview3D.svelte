@@ -110,6 +110,14 @@
   let configRestart = false;
   let configRange = 0;
   let configParts = 0;
+  let javaActive = false;
+  let javaGroup: THREE.Group | null = null;
+  let javaClass = '';
+  let javaPackage = '';
+  let javaLines = 0;
+  let javaBoundary = false;
+  let javaErrors = 0;
+  let javaParts = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -360,6 +368,14 @@
     configRestart = false;
     configRange = 0;
     configParts = 0;
+    javaActive = false;
+    javaGroup = null;
+    javaClass = '';
+    javaPackage = '';
+    javaLines = 0;
+    javaBoundary = false;
+    javaErrors = 0;
+    javaParts = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -1258,6 +1274,75 @@
     return group;
   }
 
+  function buildJavaVisual(file: Extract<Node, { kind: 'direct_java' }>): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.42, 0.18, 36),
+      new THREE.MeshStandardMaterial({ color: 0x2b2633, roughness: 0.85, metalness: 0.15 })
+    );
+    base.position.y = 0.18;
+    base.receiveShadow = true;
+    group.add(base);
+    const page = new THREE.Mesh(
+      new THREE.BoxGeometry(1.25, 1.42, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.7, metalness: 0.05 })
+    );
+    page.position.set(0, 1.02, 0);
+    page.rotation.y = 0.25;
+    page.castShadow = true;
+    group.add(page);
+    const codeMat = new THREE.MeshStandardMaterial({
+      color: 0x4b3f63,
+      emissive: 0x9c7bff,
+      emissiveIntensity: 0.28,
+      roughness: 0.45,
+      metalness: 0.1
+    });
+    const lineCount = Math.min(7, Math.max(3, Math.min(9, file.source.split('\n').length)));
+    for (let i = 0; i < lineCount; i += 1) {
+      const width = 0.48 + ((i * 37) % 45) / 100;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(width, 0.055, 0.03), codeMat);
+      line.position.set(-0.36 + width * 0.5, 1.55 - i * 0.13, 0.11);
+      line.rotation.y = 0.25;
+      group.add(line);
+    }
+    const bracketMat = new THREE.MeshStandardMaterial({
+      color: 0xffb454,
+      emissive: 0xffb454,
+      emissiveIntensity: 0.42,
+      roughness: 0.35,
+      metalness: 0.4
+    });
+    for (const side of [-1, 1]) {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.16), bracketMat);
+      bracket.position.set(side * 0.78, 1.82, -0.12);
+      group.add(bracket);
+    }
+    const marker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.08, 0.08),
+      new THREE.MeshStandardMaterial({
+        color: file.boundaryMarker ? 0x4dffbf : 0xff6b6b,
+        emissive: file.boundaryMarker ? 0x4dffbf : 0xff6b6b,
+        emissiveIntensity: 0.55,
+        roughness: 0.3,
+        metalness: 0.2
+      })
+    );
+    marker.position.set(0, 0.46, 0.34);
+    marker.rotation.y = 0.25;
+    group.add(marker);
+    javaActive = true;
+    javaGroup = group;
+    javaClass = file.className;
+    javaPackage = file.packageName;
+    javaLines = file.source.split('\n').length;
+    javaBoundary = Boolean(file.boundaryMarker);
+    javaErrors = 0;
+    javaParts = group.children.length;
+    group.position.y = -0.04;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1587,6 +1672,17 @@
       if (accentLight) {
         accentLight.intensity = 1.25;
         accentLight.color.set(node.requiresRestart ? 0xff8f8f : 0x4dffbf);
+      }
+      return;
+    }
+
+    if (node.kind === 'direct_java') {
+      const visual = buildJavaVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.25;
+        accentLight.color.set(0xffb454);
       }
       return;
     }
@@ -2187,6 +2283,15 @@
         range: configRange,
         parts: configParts
       }),
+      getJavaVisual: () => ({
+        active: javaActive,
+        className: javaClass,
+        packageName: javaPackage,
+        lines: javaLines,
+        boundaryOk: javaBoundary,
+        errors: javaErrors,
+        parts: javaParts
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -2469,6 +2574,10 @@
           if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
         }
         fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
+      }
+      if (javaActive && javaGroup) {
+        javaGroup.rotation.y = Math.sin(elapsed * 0.42) * 0.16;
+        javaGroup.position.y = -0.04 + Math.sin(elapsed * 1.35) * 0.022;
       }
       if (configActive && configGroup) {
         configGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.14;

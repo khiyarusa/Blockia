@@ -2552,6 +2552,15 @@ fn api_notes(project: &ModProject) -> String {
             apis.push(api.to_string());
         }
     }
+    if !project.direct_javas().is_empty() {
+        for api in [
+            "`custom/` package boundary — user Java is stored verbatim and never overwritten by codegen",
+            "`net.minecraft.client.*` imports are rejected in common direct Java files to keep dedicated servers crash-free",
+            "direct Java diagnostics are line-mapped before writing (missing semicolon/brace/package/class checks)",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if !project.config_keys().is_empty() {
         for api in [
             "`com.google.gson` — read/write the runtime `config/<mod>.json` file with typed defaults and clamped values",
@@ -5518,6 +5527,12 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
         files.insert(
             format!("{client_path}/ConfigScreen.java"),
             config_screen_java(project).into_bytes(),
+        );
+    }
+    for file in project.direct_javas() {
+        files.insert(
+            crate::direct_java::export_path(project, file),
+            file.source.clone().into_bytes(),
         );
     }
     for block in sorted_blocks(project) {
@@ -9167,5 +9182,50 @@ mod tests {
                 .keys()
                 .any(|k| k.contains("ModConfig") || k.contains("ConfigScreen"))
         );
+    }
+
+    #[test]
+    fn direct_java_project_matches_committed_golden_sources() {
+        let project = crate::fixture::direct_java_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/java-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing java golden {path}"));
+            assert_eq!(&actual, bytes, "java golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn direct_java_project_emits_verbatim_custom_package_file() {
+        let project = crate::fixture::direct_java_project();
+        let files = project_files(&project).expect("java files");
+        let file = project.direct_javas()[0];
+        let path = crate::direct_java::export_path(&project, file);
+        assert_eq!(
+            path,
+            "src/main/java/com/blockia/firecraft/custom/EmberHelper.java"
+        );
+        let source = String::from_utf8(files.get(&path).expect("custom file").clone()).unwrap();
+        assert_eq!(source, file.source);
+        assert!(source.starts_with("// BLOCKIA-CUSTOM"));
+        assert!(source.contains("package com.blockia.firecraft.custom;"));
+        let apis = String::from_utf8(files.get("BLOCKIA-APIS.md").unwrap().clone()).unwrap();
+        assert!(apis.contains("custom/` package boundary"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        let plain = project_files(&crate::fixture::slice_project()).unwrap();
+        assert!(!plain.keys().any(|k| k.contains("/custom/")));
     }
 }

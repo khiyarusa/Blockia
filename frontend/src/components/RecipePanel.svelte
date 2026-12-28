@@ -93,6 +93,7 @@
     if (node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'config_key') return node.key;
+    if (node.kind === 'direct_java') return node.className;
     return node.id;
   }
 

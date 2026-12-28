@@ -1987,5 +1987,73 @@
       "screen": "تنظیمات، فایل کانفیگ و صفحهٔ داخل بازی"
     },
     "pass": true
+  },
+  {
+    "name": "stage39-java-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ویرایشگر مستقیم جاوا"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage39-java-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ویرایشگر مستقیم جاوا"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage39-java-diagnostics-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ویرایشگر مستقیم جاوا"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage39-java-diagnostics-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ویرایشگر مستقیم جاوا"
+    },
+    "pass": true
   }
 ]

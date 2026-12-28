@@ -1855,6 +1855,26 @@ pub fn config_project() -> ModProject {
     project
 }
 
+pub fn fixed_direct_java_uuid() -> String {
+    "caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa".to_string()
+}
+
+/// Stage 39 fixture: one clean direct Java helper under the custom/ boundary.
+pub fn direct_java_project() -> ModProject {
+    let mut project = slice_project();
+    let node = crate::direct_java::default_direct_java(
+        &project,
+        fixed_direct_java_uuid(),
+        "EmberHelper".to_string(),
+        "custom".to_string(),
+        None,
+    );
+    project
+        .nodes
+        .insert(node.uuid.clone(), Node::DirectJava(node));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

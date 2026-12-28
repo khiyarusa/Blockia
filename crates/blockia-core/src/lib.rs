@@ -22,6 +22,7 @@ pub mod command_tree;
 pub mod config;
 pub mod crop;
 pub mod dimension;
+pub mod direct_java;
 pub mod effect;
 pub mod enchant;
 pub mod export;

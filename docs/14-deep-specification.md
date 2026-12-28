@@ -1473,3 +1473,40 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `stage38-config-1280x800.png`, `stage38-config-1024x640.png`,
   `stage38-config-screen-1280x800.png`, `stage38-config-screen-1024x640.png`
   in `screenshots/visual-report.json`.
+
+## Stage 39 — direct Java editor
+
+- `DirectJavaNode` IR (class name, package under `custom/`, source text stored
+  verbatim, boundary marker `// BLOCKIA-CUSTOM`) with `CreateDirectJava`,
+  `WriteDirectJava` (diff-gated `baseSource` must equal current source) and
+  `RestoreDirectJavaState` commands (requires/ensures/inverse, Persian labels);
+  `direct_java.rs` validation (`direct_java.bad_class_name/bad_package/
+  class_conflict/missing_boundary/too_large/client_import/package_mismatch/
+  class_mismatch`) plus deterministic comment/string-aware Java diagnostics
+  (`JavaDiagnostic` line/column/code/Persian summary: missing package,
+  unmatched/unclosed braces and parens, unclosed string/comment, missing
+  semicolon) exposed through `Snapshot.directJavaPreview` and
+  `POST /api/java/diagnose`.
+- Codegen emits user files verbatim under
+  `src/main/java/<pkg>/custom/<Class>.java`, never overwriting or deleting
+  unowned custom files on re-export; `BLOCKIA-APIS.md` documents the boundary
+  and common-source client-import guard; golden `golden/java-mod`; broken
+  golden fixture `fixtures/broken/DirectJavaBroken.java` maps missing
+  semicolon at line 8 and unclosed brace with Persian summaries.
+- `DirectJavaPanel.svelte`: file tabs under custom/, create/delete/undo,
+  lazy-loaded CodeMirror 6 Java editor (`javaEditor.ts` dynamic import chunk
+  excluded from startup bundle), live Persian diagnostics list with `data-line`
+  markers and CodeMirror error line decoration, dirty diff summary, diff-gated
+  save button with conflict error, boundary/package/line pills, export path
+  card; `Preview3D` code-page scene with `getJavaVisual()`;
+  `scripts/java-test.mjs` (`screenshots/java-metrics.json` ok:true: fixture,
+  golden broken file diagnostics, export verbatim + APIS, lazy chunk proof
+  before/after open, Persian diagnostics via real CodeMirror + blocked save,
+  valid save+undo, stale-base conflict gate, create/duplicate/delete/undo,
+  10 API rejects); `scripts/java-boot-test.mjs` builds exported mod with custom
+  class compiled into jar, plants user-owned sibling file and proves re-export
+  preserves both, boots fresh headless Fabric 26.4.1 clean
+  (`boot-logs/stage39-java-boot.json`/`.log`); screenshots
+  `stage39-java-1280x800.png`, `stage39-java-1024x640.png`,
+  `stage39-java-diagnostics-1280x800.png`,
+  `stage39-java-diagnostics-1024x640.png` in `screenshots/visual-report.json`.

@@ -152,6 +152,19 @@ pub struct LangReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct DiagnoseJavaRequest {
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnoseJavaResponse {
+    pub ok: bool,
+    pub diagnostics: Vec<crate::direct_java::JavaDiagnostic>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct LangPreviewRequest {
     pub word: String,
     pub count: u32,
@@ -249,6 +262,9 @@ pub struct Snapshot {
     pub dimension_preview: std::collections::BTreeMap<String, crate::dimension::DimensionPreview>,
     /// Derived config key/type/range/screen preview per config key uuid (view only).
     pub config_preview: std::collections::BTreeMap<String, crate::config::ConfigPreview>,
+    /// Derived direct-Java boundary/diagnostics preview per file uuid (view only).
+    pub direct_java_preview:
+        std::collections::BTreeMap<String, crate::direct_java::DirectJavaPreview>,
     pub last_error: Option<BusError>,
 }
 

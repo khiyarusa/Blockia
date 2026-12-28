@@ -162,6 +162,7 @@ jobs:
           node scripts/advancement-boot-test.mjs
           node scripts/dimension-boot-test.mjs
           node scripts/config-boot-test.mjs
+          node scripts/java-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -229,6 +230,8 @@ jobs:
             boot-logs/stage38-config-boot.log
             boot-logs/stage38-config-boot.json
             boot-logs/stage38-config-client.json
+            boot-logs/stage39-java-boot.log
+            boot-logs/stage39-java-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -291,6 +294,7 @@ jobs:
           node scripts/advancement-test.mjs
           node scripts/dimension-test.mjs
           node scripts/config-test.mjs
+          node scripts/java-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

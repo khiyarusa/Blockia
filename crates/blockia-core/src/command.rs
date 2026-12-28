@@ -826,6 +826,20 @@ pub enum Command {
     RestoreConfigKeyState {
         config_key: crate::ir::ConfigKeyNode,
     },
+    CreateDirectJava {
+        class_name: String,
+        package_name: Option<String>,
+        source: Option<String>,
+    },
+    WriteDirectJava {
+        uuid: String,
+        source: String,
+        base_source: String,
+    },
+    /// Internal inverse patch: restore a user direct-Java file verbatim.
+    RestoreDirectJavaState {
+        direct_java: crate::ir::DirectJavaNode,
+    },
     CreateCreativeTab {
         id: String,
         name_fa: String,
@@ -1734,6 +1748,39 @@ impl Command {
                 label_fa: "تنظیم کانفیگ برگشت",
                 requires: vec!["config key uuid matches"],
                 ensures: vec!["exact previous config key restored"],
+            },
+            Command::CreateDirectJava { .. } => CommandSpec {
+                name_en: "CreateDirectJava",
+                label_fa: "فایل جاوا ساخته شد",
+                requires: vec![
+                    "valid Java class name and custom package",
+                    "boundary marker present in default template",
+                    "class name unique within package",
+                ],
+                ensures: vec![
+                    "direct Java file node exists under custom/ boundary",
+                    "inverse deletes the file node",
+                ],
+            },
+            Command::WriteDirectJava { .. } => CommandSpec {
+                name_en: "WriteDirectJava",
+                label_fa: "فایل جاوا ذخیره شد",
+                requires: vec![
+                    "direct Java file exists",
+                    "base_source matches current source (diff gate against stale edits)",
+                    "boundary marker present and no client-only imports in common source",
+                    "Java diagnostics report no hard errors",
+                ],
+                ensures: vec![
+                    "user source stored verbatim",
+                    "inverse restores previous source",
+                ],
+            },
+            Command::RestoreDirectJavaState { .. } => CommandSpec {
+                name_en: "RestoreDirectJavaState",
+                label_fa: "فایل جاوا برگشت",
+                requires: vec!["direct Java uuid matches"],
+                ensures: vec!["exact previous file restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2803,6 +2850,19 @@ impl Command {
             }
             Command::RestoreConfigKeyState { config_key } => {
                 format!("تنظیم «{}» برگشت", config_key.display_name())
+            }
+            Command::CreateDirectJava { class_name, .. } => {
+                format!("فایل جاوا «{class_name}.java» ساخته شد")
+            }
+            Command::WriteDirectJava { uuid, .. } => {
+                let name = project
+                    .direct_java(uuid)
+                    .map(|f| f.display_name())
+                    .unwrap_or_default();
+                format!("فایل جاوا «{name}» ذخیره شد")
+            }
+            Command::RestoreDirectJavaState { direct_java } => {
+                format!("فایل جاوا «{}» برگشت", direct_java.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

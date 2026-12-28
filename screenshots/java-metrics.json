@@ -1,0 +1,105 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "java.unclosed_brace",
+      "column": 37,
+      "line": 4,
+      "messageFa": "خط 4: این آکولاد باز «{» بسته نشده.",
+      "severity": "error",
+      "technical": "unclosed brace"
+    },
+    {
+      "code": "java.missing_semicolon",
+      "column": 13,
+      "line": 8,
+      "messageFa": "خط 8: آخر این خط نقطه‌ویرگول (;) نداره.",
+      "severity": "error",
+      "technical": "statement line does not end with semicolon"
+    }
+  ],
+  "fixtureOk": true,
+  "goldenBrokenOk": true,
+  "exportFilesOk": true,
+  "lazyProofOk": true,
+  "humanCopy": true,
+  "liveDiagOk": true,
+  "blockedSaveOk": true,
+  "savedOk": true,
+  "saveUndoOk": true,
+  "staleGateOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "CreateDirectJava",
+      "field": "className",
+      "ok": true,
+      "gotField": "className",
+      "msg": "اسم کلاس باید با حرف بزرگ انگلیسی شروع بشه و فقط حرف انگلیسی، عدد و _ داشته باشه (مثل EmberHelper)."
+    },
+    {
+      "cmd": "CreateDirectJava",
+      "field": "packageName",
+      "ok": true,
+      "gotField": "packageName",
+      "msg": "اسم پکیج فقط حرف کوچیک انگلیسی، عدد، _ و نقطه می‌گیره؛ مثل custom یا helpers.ember."
+    },
+    {
+      "cmd": "CreateDirectJava",
+      "field": "className",
+      "ok": true,
+      "gotField": "className",
+      "msg": "کلاس «EmberHelper» توی پوشهٔ custom از قبل هست؛ یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "source",
+      "ok": true,
+      "gotField": "source",
+      "msg": "نشان مرز فایل‌های دست‌ساز (// BLOCKIA-CUSTOM) توی کد نیست؛ این خط رو نگه دار تا کدساز هیچ‌وقت فایلت رو دست نزنه."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "source",
+      "ok": true,
+      "gotField": "source",
+      "msg": "این فایل توی بخش مشترک سرور و بازیکن کامپایل می‌شه؛ کلاس‌های net.minecraft.client اینجا باعث کرش سرور می‌شن."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "source",
+      "ok": true,
+      "gotField": "source",
+      "msg": "خط package باید دقیقاً «package com.blockia.firecraft.custom;» باشه."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "source",
+      "ok": true,
+      "gotField": "source",
+      "msg": "توی کد کلاسی به اسم «EmberHelper» پیدا نشد؛ اسم کلاس باید با اسم فایل یکی باشه."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "source",
+      "ok": true,
+      "gotField": "source",
+      "msg": "خط 8: آخر این خط نقطه‌ویرگول (;) نداره."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": "baseSource",
+      "ok": true,
+      "gotField": "baseSource",
+      "msg": "این فایل از وقتی بازش کردی عوض شده؛ اول تغییرات تازه رو ببین و دوباره ذخیره کن."
+    },
+    {
+      "cmd": "WriteDirectJava",
+      "field": null,
+      "ok": true,
+      "gotField": null,
+      "msg": "این فایل جاوا پیدا نشد؛ شاید حذف شده."
+    }
+  ]
+}

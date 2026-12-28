@@ -19,6 +19,8 @@ import type { GenerateTextureRequest } from './generated/GenerateTextureRequest'
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
 import type { LangPreviewResponse } from './generated/LangPreviewResponse';
+import type { DiagnoseJavaRequest } from './generated/DiagnoseJavaRequest';
+import type { DiagnoseJavaResponse } from './generated/DiagnoseJavaResponse';
 import type { SearchResponse } from './generated/SearchResponse';
 import type { TransactionLabels } from './generated/TransactionLabels';
 import type { Actor } from './generated/Actor';
@@ -77,6 +79,8 @@ export const api = {
   simulateLoot: (req: LootSimRequest) => request<LootSimResponse>('POST', '/loot/simulate', req),
   langPreview: (word: string, count: number) =>
     request<LangPreviewResponse>('POST', '/lang/preview', { word, count }),
+  diagnoseJava: (req: DiagnoseJavaRequest) =>
+    request<DiagnoseJavaResponse>('POST', '/java/diagnose', req),
   search: (query: string, kind?: string) =>
     request<SearchResponse>('POST', '/search', { query, kind: kind ?? null }),
   exportPreview: () => request<ExportPreview>('GET', '/export/preview'),

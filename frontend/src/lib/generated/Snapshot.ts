@@ -2,6 +2,7 @@
 import type { AdvancementPreview } from "./AdvancementPreview";
 import type { AgentView } from "./AgentView";
 import type { ConfigPreview } from "./ConfigPreview";
+import type { DirectJavaPreview } from "./DirectJavaPreview";
 import type { DimensionPreview } from "./DimensionPreview";
 import type { BootView } from "./BootView";
 import type { BusError } from "./BusError";
@@ -105,4 +106,8 @@ dimensionPreview: { [key in string]: DimensionPreview },
 /**
  * Derived config key/type/range/screen preview per config key uuid (view only).
  */
-configPreview: { [key in string]: ConfigPreview }, lastError: BusError | null, };
+configPreview: { [key in string]: ConfigPreview }, 
+/**
+ * Derived direct-Java boundary/diagnostics preview per file uuid (view only).
+ */
+directJavaPreview: { [key in string]: DirectJavaPreview }, lastError: BusError | null, };

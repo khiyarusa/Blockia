@@ -669,6 +669,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Advancement(_) => "advancements",
         Node::Dimension(_) => "dimensions",
         Node::ConfigKey(_) => "config",
+        Node::DirectJava(_) => "java",
     }
 }
 
@@ -702,6 +703,7 @@ fn describe_node(node: &Node) -> String {
         Node::Advancement(a) => format!("advancement:{}", a.id),
         Node::Dimension(d) => format!("dimension:{}", d.id),
         Node::ConfigKey(c) => format!("config_key:{}", c.key),
+        Node::DirectJava(f) => format!("direct_java:{}", f.class_name),
     }
 }
 
@@ -1720,6 +1722,10 @@ fn project_context(bridge: &Bridge) -> String {
                 "nameFa": c.name_fa, "valueType": c.value_type.as_str(),
                 "default": c.default_value, "min": c.min_value, "max": c.max_value,
                 "side": c.side.as_str(), "requiresRestart": c.requires_restart
+            }),
+            Node::DirectJava(f) => json!({
+                "kind": "direct_java", "uuid": f.uuid, "className": f.class_name,
+                "packageName": f.package_name, "lines": f.source.lines().count()
             }),
         };
         nodes.push(value);

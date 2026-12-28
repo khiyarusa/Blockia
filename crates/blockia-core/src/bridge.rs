@@ -122,6 +122,9 @@ impl Bridge {
     pub fn new_config_demo() -> Self {
         Self::with_project(crate::fixture::config_project())
     }
+    pub fn new_java_demo() -> Self {
+        Self::with_project(crate::fixture::direct_java_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -566,6 +569,13 @@ impl Bridge {
                 crate::config::config_preview(project, key),
             );
         }
+        let mut direct_java_preview = std::collections::BTreeMap::new();
+        for file in project.direct_javas() {
+            direct_java_preview.insert(
+                file.uuid.clone(),
+                crate::direct_java::direct_java_preview(project, file),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -600,6 +610,7 @@ impl Bridge {
             advancement_preview,
             dimension_preview,
             config_preview,
+            direct_java_preview,
             last_error: self.last_error.clone(),
         }
     }
@@ -683,6 +694,19 @@ impl Bridge {
                 ),
                 Err(e) => (400, json!({"error": e.to_string()})),
             },
+            ("POST", "/api/java/diagnose") => {
+                match serde_json::from_str::<DiagnoseJavaRequest>(body) {
+                    Ok(req) => {
+                        let diagnostics = crate::direct_java::diagnose_java(&req.source);
+                        let ok = diagnostics.iter().all(|d| d.severity != "error");
+                        (
+                            200,
+                            serde_json::to_value(DiagnoseJavaResponse { ok, diagnostics }).unwrap(),
+                        )
+                    }
+                    Err(e) => (400, json!({"error": e.to_string()})),
+                }
+            }
             ("POST", "/api/lang/preview") => match serde_json::from_str::<LangPreviewRequest>(body)
             {
                 Ok(req) => (

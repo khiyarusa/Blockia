@@ -31,6 +31,7 @@ export type ScreenName =
   | 'advancements'
   | 'dimensions'
   | 'config'
+  | 'java'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -52,6 +53,7 @@ export function registryId(node: Node): string {
   if (node.kind === 'food_profile') return node.itemUuid;
   if (node.kind === 'tool_profile') return node.itemUuid;
   if (node.kind === 'config_key') return node.key;
+  if (node.kind === 'direct_java') return node.className;
   return node.id;
 }
 
@@ -122,6 +124,7 @@ class AppStore {
           'advancements',
           'dimensions',
           'config',
+          'java',
           'block',
           'painter',
           'recipe',
@@ -182,6 +185,7 @@ class AppStore {
       advancement: 3.9,
       dimension: 4.0,
       config_key: 4.1,
+      direct_java: 4.2,
       texture: 8,
       lang_entry: 9
     };

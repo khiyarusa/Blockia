@@ -2741,6 +2741,41 @@ fn validate_command(
     }
 }
 
+fn validate_direct_java(
+    project: &ModProject,
+    file: &crate::ir::DirectJavaNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::direct_java::direct_java_issues(project, file) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&file.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+    for diag in crate::direct_java::diagnose_java(&file.source) {
+        report.push(issue(
+            if diag.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            &diag.code,
+            Some(&file.uuid),
+            "source",
+            &diag.message_fa,
+            &format!("java line {}: {}", diag.line, diag.technical),
+        ));
+    }
+}
+
 fn validate_config_key(
     project: &ModProject,
     config_key: &crate::ir::ConfigKeyNode,
@@ -3157,7 +3192,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
     // --- Identity: uniqueness per registry kind -------------------------
     let mut registry_ids: BTreeMap<(&'static str, String), &str> = BTreeMap::new();
     for node in project.nodes.values() {
-        if matches!(node, Node::ConfigKey(_)) {
+        if matches!(node, Node::ConfigKey(_) | Node::DirectJava(_)) {
             continue;
         }
         let kind = node.kind_name();
@@ -3229,6 +3264,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             }
             Node::Dimension(dimension) => validate_dimension(project, dimension, &mut report),
             Node::ConfigKey(config_key) => validate_config_key(project, config_key, &mut report),
+            Node::DirectJava(file) => validate_direct_java(project, file, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(

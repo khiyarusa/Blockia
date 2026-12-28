@@ -17,13 +17,13 @@ use crate::command::{
 };
 use crate::ir::{
     AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
-    BlockTool, CommandNode, ConfigKeyNode, CreativeTabNode, CropNode, DimensionNode, EffectNode,
-    EnchantSlot, EnchantmentNode, FeatureNode, FluidNode, FoodEffect, FoodProfileNode,
-    GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
-    MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node,
-    ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup,
-    StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier,
-    canonical_json, registry_path, validate_registry_id,
+    BlockTool, CommandNode, ConfigKeyNode, CreativeTabNode, CropNode, DimensionNode,
+    DirectJavaNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FluidNode, FoodEffect,
+    FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool,
+    LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
+    ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
+    SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
+    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -456,6 +456,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "advancement" => "دستاورد",
         "dimension" => "بعد",
         "config_key" => "تنظیمات",
+        "direct_java" => "فایل جاوا",
         _ => "شیء",
     }
 }
@@ -1043,6 +1044,30 @@ fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
         FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
         FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
     }
+}
+
+fn validate_direct_java_core(project: &ModProject, file: &DirectJavaNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::direct_java::direct_java_issues(project, file)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    if let Some(diag) = crate::direct_java::diagnose_java(&file.source)
+        .into_iter()
+        .find(|d| d.severity == "error")
+    {
+        return Err(BusError::requires(
+            diag.message_fa.clone(),
+            Some("source"),
+            format!("java line {}: {}", diag.line, diag.technical),
+        ));
+    }
+    Ok(())
 }
 
 fn validate_config_key_core(
@@ -4206,6 +4231,99 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateDirectJava {
+            class_name,
+            package_name,
+            source,
+        } => {
+            let class_name = class_name.trim().to_string();
+            let package_name = package_name
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| "custom".to_string());
+            if crate::direct_java::find_class(project, &package_name, &class_name).is_some() {
+                return Err(BusError::requires(
+                    format!(
+                        "کلاس «{class_name}» توی پوشهٔ {package_name} از قبل هست؛ یه اسم دیگه انتخاب کن."
+                    ),
+                    Some("className"),
+                    format!("duplicate direct java class {package_name}.{class_name}"),
+                ));
+            }
+            let node = crate::direct_java::default_direct_java(
+                project,
+                create_uuid(),
+                class_name,
+                package_name,
+                source,
+            );
+            validate_direct_java_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::DirectJava(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::WriteDirectJava {
+            uuid,
+            source,
+            base_source,
+        } => {
+            let Some(existing) = project.direct_java(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این فایل جاوا پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("direct java {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            if base_source.as_str() != existing.source.as_str() {
+                return Err(BusError::requires(
+                    "این فایل از وقتی بازش کردی عوض شده؛ اول تغییرات تازه رو ببین و دوباره ذخیره کن.",
+                    Some("baseSource"),
+                    "WriteDirectJava base_source does not match current source",
+                )
+                .with_node(&uuid));
+            }
+            let mut next = existing.clone();
+            next.source = source.clone();
+            validate_direct_java_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::DirectJava(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreDirectJavaState {
+                    direct_java: existing,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreDirectJavaState { direct_java } => {
+            let existing = project.direct_java(&direct_java.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreDirectJavaState { direct_java: old },
+                None => Command::DeleteNode {
+                    uuid: direct_java.uuid.clone(),
+                },
+            };
+            project.nodes.insert(
+                direct_java.uuid.clone(),
+                Node::DirectJava(direct_java.clone()),
+            );
+            let label_fa = format!("فایل جاوا «{}» برگشت", direct_java.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -4511,6 +4629,7 @@ fn apply_step_inner(
                 Node::Advancement(_) => "advancement",
                 Node::Dimension(_) => "dimension",
                 Node::ConfigKey(_) => "config_key",
+                Node::DirectJava(_) => "direct_java",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4550,6 +4669,7 @@ fn apply_step_inner(
                 Node::Advancement(n) => n.id = new_id.clone(),
                 Node::Dimension(n) => n.id = new_id.clone(),
                 Node::ConfigKey(n) => n.key = new_id.clone(),
+                Node::DirectJava(_) => unreachable!(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

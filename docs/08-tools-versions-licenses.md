@@ -104,3 +104,15 @@ development transparency. Exported mods: user picks their license in the
 wizard (default: All Rights Reserved with a friendly explanation; CC0/MIT/
 LGPL offered); Blockia emits the license file and metadata accordingly and
 never claims rights over user mods.
+
+### Stage 39 lazy CodeMirror 6 editor packages
+
+| Package | Version | License | Budget note |
+|---|---|---|---|
+| `@codemirror/state` | 6.7.6 | MIT | ~352 KiB combined lazy chunk; never in startup `index-*.js` |
+| `@codemirror/view` | 6.44.5 | MIT | loaded only when the direct Java editor screen mounts |
+| `@codemirror/lang-java` | 6.0.3 | MIT | Java syntax highlighting for user `custom/` files |
+| `@codemirror/commands` | 6.11.2 | MIT | history/keymap defaults inside the lazy chunk |
+
+Verified by `scripts/java-test.mjs`: `index-*.js` contains no `cm-scroller` or
+`@codemirror`, while the separate `javaEditor-*.js` chunk contains the editor.

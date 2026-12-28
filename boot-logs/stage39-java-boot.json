@@ -1,0 +1,16 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 64475,
+  "customClassInJar": true,
+  "mainClassInJar": true,
+  "sourceOk": true,
+  "reexportOk": true,
+  "cleanJavaLog": true,
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد."
+}
