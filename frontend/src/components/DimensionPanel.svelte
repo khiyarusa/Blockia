@@ -170,7 +170,11 @@
     const v = value.trim();
     if (v !== dimension[field]) {
       const ok = await setField({ field, value: v } as DimensionFieldUpdate);
-      if (!ok) syncFrom(dimension);
+      if (!ok) {
+        if (field === 'skyColor') skyColorDraft = dimension.skyColor;
+        else if (field === 'fogColor') fogColorDraft = dimension.fogColor;
+        else ambientColorDraft = dimension.ambientColor;
+      }
     }
   }
 
@@ -184,15 +188,29 @@
     if (dimension && value !== dimension.generator) await setField({ field: 'generator', value });
   }
 
+  function resetNumberDraft(
+    field: 'coordinateScale' | 'minY' | 'height' | 'logicalHeight' | 'ambientLight'
+  ) {
+    if (!dimension) return;
+    if (field === 'coordinateScale') scaleDraft = String(dimension.coordinateScale);
+    else if (field === 'minY') minYDraft = String(dimension.minY);
+    else if (field === 'height') heightDraft = String(dimension.height);
+    else if (field === 'logicalHeight') logicalHeightDraft = String(dimension.logicalHeight);
+    else ambientLightDraft = String(dimension.ambientLight);
+  }
+
   async function commitNumber(
     field: 'coordinateScale' | 'minY' | 'height' | 'logicalHeight' | 'ambientLight',
     raw: string
   ) {
     const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return;
+    if (!Number.isFinite(parsed)) {
+      resetNumberDraft(field);
+      return;
+    }
     if (dimension && parsed !== dimension[field]) {
       const ok = await setField({ field, value: parsed } as DimensionFieldUpdate);
-      if (!ok) syncFrom(dimension);
+      if (!ok) resetNumberDraft(field);
     }
   }
 
@@ -201,7 +219,10 @@
     const v = value.trim();
     if (v !== dimension[field]) {
       const ok = await setField({ field, value: v } as DimensionFieldUpdate);
-      if (!ok) syncFrom(dimension);
+      if (!ok) {
+        if (field === 'topBlock') topBlockDraft = dimension.topBlock;
+        else portalBlockDraft = dimension.portalBlock;
+      }
     }
   }
 
