@@ -2892,7 +2892,7 @@ fn mod_particles_java(project: &ModProject) -> String {
         let path = registry_path(&particle.id).unwrap_or(&particle.id);
         let field = upper_snake(path);
         fields.push_str(&format!(
-            "\tpublic static final SimpleParticleType {field} = Registry.register(BuiltInRegistries.PARTICLE_TYPE, {main}.id(\"{path}\"), new SimpleParticleType(false));\n"
+            "\tpublic static final SimpleParticleType {field} = Registry.register(BuiltInRegistries.PARTICLE_TYPE, {main}.id(\"{path}\"), new ModParticleType(false));\n"
         ));
         entries.push(format!(
             "\"{}\"",
@@ -2910,6 +2910,9 @@ import {pkg}.{main};\n\n\
 */\n\
 public final class ModParticles {{\n\
 \tprivate ModParticles() {{}}\n\
+\tpublic static final class ModParticleType extends SimpleParticleType {{\n\
+\t\tpublic ModParticleType(boolean overrideLimiter) {{ super(overrideLimiter); }}\n\
+\t}}\n\
 \tpublic static final String[] ENTRIES = {{{entries}}};\n\
 {fields}\n\
 \tpublic static void register() {{\n\
@@ -4798,7 +4801,11 @@ mod tests {
         assert!(client.contains("ParticleProvider<SimpleParticleType> EMBER_SPARKLEProvider"));
         assert!(client.contains("Registry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, FirecraftMod.id(\"ember_sparkle\")), EMBER_SPARKLEProvider);"));
         let registry = get("src/main/java/com/blockia/firecraft/registry/ModParticles.java");
-        assert!(registry.contains("new SimpleParticleType(false)"));
+        assert!(registry.contains("new ModParticleType(false)"));
+        assert!(
+            registry
+                .contains("public static final class ModParticleType extends SimpleParticleType")
+        );
         assert!(registry.contains("Blockia particles:"));
         assert!(registry.contains("firecraft:ember_sparkle|rise|color:#ff8a3c|frames:4@4=16t|speed:0.06|emitter:block:firecraft:ember_block"));
         assert!(registry.contains("firecraft:ember_ash|spiral|color:#c9a38a|frames:3@5=15t|speed:0.04|emitter:item:firecraft:ember_shard"));

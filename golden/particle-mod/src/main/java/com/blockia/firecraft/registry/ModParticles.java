@@ -10,9 +10,12 @@ import com.blockia.firecraft.FirecraftMod;
 */
 public final class ModParticles {
 	private ModParticles() {}
+	public static final class ModParticleType extends SimpleParticleType {
+		public ModParticleType(boolean overrideLimiter) { super(overrideLimiter); }
+	}
 	public static final String[] ENTRIES = {"firecraft:ember_ash|spiral|color:#c9a38a|frames:3@5=15t|speed:0.04|emitter:item:firecraft:ember_shard", "firecraft:ember_sparkle|rise|color:#ff8a3c|frames:4@4=16t|speed:0.06|emitter:block:firecraft:ember_block"};
-	public static final SimpleParticleType EMBER_ASH = Registry.register(BuiltInRegistries.PARTICLE_TYPE, FirecraftMod.id("ember_ash"), new SimpleParticleType(false));
-	public static final SimpleParticleType EMBER_SPARKLE = Registry.register(BuiltInRegistries.PARTICLE_TYPE, FirecraftMod.id("ember_sparkle"), new SimpleParticleType(false));
+	public static final SimpleParticleType EMBER_ASH = Registry.register(BuiltInRegistries.PARTICLE_TYPE, FirecraftMod.id("ember_ash"), new ModParticleType(false));
+	public static final SimpleParticleType EMBER_SPARKLE = Registry.register(BuiltInRegistries.PARTICLE_TYPE, FirecraftMod.id("ember_sparkle"), new ModParticleType(false));
 
 	public static void register() {
 		FirecraftMod.LOGGER.info("Blockia particles: {}", ENTRIES.length == 0 ? "(none)" : String.join(";", ENTRIES));

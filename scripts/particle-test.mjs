@@ -312,7 +312,7 @@ async function main() {
       ashJava.includes('MOTION = 2') &&
       clientJava.includes('ParticleProvider<SimpleParticleType> EMBER_SPARKLEProvider') &&
       clientJava.includes('Registry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, FirecraftMod.id("ember_sparkle")), EMBER_SPARKLEProvider);') &&
-      modParticles.includes('new SimpleParticleType(false)') &&
+      modParticles.includes('new ModParticleType(false)') &&
       modParticles.includes('Blockia particles:') &&
       mainJava.includes('ModParticles.register();') &&
       faLang.includes('particle.firecraft.ember_sparkle') &&
