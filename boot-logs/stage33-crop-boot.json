@@ -1,0 +1,39 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cropsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 14422,
+  "modCropsClass": true,
+  "cropClass": true,
+  "modItemsClass": true,
+  "blockstate": true,
+  "stageModels": true,
+  "stageTextures": true,
+  "seedModel": true,
+  "seedTexture": true,
+  "lootInJar": true,
+  "assetsOk": true,
+  "langOk": true,
+  "entriesOk": true,
+  "cleanCropLog": true,
+  "cropEntries": [
+    "firecraft:ember_crop|stages:4|growth:6|light:9|farmland:true:minecraft:farmland|bonemeal:true:2|seed:firecraft:ember_seeds|leaf:#4c9a53|fruit:#ff8a3c|drops:3"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_crop|stages:4|growth:6|light:9|farmland:true:minecraft:farmland|bonemeal:true:2|seed:firecraft:ember_seeds|leaf:#4c9a53|fruit:#ff8a3c|drops:3"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "cropLogLine": "[09:01:31] [main/INFO]: Blockia crops: firecraft:ember_crop|stages:4|growth:6|light:9|farmland:true:minecraft:farmland|bonemeal:true:2|seed:firecraft:ember_seeds|leaf:#4c9a53|fruit:#ff8a3c|drops:3"
+}
