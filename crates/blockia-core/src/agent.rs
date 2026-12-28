@@ -661,6 +661,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Effect(_) => "effects",
         Node::Particle(_) => "particles",
         Node::Sound(_) => "sounds",
+        Node::GuiScreen(_) => "guis",
     }
 }
 
@@ -686,6 +687,7 @@ fn describe_node(node: &Node) -> String {
         Node::Effect(e) => format!("effect:{}", e.id),
         Node::Particle(p) => format!("particle:{}", p.id),
         Node::Sound(s) => format!("sound:{}", s.id),
+        Node::GuiScreen(g) => format!("gui:{}", g.id),
     }
 }
 
@@ -1651,6 +1653,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "sampleRate": s.sample_rate, "channels": s.channels,
                 "volume": s.volume, "pitch": s.pitch, "musicDisc": s.music_disc,
                 "wiredBlockUuid": s.wire_block_uuid
+            }),
+            Node::GuiScreen(g) => json!({
+                "kind": "gui_screen", "uuid": g.uuid, "id": g.id, "nameFa": g.name_fa,
+                "cols": g.cols, "rows": g.rows, "playerInventory": g.player_inventory,
+                "slots": g.slots.len(), "shiftClickRules": g.shift_click_rules.len(),
+                "backgroundRef": g.background_ref
             }),
         };
         nodes.push(value);

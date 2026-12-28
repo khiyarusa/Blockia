@@ -331,6 +331,18 @@ pub enum SoundFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum GuiFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Cols(u8),
+    Rows(u8),
+    BackgroundRef(Option<String>),
+    PlayerInventory(bool),
+    ShiftClickRules(Vec<crate::ir::ShiftClickRule>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -580,6 +592,28 @@ pub enum Command {
     /// Internal inverse patch: restore a sound verbatim.
     RestoreSoundState {
         sound: crate::ir::SoundNode,
+    },
+    CreateGui {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        rows: Option<u8>,
+        cols: Option<u8>,
+        background_ref: Option<String>,
+    },
+    MoveSlot {
+        gui_uuid: String,
+        slot_index: u16,
+        col: u8,
+        row: u8,
+    },
+    SetGuiField {
+        uuid: String,
+        update: GuiFieldUpdate,
+    },
+    /// Internal inverse patch: restore a GUI screen verbatim.
+    RestoreGuiState {
+        gui: crate::ir::GuiScreenNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1230,6 +1264,50 @@ impl Command {
                 label_fa: "صدا برگشت",
                 requires: vec!["sound uuid matches"],
                 ensures: vec!["exact previous sound restored"],
+            },
+            Command::CreateGui { .. } => CommandSpec {
+                name_en: "CreateGui",
+                label_fa: "صفحهٔ رابط ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique gui_screen id",
+                    "fa or en title",
+                    "cols 1..=9 and rows 1..=6",
+                ],
+                ensures: vec![
+                    "gui screen node with full slot grid and default shift rules",
+                    "inverse deletes gui screen",
+                ],
+            },
+            Command::MoveSlot { .. } => CommandSpec {
+                name_en: "MoveSlot",
+                label_fa: "خانهٔ صفحه جابه‌جا شد",
+                requires: vec![
+                    "gui screen exists",
+                    "slot index exists",
+                    "target cell inside cols*rows and not occupied by another slot",
+                ],
+                ensures: vec![
+                    "slot position updated",
+                    "inverse restores previous position",
+                ],
+            },
+            Command::SetGuiField { .. } => CommandSpec {
+                name_en: "SetGuiField",
+                label_fa: "تنظیم صفحه عوض شد",
+                requires: vec![
+                    "gui screen exists",
+                    "size within 9x6",
+                    "background texture resolves when set",
+                    "shift-click ranges inside total slots and disjoint",
+                ],
+                ensures: vec!["gui field updated", "inverse restores previous gui"],
+            },
+            Command::RestoreGuiState { .. } => CommandSpec {
+                name_en: "RestoreGuiState",
+                label_fa: "صفحهٔ رابط برگشت",
+                requires: vec!["gui uuid matches"],
+                ensures: vec!["exact previous gui screen restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1972,6 +2050,53 @@ impl Command {
             }
             Command::RestoreSoundState { sound } => {
                 format!("صدای «{}» برگشت", sound.display_name())
+            }
+            Command::CreateGui {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("صفحهٔ رابط «{name}» ساخته شد")
+            }
+            Command::MoveSlot {
+                gui_uuid,
+                slot_index,
+                ..
+            } => {
+                let name = project
+                    .gui(gui_uuid)
+                    .map(|g| g.display_name())
+                    .unwrap_or_default();
+                format!("خانهٔ {slot_index} صفحهٔ «{name}» جابه‌جا شد")
+            }
+            Command::SetGuiField { uuid, update } => {
+                let name = project
+                    .gui(uuid)
+                    .map(|g| g.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    GuiFieldUpdate::NameFa(_) => "عنوان فارسی",
+                    GuiFieldUpdate::NameEn(_) => "عنوان انگلیسی",
+                    GuiFieldUpdate::Cols(_) => "تعداد ستون‌ها",
+                    GuiFieldUpdate::Rows(_) => "تعداد ردیف‌ها",
+                    GuiFieldUpdate::BackgroundRef(_) => "بافت پس‌زمینه",
+                    GuiFieldUpdate::PlayerInventory(_) => "کیف بازیکن",
+                    GuiFieldUpdate::ShiftClickRules(_) => "قوانین شیفت‌کلیک",
+                };
+                format!("{field} صفحهٔ «{name}» عوض شد")
+            }
+            Command::RestoreGuiState { gui } => {
+                format!("صفحهٔ رابط «{}» برگشت", gui.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

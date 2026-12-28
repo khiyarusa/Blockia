@@ -1145,6 +1145,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_sounds {
         calls.push_str("\t\tModSounds.register();\n");
     }
+    let has_guis = !project.guis().is_empty();
+    if has_guis {
+        calls.push_str("\t\tModMenus.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1177,6 +1181,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_sounds {
         imports.push_str(&format!("import {pkg}.registry.ModSounds;\n"));
+    }
+    if has_guis {
+        imports.push_str(&format!("import {pkg}.registry.ModMenus;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1214,7 +1221,8 @@ fn client_java(project: &ModProject) -> String {
     let class = format!("{}Client", pascal_case(mod_id));
     let mobs = sorted_mobs(project);
     let particles = project.particles();
-    if mobs.is_empty() && particles.is_empty() {
+    let guis = project.guis();
+    if mobs.is_empty() && particles.is_empty() && guis.is_empty() {
         return format!(
             "package {pkg}.client;\n\n\
 import net.fabricmc.api.ClientModInitializer;\n\n\
@@ -1227,7 +1235,7 @@ public class {class} implements ClientModInitializer {{\n\
         );
     }
     let mut imports = String::from("import net.fabricmc.api.ClientModInitializer;\n");
-    if !mobs.is_empty() || !particles.is_empty() {
+    if !mobs.is_empty() || !particles.is_empty() || !guis.is_empty() {
         imports.push_str(
             "import net.minecraft.client.core.registries.BuiltInClientRegistries;\n\
 import net.minecraft.client.core.registries.ClientRegistries;\n",
@@ -1240,6 +1248,11 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
         "import net.minecraft.core.Registry;\nimport net.minecraft.resources.ResourceKey;\n",
     );
     imports.push_str(&format!("import {pkg}.{main};\n"));
+    if !guis.is_empty() {
+        imports.push_str("import net.minecraft.client.gui.screens.MenuScreens;\n");
+        imports.push_str("import net.minecraft.core.WritableRegistry;\n");
+        imports.push_str(&format!("import {pkg}.registry.ModMenus;\n"));
+    }
     let mut body = String::new();
     for mob in &mobs {
         let path = registry_path(&mob.id).unwrap_or(&mob.id);
@@ -1262,12 +1275,26 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
 \t\tRegistry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, {main}.id(\"{path}\")), {field}Provider);\n"
         ));
     }
-    if !mobs.is_empty() {
-        // Keep the BuiltInRegistries import only for source compatibility? unused import is harmless.
+    if !guis.is_empty() {
+        body.push_str("\t\tWritableRegistry<MenuScreens.ScreenConstructor<?, ?>> screenRegistry = (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) (Object) BuiltInClientRegistries.MENU_SCREEN;\n");
+        for gui in &guis {
+            let path = registry_path(&gui.id).unwrap_or(&gui.id);
+            let cls = pascal_case(path);
+            let field = upper_snake(path);
+            imports.push_str(&format!("import {pkg}.client.{cls}Screen;\n"));
+            body.push_str(&format!(
+                "\t\tMenuScreens.register(screenRegistry, ModMenus.{field}, {cls}Screen::new);\n"
+            ));
+        }
     }
+    let annot = if guis.is_empty() {
+        ""
+    } else {
+        "@SuppressWarnings(\"unchecked\")\n"
+    };
     format!(
         "package {pkg}.client;\n\n{imports}\n\
-public class {class} implements ClientModInitializer {{\n\
+{annot}public class {class} implements ClientModInitializer {{\n\
 \t@Override\n\
 \tpublic void onInitializeClient() {{\n{body}\t}}\n\
 }}\n"
@@ -2337,6 +2364,18 @@ fn api_notes(project: &ModProject) -> String {
                 .to_string(),
         );
     }
+    if !project.guis().is_empty() {
+        for api in [
+            "`net.minecraft.world.inventory.AbstractContainerMenu` — server-side slot list, `addSlot(Slot)`, `addStandardInventorySlots`, `quickMoveStack`",
+            "`net.minecraft.world.inventory.Slot`, `Slot.Section` — pinned 26.4.1 slot definition with section enum",
+            "`net.minecraft.world.inventory.MenuType` + `BuiltInRegistries.MENU` — menu type registration (`FeatureFlags.VANILLA_SET`)",
+            "`net.minecraft.world.SimpleContainer` / `Container` — container backing slots",
+            "`net.minecraft.client.gui.screens.inventory.AbstractContainerScreen` — client screen (`extractBackground` / `extractLabels` with `GuiGraphicsExtractor`)",
+            "`net.minecraft.client.gui.screens.MenuScreens.register` + `BuiltInClientRegistries.MENU_SCREEN` — client-only screen registration",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if !project.sounds().is_empty() {
         for api in [
             "`assets/<mod>/sounds.json` + `assets/<mod>/sounds/<id>.ogg` — client sound events, subtitles, default volume/pitch",
@@ -2981,6 +3020,233 @@ public final class ModParticles {{\n\
         main = main,
         entries = entries.join(", "),
         fields = fields
+    )
+}
+
+pub fn gui_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for gui in project.guis() {
+        let path = registry_path(&gui.id).unwrap_or(&gui.id);
+        let width = crate::gui::GUI_WIDTH;
+        let height = crate::gui::gui_height(gui);
+        let pixels = crate::gui::gui_background_pixels(project, gui);
+        files.insert(
+            format!("assets/{mod_id}/textures/gui/{path}.png"),
+            crate::texture::encode_png_rgba(width, height, &pixels)?,
+        );
+    }
+    Ok(files)
+}
+
+fn mod_menus_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let guis = project.guis();
+    let entries: Vec<String> = guis
+        .iter()
+        .map(|g| format!("\"{}\"", crate::gui::gui_summary(project, g)))
+        .collect();
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for gui in &guis {
+        let path = registry_path(&gui.id).unwrap_or(&gui.id);
+        let cls = pascal_case(path);
+        let field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.menu.{cls}Menu;\n"));
+        fields.push_str(&format!(
+            "\tpublic static final MenuType<{cls}Menu> {field} = Registry.register(BuiltInRegistries.MENU, {main}.id(\"{path}\"), new MenuType<>({cls}Menu::new, FeatureFlags.VANILLA_SET));\n"
+        ));
+    }
+    format!(
+        "package {pkg}.registry;\n\n\
+import net.minecraft.core.Registry;\n\
+import net.minecraft.core.registries.BuiltInRegistries;\n\
+import net.minecraft.world.flag.FeatureFlags;\n\
+import net.minecraft.world.inventory.MenuType;\n\
+{imports}import {pkg}.{main};\n\n\
+/**\n\
+* Menu types generated by Blockia. Client screens are registered in the client source set.\n\
+*/\n\
+public final class ModMenus {{\n\
+\tprivate ModMenus() {{}}\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\
+{fields}\n\
+\tpublic static void register() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia guis: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        imports = imports,
+        entries = entries.join(", "),
+        fields = fields,
+    )
+}
+
+fn gui_menu_java(project: &ModProject, gui: &crate::ir::GuiScreenNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&gui.id).unwrap_or(&gui.id);
+    let cls = pascal_case(path);
+    let container_slots = crate::gui::container_slots(gui);
+    let total_slots = crate::gui::total_slots(gui);
+    let player_y = crate::gui::player_inventory_y(gui.rows);
+    let mut slots_code = String::new();
+    let mut ordered: Vec<&crate::ir::GuiSlot> = gui.slots.iter().collect();
+    ordered.sort_by_key(|s| s.index);
+    for slot in ordered {
+        let (x, y) = crate::gui::container_slot_pos(slot);
+        slots_code.push_str(&format!(
+            "\t\tthis.addSlot(new Slot(container, {}, {x}, {y}, Slot.Section.CONTAINER));\n",
+            slot.index
+        ));
+    }
+    let player_line = if gui.player_inventory {
+        format!("\t\tthis.addStandardInventorySlots(playerInventory, 8, {player_y});\n")
+    } else {
+        String::new()
+    };
+    let mut moves = String::new();
+    for rule in &gui.shift_click_rules {
+        let reverse = rule.to_start > rule.from_start;
+        let branch = if moves.is_empty() { "if" } else { "else if" };
+        moves.push_str(&format!(
+            "\t\t{branch} (index >= {} && index <= {}) {{\n\t\t\tmoved = this.moveItemStackTo(stack, {}, {}, {reverse});\n\t\t}} ",
+            rule.from_start,
+            rule.from_end,
+            rule.to_start,
+            rule.to_end + 1
+        ));
+    }
+    format!(
+        "package {pkg}.menu;\n\n\
+import net.minecraft.world.Container;\n\
+import net.minecraft.world.SimpleContainer;\n\
+import net.minecraft.world.entity.player.Inventory;\n\
+import net.minecraft.world.entity.player.Player;\n\
+import net.minecraft.world.inventory.AbstractContainerMenu;\n\
+import net.minecraft.world.inventory.Slot;\n\
+import net.minecraft.world.item.ItemStack;\n\
+import {pkg}.registry.ModMenus;\n\n\
+/**\n\
+* Server-side menu generated by Blockia: {cols}x{rows} container slots\n\
+* (indexes 0..{last}) + shift-click rules. Client rendering lives in the client source set.\n\
+*/\n\
+public class {cls}Menu extends AbstractContainerMenu {{\n\
+\tpublic static final int CONTAINER_SLOTS = {container_slots};\n\
+\tpublic static final int TOTAL_SLOTS = {total_slots};\n\
+\tprivate final Container container;\n\n\
+\tpublic {cls}Menu(int containerId, Inventory playerInventory) {{\n\
+\t\tthis(containerId, playerInventory, new SimpleContainer(CONTAINER_SLOTS));\n\
+\t}}\n\n\
+\tpublic {cls}Menu(int containerId, Inventory playerInventory, Container container) {{\n\
+\t\tsuper(ModMenus.{field}, containerId);\n\
+\t\tcheckContainerSize(container, CONTAINER_SLOTS);\n\
+\t\tthis.container = container;\n\
+\t\tcontainer.startOpen(playerInventory.player);\n\
+{slots_code}{player_line}\t}}\n\n\
+\t@Override\n\
+\tpublic boolean stillValid(Player player) {{\n\
+\t\treturn this.container.stillValid(player);\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic ItemStack quickMoveStack(Player player, int index) {{\n\
+\t\tif (index < 0 || index >= this.slots.size()) {{\n\
+\t\t\treturn ItemStack.EMPTY;\n\
+\t\t}}\n\
+\t\tSlot slot = this.getSlot(index);\n\
+\t\tif (!slot.hasItem()) {{\n\
+\t\t\treturn ItemStack.EMPTY;\n\
+\t\t}}\n\
+\t\tItemStack stack = slot.getItem();\n\
+\t\tItemStack copy = stack.copy();\n\
+\t\tboolean moved = false;\n\
+{moves}\n\
+\t\tif (!moved) {{\n\
+\t\t\treturn ItemStack.EMPTY;\n\
+\t\t}}\n\
+\t\tif (stack.isEmpty()) {{\n\
+\t\t\tslot.setByPlayer(ItemStack.EMPTY);\n\
+\t\t}} else {{\n\
+\t\t\tslot.setChanged();\n\
+\t\t}}\n\
+\t\treturn copy;\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic void removed(Player player) {{\n\
+\t\tsuper.removed(player);\n\
+\t\tthis.container.stopOpen(player);\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        cols = gui.cols,
+        rows = gui.rows,
+        last = container_slots.saturating_sub(1),
+        container_slots = container_slots,
+        total_slots = total_slots,
+        cls = cls,
+        field = upper_snake(path),
+        slots_code = slots_code,
+        player_line = player_line,
+        moves = moves.trim_end(),
+    )
+}
+
+fn gui_screen_java(project: &ModProject, gui: &crate::ir::GuiScreenNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&gui.id).unwrap_or(&gui.id);
+    let cls = pascal_case(path);
+    let height = crate::gui::gui_height(gui);
+    let label_y = crate::gui::player_inventory_label_y(gui.rows);
+    let player_label = if gui.player_inventory {
+        "\t\tgraphics.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0x404040, false);\n"
+    } else {
+        ""
+    };
+    format!(
+        "package {pkg}.client;\n\n\
+import net.minecraft.client.gui.GuiGraphicsExtractor;\n\
+import net.minecraft.client.gui.GuiPipeline;\n\
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;\n\
+import net.minecraft.network.chat.Component;\n\
+import net.minecraft.resources.Identifier;\n\
+import net.minecraft.world.entity.player.Inventory;\n\
+import {pkg}.menu.{cls}Menu;\n\n\
+/**\n\
+* Client screen for `{id}` ({cols}x{rows} slots, original background texture).\n\
+*/\n\
+public class {cls}Screen extends AbstractContainerScreen<{cls}Menu> {{\n\
+\tprivate static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath(\"{mod_id}\", \"textures/gui/{path}.png\");\n\n\
+\tpublic {cls}Screen({cls}Menu menu, Inventory inventory, Component title) {{\n\
+\t\tsuper(menu, inventory, title, {width}, {height});\n\
+\t\tthis.titleLabelX = 8;\n\
+\t\tthis.titleLabelY = 6;\n\
+\t\tthis.inventoryLabelX = 8;\n\
+\t\tthis.inventoryLabelY = {label_y};\n\
+\t}}\n\n\
+\t@Override\n\
+\tpublic void extractBackground(GuiGraphicsExtractor graphics) {{\n\
+\t\tgraphics.blit(GuiPipeline.TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);\n\
+\t}}\n\n\
+\t@Override\n\
+\tprotected void extractLabels(GuiGraphicsExtractor graphics) {{\n\
+\t\tgraphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0x404040, false);\n\
+{player_label}\t}}\n\
+}}\n",
+        pkg = pkg,
+        id = gui.id,
+        cols = gui.cols,
+        rows = gui.rows,
+        mod_id = mod_id,
+        path = path,
+        cls = cls,
+        width = crate::gui::GUI_WIDTH,
+        height = height,
+        label_y = label_y,
+        player_label = player_label,
     )
 }
 
@@ -3819,6 +4085,27 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             mod_sounds_java(project).into_bytes(),
         );
         for (path, bytes) in sound_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.guis().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModMenus.java"),
+            mod_menus_java(project).into_bytes(),
+        );
+        for gui in project.guis() {
+            let path = registry_path(&gui.id).unwrap_or(&gui.id);
+            let cls = pascal_case(path);
+            files.insert(
+                format!("{mod_path}/menu/{cls}Menu.java"),
+                gui_menu_java(project, gui).into_bytes(),
+            );
+            files.insert(
+                format!("{client_path}/{cls}Screen.java"),
+                gui_screen_java(project, gui).into_bytes(),
+            );
+        }
+        for (path, bytes) in gui_files(project)? {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -5408,6 +5695,109 @@ mod tests {
             !plain_files
                 .keys()
                 .any(|k| k.contains("sounds") || k.contains("jukebox_song"))
+        );
+    }
+
+    #[test]
+    fn gui_project_matches_committed_golden_sources() {
+        let project = crate::fixture::gui_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/gui-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing gui golden {path}"));
+            assert_eq!(&actual, bytes, "gui golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn gui_project_generates_menu_client_screen_background_and_rules() {
+        let project = crate::fixture::gui_project();
+        let files = project_files(&project).expect("gui files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let menus = get("src/main/java/com/blockia/firecraft/registry/ModMenus.java");
+        assert!(menus.contains("public final class ModMenus"));
+        assert!(menus.contains("Registry.register(BuiltInRegistries.MENU, FirecraftMod.id(\"ember_chest\"), new MenuType<>(EmberChestMenu::new, FeatureFlags.VANILLA_SET))"));
+        assert!(menus.contains(
+            "firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
+        ));
+        assert!(menus.contains("Blockia guis:"));
+        let menu = get("src/main/java/com/blockia/firecraft/menu/EmberChestMenu.java");
+        assert!(menu.contains("public class EmberChestMenu extends AbstractContainerMenu"));
+        assert!(menu.contains("public static final int CONTAINER_SLOTS = 27;"));
+        assert!(menu.contains("public static final int TOTAL_SLOTS = 63;"));
+        assert!(
+            menu.contains("this.addSlot(new Slot(container, 0, 8, 18, Slot.Section.CONTAINER));")
+        );
+        assert!(
+            menu.contains(
+                "this.addSlot(new Slot(container, 26, 152, 54, Slot.Section.CONTAINER));"
+            )
+        );
+        assert!(menu.contains("this.addStandardInventorySlots(playerInventory, 8, 84);"));
+        assert!(menu.contains("if (index >= 0 && index <= 26) {"));
+        assert!(menu.contains("moved = this.moveItemStackTo(stack, 27, 63, true);"));
+        assert!(menu.contains("else if (index >= 27 && index <= 62) {"));
+        assert!(menu.contains("moved = this.moveItemStackTo(stack, 0, 27, false);"));
+        assert!(menu.contains("public ItemStack quickMoveStack(Player player, int index)"));
+        let screen = get("src/client/java/com/blockia/firecraft/client/EmberChestScreen.java");
+        assert!(screen.contains(
+            "public class EmberChestScreen extends AbstractContainerScreen<EmberChestMenu>"
+        ));
+        assert!(screen.contains("super(menu, inventory, title, 176, 166);"));
+        assert!(screen.contains("textures/gui/ember_chest.png"));
+        assert!(screen.contains("GuiPipeline.TEXTURED"));
+        assert!(screen.contains("public void extractBackground(GuiGraphicsExtractor graphics)"));
+        assert!(screen.contains("protected void extractLabels(GuiGraphicsExtractor graphics)"));
+        assert!(screen.contains("this.playerInventoryTitle"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("BuiltInClientRegistries.MENU_SCREEN"));
+        assert!(client.contains(
+            "MenuScreens.register(screenRegistry, ModMenus.EMBER_CHEST, EmberChestScreen::new);"
+        ));
+        assert!(client.contains("@SuppressWarnings(\"unchecked\")"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModMenus.register();"));
+        let png = files
+            .get("src/main/resources/assets/firecraft/textures/gui/ember_chest.png")
+            .expect("gui background png");
+        assert_eq!(&png[1..4], b"PNG");
+        assert_eq!(
+            u32::from_be_bytes([png[16], png[17], png[18], png[19]]),
+            176
+        );
+        assert_eq!(
+            u32::from_be_bytes([png[20], png[21], png[22], png[23]]),
+            166
+        );
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("container.firecraft.ember_chest"));
+        assert!(fa.contains("صندوق اخگر"));
+        assert!(en.contains("Ember Chest"));
+        let apis = get("BLOCKIA-APIS.md");
+        assert!(apis.contains("AbstractContainerMenu"));
+        assert!(apis.contains("MenuScreens.register"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Other goldens stay free of GUI artifacts.
+        let plain = crate::fixture::slice_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(
+            !plain_files
+                .keys()
+                .any(|k| k.contains("/menu/") || k.contains("ModMenus"))
         );
     }
 }

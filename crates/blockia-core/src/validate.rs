@@ -2720,6 +2720,31 @@ fn validate_particle(
     }
 }
 
+fn validate_gui(
+    project: &ModProject,
+    gui: &crate::ir::GuiScreenNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::gui::gui_issues(project, gui) {
+        let mut item = issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&gui.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        );
+        if let Some(fix) = problem.fix {
+            item = item.with_fix("درستش کن", vec![fix]);
+        }
+        report.push(item);
+    }
+}
+
 fn validate_sound(
     project: &ModProject,
     sound: &crate::ir::SoundNode,
@@ -3048,6 +3073,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Effect(effect) => validate_effect(project, effect, &mut report),
             Node::Particle(particle) => validate_particle(project, particle, &mut report),
             Node::Sound(sound) => validate_sound(project, sound, &mut report),
+            Node::GuiScreen(gui) => validate_gui(project, gui, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -3248,6 +3274,13 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     sound.uuid.clone(),
                     sound.id.clone(),
                     vec!["wireBlockUuid".to_string()],
+                ));
+            }
+            Node::GuiScreen(gui) if gui.background_ref.as_deref() == Some(node_uuid) => {
+                refs.push((
+                    gui.uuid.clone(),
+                    gui.id.clone(),
+                    vec!["backgroundRef".to_string()],
                 ));
             }
             Node::ArmorSet(armor) => {
@@ -6655,6 +6688,263 @@ mod tests {
         assert!(bad_ogg.message_fa.contains("WAV"));
         bus.undo().expect("undo import");
         assert!(bus.project().sounds().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn gui_commands_move_slots_edit_rules_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, GuiFieldUpdate};
+        use crate::ir::ShiftClickRule;
+        let project = crate::fixture::gui_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "gui fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "gui fixture warnings: {:?}",
+            report.warnings
+        );
+        let uuid = crate::fixture::fixed_gui_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        // MoveSlot swaps with occupied target, inverse swaps back.
+        bus.apply(
+            Command::MoveSlot {
+                gui_uuid: uuid.clone(),
+                slot_index: 0,
+                col: 1,
+                row: 0,
+            },
+            Actor::User,
+        )
+        .expect("move slot swap");
+        let gui = bus.project().gui(&uuid).unwrap().clone();
+        let s0 = gui.slots.iter().find(|s| s.index == 0).unwrap();
+        let s1 = gui.slots.iter().find(|s| s.index == 1).unwrap();
+        assert_eq!((s0.col, s0.row), (1, 0));
+        assert_eq!((s1.col, s1.row), (0, 0));
+        assert_eq!(s1.index, 1);
+        bus.undo().expect("undo move");
+        let gui = bus.project().gui(&uuid).unwrap().clone();
+        let s0 = gui.slots.iter().find(|s| s.index == 0).unwrap();
+        assert_eq!((s0.col, s0.row), (0, 0));
+        // MoveSlot rejects out-of-bounds and unknown slot index in Persian.
+        let err = bus
+            .apply(
+                Command::MoveSlot {
+                    gui_uuid: uuid.clone(),
+                    slot_index: 0,
+                    col: 9,
+                    row: 0,
+                },
+                Actor::User,
+            )
+            .expect_err("col out of bounds");
+        assert_eq!(err.field.as_deref(), Some("col"));
+        assert!(err.message_fa.contains("ستون"));
+        let err = bus
+            .apply(
+                Command::MoveSlot {
+                    gui_uuid: uuid.clone(),
+                    slot_index: 0,
+                    col: 0,
+                    row: 3,
+                },
+                Actor::User,
+            )
+            .expect_err("row out of bounds");
+        assert_eq!(err.field.as_deref(), Some("row"));
+        let err = bus
+            .apply(
+                Command::MoveSlot {
+                    gui_uuid: uuid.clone(),
+                    slot_index: 999,
+                    col: 0,
+                    row: 0,
+                },
+                Actor::User,
+            )
+            .expect_err("missing slot index");
+        assert_eq!(err.field.as_deref(), Some("slotIndex"));
+        // Rows/cols edit rebuilds grid and rules; undo restores exact state.
+        bus.apply(
+            Command::SetGuiField {
+                uuid: uuid.clone(),
+                update: GuiFieldUpdate::Rows(5),
+            },
+            Actor::User,
+        )
+        .expect("rows 5");
+        let gui = bus.project().gui(&uuid).unwrap().clone();
+        assert_eq!(gui.rows, 5);
+        assert_eq!(gui.slots.len(), 45);
+        assert_eq!(gui.shift_click_rules[0].from_end, 44);
+        assert_eq!(gui.shift_click_rules[0].to_start, 45);
+        bus.undo().expect("undo rows");
+        assert_eq!(bus.project().gui(&uuid).unwrap().slots.len(), 27);
+        // Shift rules rejects: reverse range, out of bounds, overlap, duplicate.
+        for (rules, field) in [
+            (
+                vec![ShiftClickRule {
+                    from_start: 10,
+                    from_end: 5,
+                    to_start: 0,
+                    to_end: 3,
+                }],
+                "shiftClickRules[0].fromStart",
+            ),
+            (
+                vec![ShiftClickRule {
+                    from_start: 0,
+                    from_end: 26,
+                    to_start: 27,
+                    to_end: 999,
+                }],
+                "shiftClickRules[0].toEnd",
+            ),
+            (
+                vec![ShiftClickRule {
+                    from_start: 0,
+                    from_end: 10,
+                    to_start: 5,
+                    to_end: 20,
+                }],
+                "shiftClickRules[0].toStart",
+            ),
+            (
+                vec![
+                    ShiftClickRule {
+                        from_start: 0,
+                        from_end: 10,
+                        to_start: 30,
+                        to_end: 40,
+                    },
+                    ShiftClickRule {
+                        from_start: 5,
+                        from_end: 12,
+                        to_start: 45,
+                        to_end: 50,
+                    },
+                ],
+                "shiftClickRules[1].fromStart",
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetGuiField {
+                        uuid: uuid.clone(),
+                        update: GuiFieldUpdate::ShiftClickRules(rules),
+                    },
+                    Actor::User,
+                )
+                .expect_err("bad shift rules");
+            assert_eq!(err.field.as_deref(), Some(field));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Empty rules warning has an undoable fix.
+        bus.apply(
+            Command::SetGuiField {
+                uuid: uuid.clone(),
+                update: GuiFieldUpdate::ShiftClickRules(vec![]),
+            },
+            Actor::User,
+        )
+        .expect("clear rules");
+        let report = crate::validate::validate_project(bus.project());
+        let warn = report
+            .warnings
+            .iter()
+            .find(|w| w.code == "gui.shift_rules_empty")
+            .expect("empty rules warning");
+        assert!(warn.fix.is_some());
+        // Name + background edits + undo.
+        bus.apply(
+            Command::SetGuiField {
+                uuid: uuid.clone(),
+                update: GuiFieldUpdate::NameFa("صندوق تازه".to_string()),
+            },
+            Actor::User,
+        )
+        .expect("rename gui");
+        assert_eq!(bus.project().gui(&uuid).unwrap().name_fa, "صندوق تازه");
+        while bus.can_undo() {
+            bus.undo().expect("undo gui");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // CreateGui + duplicate + delete guard for background texture reference.
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        let out = bus
+            .apply(
+                Command::CreateGui {
+                    id: "firecraft:test_gui".to_string(),
+                    name_fa: "صفحهٔ تست".to_string(),
+                    name_en: "Test Screen".to_string(),
+                    rows: Some(2),
+                    cols: Some(5),
+                    background_ref: None,
+                },
+                Actor::User,
+            )
+            .expect("create gui");
+        let gui_uuid = out.created_nodes[0].clone();
+        let gui = bus.project().gui(&gui_uuid).unwrap().clone();
+        assert_eq!(gui.cols, 5);
+        assert_eq!(gui.rows, 2);
+        assert_eq!(gui.slots.len(), 10);
+        assert_eq!(gui.shift_click_rules[0].from_end, 9);
+        assert_eq!(gui.shift_click_rules[0].to_end, 45);
+        let dup = bus
+            .apply(
+                Command::CreateGui {
+                    id: "firecraft:test_gui".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    rows: None,
+                    cols: None,
+                    background_ref: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate gui");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        // Player inventory off rebuilds rules to empty and changes height.
+        bus.apply(
+            Command::SetGuiField {
+                uuid: gui_uuid.clone(),
+                update: GuiFieldUpdate::PlayerInventory(false),
+            },
+            Actor::User,
+        )
+        .expect("player off");
+        let gui = bus.project().gui(&gui_uuid).unwrap().clone();
+        assert!(!gui.player_inventory);
+        assert!(gui.shift_click_rules.is_empty());
+        assert_eq!(crate::gui::gui_height(&gui), 30 + 2 * 18);
+        bus.undo().expect("undo player off");
+        let gui = bus.project().gui(&gui_uuid).unwrap().clone();
+        assert!(gui.player_inventory);
+        assert_eq!(gui.shift_click_rules.len(), 2);
+        // CreateGui rejects invalid size in Persian.
+        let bad = bus
+            .apply(
+                Command::CreateGui {
+                    id: "firecraft:bad_gui".to_string(),
+                    name_fa: "بد".to_string(),
+                    name_en: "Bad".to_string(),
+                    rows: Some(9),
+                    cols: Some(9),
+                    background_ref: None,
+                },
+                Actor::User,
+            )
+            .expect_err("bad rows");
+        assert_eq!(bad.field.as_deref(), Some("rows"));
         empty.nodes.clear();
     }
 }

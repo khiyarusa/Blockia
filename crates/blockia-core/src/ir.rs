@@ -1994,6 +1994,48 @@ impl SoundNode {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GuiSlot {
+    pub index: u16,
+    pub col: u8,
+    pub row: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ShiftClickRule {
+    pub from_start: u16,
+    pub from_end: u16,
+    pub to_start: u16,
+    pub to_end: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GuiScreenNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub cols: u8,
+    pub rows: u8,
+    pub background_ref: Option<NodeId>,
+    pub player_inventory: bool,
+    pub slots: Vec<GuiSlot>,
+    pub shift_click_rules: Vec<ShiftClickRule>,
+}
+
+impl GuiScreenNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -2026,6 +2068,7 @@ pub enum Node {
     Effect(EffectNode),
     Particle(ParticleNode),
     Sound(SoundNode),
+    GuiScreen(GuiScreenNode),
 }
 
 impl Node {
@@ -2051,6 +2094,7 @@ impl Node {
             Node::Effect(n) => &n.uuid,
             Node::Particle(n) => &n.uuid,
             Node::Sound(n) => &n.uuid,
+            Node::GuiScreen(n) => &n.uuid,
         }
     }
 
@@ -2076,6 +2120,7 @@ impl Node {
             Node::Effect(n) => &n.id,
             Node::Particle(n) => &n.id,
             Node::Sound(n) => &n.id,
+            Node::GuiScreen(n) => &n.id,
         }
     }
 
@@ -2101,6 +2146,7 @@ impl Node {
             Node::Effect(_) => "effect",
             Node::Particle(_) => "particle",
             Node::Sound(_) => "sound",
+            Node::GuiScreen(_) => "gui_screen",
         }
     }
 
@@ -2126,6 +2172,7 @@ impl Node {
             Node::Effect(_) => "افکت",
             Node::Particle(_) => "ذره",
             Node::Sound(_) => "صدا",
+            Node::GuiScreen(_) => "صفحهٔ رابط",
         }
     }
 
@@ -2163,6 +2210,7 @@ impl Node {
             Node::Effect(n) => n.display_name(),
             Node::Particle(n) => n.display_name(),
             Node::Sound(n) => n.display_name(),
+            Node::GuiScreen(n) => n.display_name(),
         }
     }
 }
@@ -2475,6 +2523,30 @@ impl ModProject {
         self.sounds().into_iter().find(|s| s.id == id)
     }
 
+    pub fn gui(&self, uuid: &str) -> Option<&GuiScreenNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::GuiScreen(g)) => Some(g),
+            _ => None,
+        }
+    }
+
+    pub fn guis(&self) -> Vec<&GuiScreenNode> {
+        let mut out: Vec<&GuiScreenNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::GuiScreen(g) => Some(g),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn gui_by_id(&self, id: &str) -> Option<&GuiScreenNode> {
+        self.guis().into_iter().find(|g| g.id == id)
+    }
+
     /// Block wired to this sound set, if any (view helper for codegen).
     pub fn block_sound_wiring(&self, block_uuid: &str) -> Option<&SoundNode> {
         self.sounds()
@@ -2715,6 +2787,14 @@ impl ModProject {
                                 ),
                             );
                         }
+                    }
+                }
+                Node::GuiScreen(g) => {
+                    if let Some(path) = registry_path(&g.id) {
+                        map.insert(
+                            format!("container.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (g.name_fa.clone(), g.name_en.clone()),
+                        );
                     }
                 }
                 _ => {}

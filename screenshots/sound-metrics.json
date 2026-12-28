@@ -25,7 +25,7 @@
     "playing": "true",
     "count": 1,
     "mode": "webaudio",
-    "head": 140
+    "head": 180
   },
   "playEnd": {
     "playing": "false",

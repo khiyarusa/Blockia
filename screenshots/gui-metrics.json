@@ -1,0 +1,135 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "menuOk": true,
+    "menusOk": true,
+    "screenOk": true,
+    "clientOk": true,
+    "langOk": true,
+    "pngOk": true,
+    "apisOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "canvasOk": true,
+  "slotMoveOk": true,
+  "moveUndoOk": true,
+  "rowsEditOk": true,
+  "rowsUndoOk": true,
+  "colsEditOk": true,
+  "colsUndoOk": true,
+  "playerOffOk": true,
+  "playerBackOk": true,
+  "bgOk": true,
+  "bgUndoOk": true,
+  "titleFaOk": true,
+  "titleEnOk": true,
+  "titleUndoOk": true,
+  "ruleEditOk": true,
+  "ruleEditUndoOk": true,
+  "removeOk": true,
+  "addOk": true,
+  "ruleUndoOk": true,
+  "uiRuleRejectOk": true,
+  "resetRulesOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "MoveSlot",
+      "field": "col",
+      "ok": true,
+      "gotField": "col",
+      "msg": "ستون 9 بیرون از صفحه‌ست؛ این صفحه 9 ستون داره (۰ تا 8)."
+    },
+    {
+      "cmd": "MoveSlot",
+      "field": "row",
+      "ok": true,
+      "gotField": "row",
+      "msg": "ردیف 3 بیرون از صفحه‌ست؛ این صفحه 3 ردیف داره (۰ تا 2)."
+    },
+    {
+      "cmd": "MoveSlot",
+      "field": "slotIndex",
+      "ok": true,
+      "gotField": "slotIndex",
+      "msg": "خانهٔ شمارهٔ 999 توی این صفحه نیست."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "rows",
+      "ok": true,
+      "gotField": "rows",
+      "msg": "تعداد ردیف‌های صفحه باید بین ۱ تا ۶ باشه؛ بیشتر از ۶ ردیف توی صفحهٔ بازی جا نمی‌شه."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "cols",
+      "ok": true,
+      "gotField": "cols",
+      "msg": "تعداد ستون‌های صفحه باید بین ۱ تا ۹ باشه؛ صندوق‌های بازی ۹ ستون دارن."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "backgroundRef",
+      "ok": true,
+      "gotField": "backgroundRef",
+      "msg": "بافت پس‌زمینهٔ انتخاب‌شده پیدا نشد؛ شاید حذف شده. یه بافت تازه انتخاب کن یا پس‌زمینهٔ خودکار رو بذار."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "shiftClickRules[0].fromStart",
+      "ok": true,
+      "gotField": "shiftClickRules[0].fromStart",
+      "msg": "شروع بازهٔ مبدأ نباید از پایانش بیشتر باشه."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "shiftClickRules[0].toEnd",
+      "ok": true,
+      "gotField": "shiftClickRules[0].toEnd",
+      "msg": "بازهٔ مقصد تا خانهٔ 999 می‌ره ولی کل خانه‌های این صفحه 63 تاست (۰ تا 62)."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "shiftClickRules[0].toStart",
+      "ok": true,
+      "gotField": "shiftClickRules[0].toStart",
+      "msg": "بازهٔ مقصد با بازهٔ مبدأ هم‌پوشانی داره؛ آیتم‌ها نمی‌تونن به همون خانه‌ها برگردن."
+    },
+    {
+      "cmd": "SetGuiField",
+      "field": "shiftClickRules[1].fromStart",
+      "ok": true,
+      "gotField": "shiftClickRules[1].fromStart",
+      "msg": "قانون 2 روی بخشی از خانه‌های مبدأ قانون 1 افتاده؛ برای هر خانه فقط یه قانون shift-click بذار."
+    },
+    {
+      "cmd": "CreateGui",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه شیء دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateGui",
+      "field": "rows",
+      "ok": true,
+      "gotField": "rows",
+      "msg": "تعداد ردیف‌های صفحه باید بین ۱ تا ۶ باشه؛ بیشتر از ۶ ردیف توی صفحهٔ بازی جا نمی‌شه."
+    },
+    {
+      "cmd": "CreateGui",
+      "field": "backgroundRef",
+      "ok": true,
+      "gotField": "backgroundRef",
+      "msg": "بافت پس‌زمینهٔ انتخاب‌شده پیدا نشد؛ شاید حذف شده. یه بافت تازه انتخاب کن یا پس‌زمینهٔ خودکار رو بذار."
+    }
+  ],
+  "deleteGuardOk": true,
+  "clearBgOk": true
+}

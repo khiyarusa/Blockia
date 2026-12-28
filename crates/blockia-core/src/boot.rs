@@ -1295,6 +1295,38 @@ pub fn run_boot_test(
         }
         let _ = fs::write(&log_path, log_lines.join("\n"));
         let scan = scan_log_text(&log_lines, mod_id);
+        let mut guis_ok = true;
+        let expected_gui_entries: Vec<String> = project
+            .guis()
+            .into_iter()
+            .map(|g| crate::gui::gui_summary(project, g))
+            .collect();
+        if !expected_gui_entries.is_empty() {
+            let line = log_lines.iter().rev().find(|l| l.contains("Blockia guis:"));
+            let mut entries: Vec<String> = Vec::new();
+            if let Some(line) = line {
+                let body = line
+                    .split_once("Blockia guis:")
+                    .map(|(_, b)| b.trim())
+                    .unwrap_or("");
+                entries = body
+                    .split(';')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+            let mut a = entries.clone();
+            let mut b = expected_gui_entries.clone();
+            a.sort();
+            b.sort();
+            if a != b {
+                guis_ok = false;
+                failures.push(format!(
+                    "gui log entries mismatch: got {:?} expected {:?}",
+                    entries, expected_gui_entries
+                ));
+            }
+        }
         let clean_shutdown = exit_ok
             && log_lines
                 .iter()
@@ -1315,6 +1347,7 @@ pub fn run_boot_test(
             && enchantments_ok
             && effects_ok
             && sounds_ok
+            && guis_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1352,6 +1385,9 @@ pub fn run_boot_test(
             if !sounds_ok {
                 problems.push("آیتم دیسک موسیقی یا صدای مود درست ساخته نشد".to_string());
             }
+            if !guis_ok {
+                problems.push("صفحه‌های رابط درست ثبت یا گزارش نشدن".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -1377,6 +1413,7 @@ pub fn run_boot_test(
             enchantments_ok,
             effects_ok,
             sounds_ok,
+            guis_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

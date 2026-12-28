@@ -40,6 +40,12 @@
   let soundBars: THREE.Mesh[] = [];
   let soundActive = false;
   let soundCategory = 'master';
+  let guiActive = false;
+  let guiGroup: THREE.Group | null = null;
+  let guiContainerSlots = 0;
+  let guiPlayerSlots = 0;
+  let guiCols = 0;
+  let guiRows = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -220,6 +226,12 @@
     soundBars = [];
     soundActive = false;
     soundCategory = 'master';
+    guiActive = false;
+    guiGroup = null;
+    guiContainerSlots = 0;
+    guiPlayerSlots = 0;
+    guiCols = 0;
+    guiRows = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -440,6 +452,74 @@
     return group;
   }
 
+  function buildGuiVisual(gui: Extract<Node, { kind: 'gui_screen' }>): THREE.Group {
+    const group = new THREE.Group();
+    const pv = app.snapshot?.guiPreview?.[gui.uuid];
+    const width = pv?.width ?? 176;
+    const height = pv?.height ?? 166;
+    const scale = Math.min(3.1 / width, 2.25 / height);
+    const panelW = width * scale;
+    const panelH = height * scale;
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(panelW, panelH, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x3a281a, roughness: 0.74, metalness: 0.16 })
+    );
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    group.add(panel);
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0xffb454, transparent: true, opacity: 0.65 });
+    const addFrame = (x: number, y: number, w: number, h: number) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), frameMat);
+      bar.position.set(x, y, 0.09);
+      group.add(bar);
+    };
+    addFrame(0, panelH / 2 - 0.025, panelW, 0.05);
+    addFrame(0, -panelH / 2 + 0.025, panelW, 0.05);
+    addFrame(panelW / 2 - 0.025, 0, 0.05, panelH);
+    addFrame(-panelW / 2 + 0.025, 0, 0.05, panelH);
+    const titleStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(panelW * 0.68, 0.075, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0xffdcae })
+    );
+    titleStrip.position.set(-panelW * 0.1, panelH / 2 - 0.12, 0.09);
+    group.add(titleStrip);
+    const slotMat = new THREE.MeshStandardMaterial({
+      color: 0x201712,
+      roughness: 0.55,
+      metalness: 0.25
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: 0xffb454,
+      emissive: 0xffb454,
+      emissiveIntensity: 0.28,
+      roughness: 0.4,
+      metalness: 0.2
+    });
+    const playerMat = new THREE.MeshStandardMaterial({
+      color: 0x6e8aa8,
+      roughness: 0.62,
+      metalness: 0.12
+    });
+    const cell = 16 * scale;
+    const placeTile = (x: number, y: number, mat: THREE.Material) => {
+      const tile = new THREE.Mesh(new THREE.BoxGeometry(cell * 0.82, cell * 0.82, 0.06), mat);
+      tile.position.set((x - width / 2) * scale, (height / 2 - y) * scale, 0.1);
+      group.add(tile);
+    };
+    for (const slot of pv?.slots ?? []) placeTile(slot.x, slot.y, accentMat);
+    for (const slot of pv?.playerSlots ?? []) placeTile(slot.x, slot.y, playerMat);
+    guiActive = true;
+    guiGroup = group;
+    guiContainerSlots = pv?.containerSlots ?? gui.slots.length;
+    guiPlayerSlots = pv?.playerSlots.length ?? 0;
+    guiCols = gui.cols;
+    guiRows = gui.rows;
+    group.position.y = 0.66;
+    group.rotation.x = -0.12;
+    group.scale.setScalar(0.62);
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -593,7 +673,9 @@
                         ? `${node.color}:${node.motion}:${node.frameCount}:${node.frameTicks}:${node.speed}:${node.emitterKind}:${node.emitterTargetUuid}`
                         : node?.kind === 'sound'
                           ? `${node.category}:${node.durationMs}:${node.volume}:${node.pitch}:${node.musicDisc}`
-                          : '';
+                          : node?.kind === 'gui_screen'
+                            ? `${node.cols}:${node.rows}:${JSON.stringify(node.slots)}:${node.playerInventory}:${node.backgroundRef}`
+                            : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -673,6 +755,17 @@
       if (accentLight) {
         accentLight.intensity = 1.15;
         accentLight.color.set(soundAccentColor(node.category));
+      }
+      return;
+    }
+
+    if (node.kind === 'gui_screen') {
+      const visual = buildGuiVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.2;
+        accentLight.color.set(0xffb454);
       }
       return;
     }
@@ -1199,6 +1292,13 @@
         category: soundCategory,
         bars: soundBars.length
       }),
+      getGuiVisual: () => ({
+        active: guiActive,
+        cols: guiCols,
+        rows: guiRows,
+        containerSlots: guiContainerSlots,
+        playerSlots: guiPlayerSlots
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1422,6 +1522,10 @@
           m.scale.setScalar(scale);
           (m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - phase * 0.75);
         }
+      }
+      if (guiActive && guiGroup) {
+        guiGroup.position.y = 0.66 + Math.sin(elapsed * 1.4) * 0.04;
+        guiGroup.rotation.y = Math.sin(elapsed * 0.7) * 0.16;
       }
       if (soundActive && soundBars.length > 0) {
         for (let i = 0; i < soundBars.length; i += 1) {

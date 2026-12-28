@@ -154,6 +154,7 @@ jobs:
           node scripts/effect-boot-test.mjs
           node scripts/particle-boot-test.mjs
           node scripts/sound-boot-test.mjs
+          node scripts/gui-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -203,6 +204,9 @@ jobs:
             boot-logs/stage29-particle-assets.json
             boot-logs/stage30-sound-boot.log
             boot-logs/stage30-sound-boot.json
+            boot-logs/stage31-gui-boot.log
+            boot-logs/stage31-gui-boot.json
+            boot-logs/stage31-gui-client.json
 
   visual:
     runs-on: ubuntu-latest
@@ -257,6 +261,7 @@ jobs:
           node scripts/effect-test.mjs
           node scripts/particle-test.mjs
           node scripts/sound-test.mjs
+          node scripts/gui-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

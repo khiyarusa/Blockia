@@ -58,6 +58,8 @@
         return 'ذره';
       case 'sound':
         return 'صدا';
+      case 'gui_screen':
+        return 'صفحهٔ رابط';
     }
   }
 
@@ -69,7 +71,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -94,7 +96,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'guis' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -127,6 +129,8 @@
         return 'particles';
       case 'sound':
         return 'sounds';
+      case 'gui_screen':
+        return 'guis';
       case 'block':
         return 'block';
       case 'texture':
@@ -209,7 +213,16 @@
     musicDisc: 'دیسک موسیقی',
     discComparatorOutput: 'خروجی مقایسه‌گر',
     wireBlockUuid: 'اتصال به بلوک',
-    oggBase64: 'فایل OGG'
+    oggBase64: 'فایل OGG',
+    cols: 'تعداد ستون‌ها',
+    rows: 'تعداد ردیف‌ها',
+    slots: 'خانه‌ها',
+    backgroundRef: 'بافت پس‌زمینه',
+    playerInventory: 'کیف بازیکن',
+    shiftClickRules: 'قوانین شیفت‌کلیک',
+    slotIndex: 'ایندکس خانه',
+    col: 'ستون',
+    row: 'ردیف'
   };
 
   const report = $derived(app.snapshot?.validation ?? { errors: [], warnings: [] });

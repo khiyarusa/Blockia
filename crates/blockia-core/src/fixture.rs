@@ -1523,6 +1523,30 @@ pub fn particle_project() -> ModProject {
     project
 }
 
+pub fn fixed_gui_uuid() -> String {
+    "c1111111-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 31 fixture: a chest-like 9×3 GUI with player inventory and the two
+/// default shift-click rules on top of the slice project.
+pub fn gui_project() -> ModProject {
+    let mut project = slice_project();
+    let gui = crate::ir::GuiScreenNode {
+        uuid: fixed_gui_uuid(),
+        id: "firecraft:ember_chest".to_string(),
+        name_fa: "صندوق اخگر".to_string(),
+        name_en: "Ember Chest".to_string(),
+        cols: 9,
+        rows: 3,
+        background_ref: None,
+        player_inventory: true,
+        slots: crate::gui::default_slots(9, 3),
+        shift_click_rules: crate::gui::default_rules(9, 3, true),
+    };
+    project.nodes.insert(gui.uuid.clone(), Node::GuiScreen(gui));
+    project
+}
+
 pub fn fixed_sound_chime_uuid() -> String {
     "b3111111-1111-4111-8111-111111111111".to_string()
 }

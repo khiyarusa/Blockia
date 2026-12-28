@@ -98,6 +98,9 @@ impl Bridge {
     pub fn new_sound_demo() -> Self {
         Self::with_project(crate::fixture::sound_project())
     }
+    pub fn new_gui_demo() -> Self {
+        Self::with_project(crate::fixture::gui_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -495,6 +498,10 @@ impl Bridge {
                 crate::sound::sound_preview(project, sound),
             );
         }
+        let mut gui_preview = std::collections::BTreeMap::new();
+        for gui in project.guis() {
+            gui_preview.insert(gui.uuid.clone(), crate::gui::gui_preview(project, gui));
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -521,6 +528,7 @@ impl Bridge {
             enchant_curves,
             particle_preview,
             sound_preview,
+            gui_preview,
             last_error: self.last_error.clone(),
         }
     }

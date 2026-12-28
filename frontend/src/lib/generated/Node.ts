@@ -7,6 +7,7 @@ import type { EffectNode } from "./EffectNode";
 import type { EnchantmentNode } from "./EnchantmentNode";
 import type { FeatureNode } from "./FeatureNode";
 import type { FoodProfileNode } from "./FoodProfileNode";
+import type { GuiScreenNode } from "./GuiScreenNode";
 import type { ItemNode } from "./ItemNode";
 import type { LangEntryNode } from "./LangEntryNode";
 import type { LootTableNode } from "./LootTableNode";
@@ -20,4 +21,4 @@ import type { TagSetNode } from "./TagSetNode";
 import type { TextureNode } from "./TextureNode";
 import type { ToolProfileNode } from "./ToolProfileNode";
 
-export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode | { "kind": "tag_set" } & TagSetNode | { "kind": "creative_tab" } & CreativeTabNode | { "kind": "mob" } & MobNode | { "kind": "biome" } & BiomeNode | { "kind": "feature" } & FeatureNode | { "kind": "structure" } & StructureNode | { "kind": "enchantment" } & EnchantmentNode | { "kind": "effect" } & EffectNode | { "kind": "particle" } & ParticleNode | { "kind": "sound" } & SoundNode;
+export type Node = { "kind": "item" } & ItemNode | { "kind": "block" } & BlockNode | { "kind": "texture" } & TextureNode | { "kind": "recipe" } & RecipeNode | { "kind": "lang_entry" } & LangEntryNode | { "kind": "food_profile" } & FoodProfileNode | { "kind": "tool_profile" } & ToolProfileNode | { "kind": "armor_set" } & ArmorSetNode | { "kind": "model" } & ModelNode | { "kind": "loot_table" } & LootTableNode | { "kind": "tag_set" } & TagSetNode | { "kind": "creative_tab" } & CreativeTabNode | { "kind": "mob" } & MobNode | { "kind": "biome" } & BiomeNode | { "kind": "feature" } & FeatureNode | { "kind": "structure" } & StructureNode | { "kind": "enchantment" } & EnchantmentNode | { "kind": "effect" } & EffectNode | { "kind": "particle" } & ParticleNode | { "kind": "sound" } & SoundNode | { "kind": "gui_screen" } & GuiScreenNode;

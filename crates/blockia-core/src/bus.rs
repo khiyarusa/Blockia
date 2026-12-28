@@ -9,18 +9,19 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate,
-    LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
-    ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, GuiFieldUpdate,
+    ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate,
+    PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
+    ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
     CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
-    FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
-    MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, ParticleNode,
-    Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup, StructureBlock,
-    StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
-    registry_path, validate_registry_id,
+    FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool,
+    LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node,
+    ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup,
+    StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier,
+    canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -974,6 +975,58 @@ fn validate_particle_core(project: &ModProject, particle: &ParticleNode) -> Resu
         ));
     }
     Ok(())
+}
+
+fn validate_gui_core(project: &ModProject, gui: &GuiScreenNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::gui::gui_issues(project, gui)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_gui_update(gui: &mut GuiScreenNode, update: &GuiFieldUpdate) {
+    match update {
+        GuiFieldUpdate::NameFa(v) => gui.name_fa = v.trim().to_string(),
+        GuiFieldUpdate::NameEn(v) => gui.name_en = v.trim().to_string(),
+        GuiFieldUpdate::Cols(v) => {
+            gui.cols = *v;
+            if (1..=crate::gui::MAX_COLS).contains(v)
+                && (1..=crate::gui::MAX_ROWS).contains(&gui.rows)
+            {
+                gui.slots = crate::gui::default_slots(gui.cols, gui.rows);
+                gui.shift_click_rules =
+                    crate::gui::default_rules(gui.cols, gui.rows, gui.player_inventory);
+            }
+        }
+        GuiFieldUpdate::Rows(v) => {
+            gui.rows = *v;
+            if (1..=crate::gui::MAX_COLS).contains(&gui.cols)
+                && (1..=crate::gui::MAX_ROWS).contains(v)
+            {
+                gui.slots = crate::gui::default_slots(gui.cols, gui.rows);
+                gui.shift_click_rules =
+                    crate::gui::default_rules(gui.cols, gui.rows, gui.player_inventory);
+            }
+        }
+        GuiFieldUpdate::BackgroundRef(v) => gui.background_ref = v.clone(),
+        GuiFieldUpdate::PlayerInventory(v) => {
+            gui.player_inventory = *v;
+            if (1..=crate::gui::MAX_COLS).contains(&gui.cols)
+                && (1..=crate::gui::MAX_ROWS).contains(&gui.rows)
+            {
+                gui.shift_click_rules =
+                    crate::gui::default_rules(gui.cols, gui.rows, gui.player_inventory);
+            }
+        }
+        GuiFieldUpdate::ShiftClickRules(v) => gui.shift_click_rules = v.clone(),
+    }
 }
 
 fn validate_sound_core(project: &ModProject, sound: &SoundNode) -> Result<(), BusError> {
@@ -3240,6 +3293,156 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateGui {
+            id,
+            name_fa,
+            name_en,
+            rows,
+            cols,
+            background_ref,
+        } => {
+            unique_registry_id(project, "gui_screen", &id, None)?;
+            require_mod_namespace(project, &id, "gui_screen")?;
+            let cols = cols.unwrap_or(9);
+            let rows = rows.unwrap_or(3);
+            let node = GuiScreenNode {
+                uuid: create_uuid(),
+                id: id.clone(),
+                name_fa: name_fa.trim().to_string(),
+                name_en: name_en.trim().to_string(),
+                cols,
+                rows,
+                background_ref: background_ref.clone(),
+                player_inventory: true,
+                slots: crate::gui::default_slots(cols, rows),
+                shift_click_rules: crate::gui::default_rules(cols, rows, true),
+            };
+            validate_gui_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::GuiScreen(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::MoveSlot {
+            gui_uuid,
+            slot_index,
+            col,
+            row,
+        } => {
+            let Some(existing) = project.gui(&gui_uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این صفحهٔ رابط پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("gui {gui_uuid} not found"),
+                )
+                .with_node(&gui_uuid));
+            };
+            let Some(pos) = existing.slots.iter().position(|s| s.index == slot_index) else {
+                return Err(BusError::requires(
+                    format!("خانهٔ شمارهٔ {slot_index} توی این صفحه نیست."),
+                    Some("slotIndex"),
+                    format!("slot index {slot_index} not found"),
+                ));
+            };
+            if col >= existing.cols {
+                return Err(BusError::requires(
+                    format!(
+                        "ستون {col} بیرون از صفحه‌ست؛ این صفحه {} ستون داره (۰ تا {}).",
+                        existing.cols,
+                        existing.cols.saturating_sub(1)
+                    ),
+                    Some("col"),
+                    format!("slot col {col} >= cols {}", existing.cols),
+                ));
+            }
+            if row >= existing.rows {
+                return Err(BusError::requires(
+                    format!(
+                        "ردیف {row} بیرون از صفحه‌ست؛ این صفحه {} ردیف داره (۰ تا {}).",
+                        existing.rows,
+                        existing.rows.saturating_sub(1)
+                    ),
+                    Some("row"),
+                    format!("slot row {row} >= rows {}", existing.rows),
+                ));
+            }
+            let swap_pos = existing
+                .slots
+                .iter()
+                .position(|s| s.index != slot_index && s.col == col && s.row == row);
+            let old = existing.slots[pos].clone();
+            let mut next = existing.clone();
+            next.slots[pos].col = col;
+            next.slots[pos].row = row;
+            if let Some(other_pos) = swap_pos {
+                next.slots[other_pos].col = old.col;
+                next.slots[other_pos].row = old.row;
+            }
+            validate_gui_core(project, &next)?;
+            project
+                .nodes
+                .insert(gui_uuid.clone(), Node::GuiScreen(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::MoveSlot {
+                    gui_uuid,
+                    slot_index,
+                    col: old.col,
+                    row: old.row,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetGuiField { uuid, update } => {
+            let Some(existing) = project.gui(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این صفحهٔ رابط پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("gui {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_gui_update(&mut next, &update);
+            validate_gui_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::GuiScreen(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreGuiState { gui: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreGuiState { gui } => {
+            let existing = project.gui(&gui.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreGuiState { gui: old },
+                None => Command::DeleteNode {
+                    uuid: gui.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(gui.uuid.clone(), Node::GuiScreen(gui.clone()));
+            let label_fa = format!("صفحهٔ رابط «{}» برگشت", gui.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3534,6 +3737,7 @@ fn apply_step_inner(
                 Node::Effect(_) => "effect",
                 Node::Particle(_) => "particle",
                 Node::Sound(_) => "sound",
+                Node::GuiScreen(_) => "menu",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3565,6 +3769,7 @@ fn apply_step_inner(
                 Node::Effect(n) => n.id = new_id.clone(),
                 Node::Particle(n) => n.id = new_id.clone(),
                 Node::Sound(n) => n.id = new_id.clone(),
+                Node::GuiScreen(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

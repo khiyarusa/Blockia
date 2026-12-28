@@ -29,7 +29,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Feature | kind (ore/tree/flower/...), params (depth, vein, count), targets | friendly sliders | `CreateFeature` |
 | Enchantment | applicable, weight, max level, costs, exclusivity, effect spec | form | `CreateEnchantment` |
 | Effect | category, color, attribute modifiers, tick sentence, particles, icon | form + sentence | `CreateEffect` |
-| GuiScreen | size, slots[], background texture, title, player inventory, shift-click rules | slot canvas | `CreateGui, MoveSlot` |
+| GuiScreen | cols×rows size, slots[], background texture, title fa/en, player inventory, shift-click rules | slot canvas | `CreateGui, MoveSlot, SetGuiField` |
 | Sound | ogg ref, trim/fade, volume/pitch defaults, category, subtitle fa/en, music disc preset, block/mob wiring | waveform | `ImportSound, TrimSound, SetSoundField` |
 | Particle | texture frames, motion preset, lifetime, size, color ramp, emitters | form + preview | `CreateParticle` |
 | Command | literal tree, arguments (player/item/number/...), permission, action sentences | sentence builder | `CreateCommand` |
@@ -1030,4 +1030,54 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   (`boot-logs/stage30-sound-boot.json`/`.log`); screenshots
   `stage30-sound-1280x800.png`, `stage30-sound-1024x640.png`,
   `stage30-sound-wiring-1280x800.png`, `stage30-sound-wiring-1024x640.png` in
+  `screenshots/visual-report.json`.
+
+## Stage 31 — GUI screens
+
+- `GuiScreenNode` IR (cols 1–9, rows 1–6, background texture ref,
+  player-inventory toggle, `GuiSlot[]` with explicit menu index + canvas
+  col/row, `ShiftClickRule[]` ranges) with `CreateGui`, `MoveSlot` (swap with
+  occupied cell, inverse swaps back), `SetGuiField` (`GuiFieldUpdate`) and
+  `RestoreGuiState` commands (requires/ensures/inverse, Persian labels);
+  `container.<mod>.<path>` lang keys.
+- `gui.rs` shared exact-field Persian validation (`numeric.gui_cols/rows`,
+  `gui.slots_count`, `gui.slot_index` out-of-range/duplicate/missing,
+  `gui.slot_bounds`, `gui.slot_overlap`, `reference.gui_background`,
+  `gui.background_mismatch` warning, `numeric.gui_shift_range`,
+  `gui.shift_overlap`, `gui.shift_duplicate`, `gui.shift_rules_empty` warning
+  with undoable default-rules fix), shared layout math (176 px width, slot
+  pitch 18, container top 18, player inventory y = rows layout, height
+  112+18×rows with inventory / 30+18×rows without), procedural original
+  background generator (panel, title strip, recessed slot wells, gold corner
+  accents) with user-texture crop/normalize, and `Snapshot.guiPreview`
+  (pixels, slot/player-slot positions, labels, rule summaries).
+- Codegen emits `registry/ModMenus.java` (`MenuType` via
+  `BuiltInRegistries.MENU` + `FeatureFlags.VANILLA_SET`, `Blockia guis:` log,
+  initializer call), `menu/<Name>Menu.java` (`AbstractContainerMenu` with
+  pinned 26.4.1 `Slot(Container,index,x,y,Slot.Section.CONTAINER)`,
+  `addStandardInventorySlots`, `quickMoveStack` driven by the shift-click
+  ranges), `client/<Name>Screen.java` (`AbstractContainerScreen`, background
+  `blit` on `GuiPipeline.TEXTURED` in `extractBackground`, title/inventory
+  labels in `extractLabels`), client initializer registration through
+  `MenuScreens.register` + `BuiltInClientRegistries.MENU_SCREEN`, background
+  PNG `assets/<mod>/textures/gui/<path>.png` at 176×computed height, lang
+  `container.*`, BLOCKIA-APIS entries; golden `golden/gui-mod`; old goldens
+  stay free of GUI artifacts.
+- `GuiPanel.svelte`: click/drag slot canvas with generated background canvas,
+  ghost player slots, selected slot telemetry, cols/rows/player-inventory/
+  background editors with Persian notes, title fields, shift-click rule rows
+  (edit/add/remove/reset) with Persian range errors and default fix, explicit
+  Persian server/client split card, export file list, create/duplicate/delete/
+  undo; `Preview3D` lit floating GUI panel with container/player tiles and
+  `getGuiVisual()` telemetry; `scripts/gui-test.mjs` covers fixture, export
+  files/Java/client source/PNG/lang, canvas pixels/slot swap+undo, rows/cols/
+  player toggles, background texture warning+preview change, title/rules
+  edits+remove/add+reset, Persian UI/API rejects, duplicate create error,
+  create/delete/undo, texture delete guard; `scripts/gui-boot-test.mjs`
+  performs client check (compiled client Screen/MenuScreens registration/PNG)
+  and boots the exported mod on real headless Fabric 26.4.1 asserting jar
+  classes/PNG/lang, `BootView.guisOk` + logged GUI entries, clean shutdown
+  (`boot-logs/stage31-gui-boot.json`/`.log`, `stage31-gui-client.json`);
+  screenshots `stage31-gui-1280x800.png`, `stage31-gui-1024x640.png`,
+  `stage31-gui-rules-1280x800.png`, `stage31-gui-rules-1024x640.png` in
   `screenshots/visual-report.json`.

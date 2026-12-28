@@ -5,6 +5,7 @@ import type { BusError } from "./BusError";
 import type { EnchantCostPoint } from "./EnchantCostPoint";
 import type { ExportView } from "./ExportView";
 import type { FocusHint } from "./FocusHint";
+import type { GuiPreview } from "./GuiPreview";
 import type { HistoryItem } from "./HistoryItem";
 import type { LangReport } from "./LangReport";
 import type { ModProject } from "./ModProject";
@@ -65,4 +66,8 @@ particlePreview: { [key in string]: ParticlePreview },
 /**
  * Derived sound waveform/trim/disc/wiring preview per sound uuid (view only).
  */
-soundPreview: { [key in string]: SoundPreview }, lastError: BusError | null, };
+soundPreview: { [key in string]: SoundPreview }, 
+/**
+ * Derived GUI layout/background/slot preview per gui_screen uuid (view only).
+ */
+guiPreview: { [key in string]: GuiPreview }, lastError: BusError | null, };

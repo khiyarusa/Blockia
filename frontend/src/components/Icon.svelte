@@ -63,6 +63,7 @@
     effect: `<path d="M9.5 3.5h5M10.5 3.5v5.2L5.2 17.8a2.3 2.3 0 0 0 2 3.2h9.6a2.3 2.3 0 0 0 2-3.2l-5.3-9.1V3.5"/><path d="M7.8 14.8h8.4"/><circle cx="10.4" cy="17.2" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="16.2" r=".8" fill="currentColor" stroke="none"/>`,
     particle: `<path d="M12 3.2 13.4 8l4.8 1.4-4.8 1.4L12 15.6l-1.4-4.8L5.8 9.4 10.6 8 12 3.2Z"/><path d="M18 14.4l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2ZM6 15l.6 1.7 1.7.6-1.7.6L6 19.6l-.6-1.7-1.7-.6 1.7-.6L6 15Z"/>`,
     sound: `<path d="M4 9.5v5h3l4 3.2V6.3L7 9.5H4Z"/><path d="M14.5 8.2a5 5 0 0 1 0 7.6M17 6a8 8 0 0 1 0 12"/>`,
+    gui: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8.2h18M7 12h4M7 15h6M14 12h3"/>`,
   };
 </script>
 
