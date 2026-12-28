@@ -1233,3 +1233,55 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `stage34-fluid-1280x800.png`, `stage34-fluid-1024x640.png`,
   `stage34-fluid-flow-1280x800.png`, `stage34-fluid-flow-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 35 — custom commands
+
+- `CommandNode` IR (id/names, literal without `/`, `CommandPermission`
+  all/moderators/gamemasters/admins/owners, ordered `CommandBranch[]` with
+  literal, `CommandArgument[]` name/kind integer|string|player|item|block_pos
+  + min/max + choices, action message|sum|heal_player|give_item and text,
+  default safe `gamemasters`) with `CreateCommand`, `SetCommandField`
+  (`CommandFieldUpdate`: nameFa/nameEn/literal/permission/branches) and
+  `RestoreCommandState` commands (requires/ensures/inverse, Persian labels);
+  `command_tree.rs` shared exact-field Persian validation
+  (`identity.name_missing`, `command.bad_id/id_conflict/literal_invalid/
+  literal_vanilla/literal_duplicate/branch_literal/branch_duplicate/
+  arg_name/arg_duplicate/choices_kind/choice_invalid/choice_duplicate/
+  message_empty/placeholder_syntax/unknown_placeholder/sum_needs_integer/
+  heal_needs_player/give_needs_player/unsafe_permission/reference.command_item`,
+  `numeric.command_branches/command_args/command_arg_range/command_choices`,
+  `command.branches_empty` and `command.permission_open` warnings), default literal suggestion, completion preview
+  (`rootCompletions`, per-branch Persian path/action labels/choices,
+  permission label fa, honest limits) exposed as `Snapshot.commandPreview`.
+- Codegen emits `registry/ModCommands.java` (Brigadier `Commands.literal` root
+  with `.requires(Commands.hasPermission(CommandPermissionLevels.*))`,
+  registered branches with pinned 26.4.1 argument types
+  `StringArgument.word()`/`EntityArgument.player()`/`ItemArgument.item()`/
+  `BlockPosArgument.blockPos()`, `SuggestLiteralString.suggestLiteral` for
+  string choices, `BlockiaCommandSupport` integer/choice/player/getItem/
+  getBlockPos helpers, `setHealth`/give/item and Persian placeholder message
+  actions, `Blockia commands:` summary log),
+  `command/BlockiaCommandSupport.java` (Persian `عدد «…»`/`بازیکن «…»`/
+  choice/item/pos argument errors), `FirecraftMod.java` initializer wiring
+  `CommandRegistrationCallback.EVENT.register(... ModCommands.register ...)`,
+  `BLOCKIA-APIS.md` command entries; golden `golden/command-mod`.
+- `CommandPanel.svelte`: completion preview root chips + per-branch paths and
+  limits, title/literal/permission editors with Persian field errors, branch
+  cards with literal/action/action hint/text/item id + argument rows
+  (name/kind/min/max/choices) add/remove, server/client split note with
+  `SuggestLiteralString`/`BlockiaCommandSupport`, export file list,
+  create/duplicate/delete/undo; `Preview3D` lit command console scene with
+  branch bars/floating argument cubes and `getCommandVisual()`;
+  `scripts/command-test.mjs` (`screenshots/command-metrics.json` ok:true:
+  fixture/export files+Java+support+main+APIs, 3D telemetry, completion DOM,
+  title/literal/permission/branch/argument edits+undo, UI Persian rejects,
+  warning-only branchless+open-permission states, create defaults/delete/undo,
+  API Persian rejects across all branches/args/actions/create); boot harness
+  executes the fixture command branches on a real server with valid args and
+  asserts an integer argument error is Persian, exposed as
+  `BootView.commandsOk`; `scripts/command-boot-test.mjs` builds exported mod
+  and boots real headless Fabric 26.4.1 asserting jar classes/source/log
+  entry and clean shutdown (`boot-logs/stage35-command-boot.json`/`.log`);
+  screenshots `stage35-command-1280x800.png`, `stage35-command-1024x640.png`,
+  `stage35-command-branches-1280x800.png`,
+  `stage35-command-branches-1024x640.png` in `screenshots/visual-report.json`.

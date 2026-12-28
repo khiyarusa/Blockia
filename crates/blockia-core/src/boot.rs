@@ -709,6 +709,7 @@ pub fn run_boot_test(
         let mut machines_ok = true;
         let mut crops_ok = true;
         let mut fluids_ok = true;
+        let mut commands_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -2166,6 +2167,89 @@ pub fn run_boot_test(
                 ));
             }
         }
+        // Custom command harness: execute a message/sum branch with valid args
+        // and assert a Persian argument error is printed for a bad number.
+        for command in project.commands() {
+            let mut tested = 0usize;
+            for branch in &command.branches {
+                if tested >= 2 {
+                    break;
+                }
+                let mut parts = vec![command.literal.clone(), branch.literal.clone()];
+                let mut int_arg: Option<usize> = None;
+                let mut simple = true;
+                for arg in &branch.arguments {
+                    match arg.kind {
+                        crate::ir::CommandArgKind::Integer => {
+                            if int_arg.is_none() {
+                                int_arg = Some(parts.len());
+                            }
+                            parts.push(arg.min.to_string());
+                        }
+                        crate::ir::CommandArgKind::String => {
+                            parts.push(
+                                arg.choices
+                                    .first()
+                                    .cloned()
+                                    .unwrap_or_else(|| "test".to_string()),
+                            );
+                        }
+                        _ => {
+                            simple = false;
+                            break;
+                        }
+                    }
+                }
+                if !simple {
+                    continue;
+                }
+                let line = format!("/{}", parts.join(" "));
+                let response = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &line,
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let ok = !response.is_empty()
+                    && !response.contains("Unknown or incomplete")
+                    && !response.contains("Incorrect argument")
+                    && !response.contains("Unknown command");
+                if !ok {
+                    commands_ok = false;
+                    failures.push(format!(
+                        "{}: command `{line}` did not run ({})",
+                        command.id, response
+                    ));
+                }
+                if let Some(idx) = int_arg {
+                    let mut bad = parts.clone();
+                    bad[idx] = "abc".to_string();
+                    let bad_line = format!("/{}", bad.join(" "));
+                    let bad_response = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &bad_line,
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    let persian_error = bad_response.contains("عدد")
+                        && bad_response
+                            .chars()
+                            .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+                    if !persian_error {
+                        commands_ok = false;
+                        failures.push(format!(
+                            "{}: bad number error not Persian ({})",
+                            command.id, bad_response
+                        ));
+                    }
+                }
+                tested += 1;
+            }
+        }
         if !machine_list.is_empty() {
             let _ = send_command(
                 &mut stdin,
@@ -2290,6 +2374,7 @@ pub fn run_boot_test(
             && machines_ok
             && crops_ok
             && fluids_ok
+            && commands_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -2367,6 +2452,7 @@ pub fn run_boot_test(
             machines_ok,
             crops_ok,
             fluids_ok,
+            commands_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

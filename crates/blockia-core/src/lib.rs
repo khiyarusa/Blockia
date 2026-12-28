@@ -24,6 +24,7 @@ pub mod export;
 pub mod family;
 pub mod fixture;
 pub mod fluid;
+pub mod command_tree;
 pub mod gui;
 pub mod ir;
 pub mod language;

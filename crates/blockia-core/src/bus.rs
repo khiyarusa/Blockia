@@ -8,7 +8,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::command::{
-    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
+    Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CommandFieldUpdate, CreativeTabFieldUpdate,
     CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate,
     FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate,
     MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate,
@@ -16,7 +16,7 @@ use crate::command::{
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FluidNode,
+    CommandNode, CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FluidNode,
     FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry,
     LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
     ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
@@ -450,6 +450,7 @@ fn kind_fa(kind: &str) -> &'static str {
         "machine" => "ماشین",
         "crop" => "گیاه",
         "fluid" => "مایع",
+        "command" => "دستور",
         _ => "شیء",
     }
 }
@@ -1036,6 +1037,30 @@ fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
         FluidFieldUpdate::FrameTicks(v) => fluid.frame_ticks = *v,
         FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
         FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
+    }
+}
+
+fn validate_command_core(project: &ModProject, command: &CommandNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::command_tree::command_issues(project, command)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_command_update(command: &mut CommandNode, update: &CommandFieldUpdate) {
+    match update {
+        CommandFieldUpdate::NameFa(v) => command.name_fa = v.trim().to_string(),
+        CommandFieldUpdate::NameEn(v) => command.name_en = v.trim().to_string(),
+        CommandFieldUpdate::Literal(v) => command.literal = v.trim().to_ascii_lowercase(),
+        CommandFieldUpdate::Permission(v) => command.permission = *v,
+        CommandFieldUpdate::Branches(v) => command.branches = v.clone(),
     }
 }
 
@@ -3774,6 +3799,73 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateCommand {
+            id,
+            name_fa,
+            name_en,
+            literal,
+        } => {
+            unique_registry_id(project, "command", &id, None)?;
+            require_mod_namespace(project, &id, "دستور")?;
+            let node = crate::command_tree::default_command(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                literal.clone(),
+            );
+            validate_command_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Command(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetCommandField { uuid, update } => {
+            let Some(existing) = project.command(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این دستور پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("command {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_command_update(&mut next, &update);
+            validate_command_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Command(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreCommandState { command: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreCommandState { command } => {
+            let existing = project.command(&command.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreCommandState { command: old },
+                None => Command::DeleteNode {
+                    uuid: command.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(command.uuid.clone(), Node::Command(command.clone()));
+            let label_fa = format!("دستور «{}» برگشت", command.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -4072,6 +4164,7 @@ fn apply_step_inner(
                 Node::Machine(_) => "block",
                 Node::Crop(_) => "block",
                 Node::Fluid(_) => "fluid",
+                Node::Command(_) => "command",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4107,6 +4200,7 @@ fn apply_step_inner(
                 Node::Machine(n) => n.id = new_id.clone(),
                 Node::Crop(n) => n.id = new_id.clone(),
                 Node::Fluid(n) => n.id = new_id.clone(),
+                Node::Command(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

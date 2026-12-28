@@ -2,6 +2,7 @@
 import type { AgentView } from "./AgentView";
 import type { BootView } from "./BootView";
 import type { BusError } from "./BusError";
+import type { CommandPreview } from "./CommandPreview";
 import type { CropPreview } from "./CropPreview";
 import type { EnchantCostPoint } from "./EnchantCostPoint";
 import type { ExportView } from "./ExportView";
@@ -85,4 +86,8 @@ cropPreview: { [key in string]: CropPreview },
 /**
  * Derived fluid animation frames/bucket/limits preview per fluid uuid (view only).
  */
-fluidPreview: { [key in string]: FluidPreview }, lastError: BusError | null, };
+fluidPreview: { [key in string]: FluidPreview }, 
+/**
+ * Derived command completion tree/limits preview per command uuid (view only).
+ */
+commandPreview: { [key in string]: CommandPreview }, lastError: BusError | null, };

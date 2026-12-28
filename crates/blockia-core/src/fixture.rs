@@ -1598,6 +1598,82 @@ pub fn fluid_project() -> ModProject {
     project
 }
 
+pub fn fixed_command_uuid() -> String {
+    "c6666666-6666-4666-8666-666666666666".to_string()
+}
+
+/// Stage 35 fixture: a sentence-built command with five branches covering
+/// Message/Sum/Heal/Give actions and Integer/String/Player/Item/BlockPos args.
+pub fn command_project() -> ModProject {
+    let mut project = slice_project();
+    use crate::ir::{
+        CommandActionKind, CommandArgKind, CommandArgument, CommandBranch, CommandNode,
+        CommandPermission,
+    };
+    let arg = |name: &str, kind: CommandArgKind, min: i32, max: i32, choices: &[&str]| {
+        CommandArgument {
+            name: name.to_string(),
+            kind,
+            min,
+            max,
+            choices: choices.iter().map(|c| c.to_string()).collect(),
+        }
+    };
+    let command = CommandNode {
+        uuid: fixed_command_uuid(),
+        id: "firecraft:ember_cmd".to_string(),
+        name_fa: "دستور اخگر".to_string(),
+        name_en: "Ember Command".to_string(),
+        literal: "ember_cmd".to_string(),
+        permission: CommandPermission::Gamemasters,
+        branches: vec![
+            CommandBranch {
+                literal: "greet".to_string(),
+                arguments: vec![
+                    arg("count", CommandArgKind::Integer, 1, 9, &[]),
+                    arg("word", CommandArgKind::String, 0, 0, &["ember", "spark"]),
+                ],
+                action: CommandActionKind::Message,
+                text: "سلام {word} ×{count}".to_string(),
+            },
+            CommandBranch {
+                literal: "add".to_string(),
+                arguments: vec![
+                    arg("a", CommandArgKind::Integer, 1, 100, &[]),
+                    arg("b", CommandArgKind::Integer, 1, 100, &[]),
+                ],
+                action: CommandActionKind::Sum,
+                text: String::new(),
+            },
+            CommandBranch {
+                literal: "heal".to_string(),
+                arguments: vec![arg("target", CommandArgKind::Player, 0, 0, &[])],
+                action: CommandActionKind::HealPlayer,
+                text: String::new(),
+            },
+            CommandBranch {
+                literal: "give".to_string(),
+                arguments: vec![
+                    arg("target", CommandArgKind::Player, 0, 0, &[]),
+                    arg("stack", CommandArgKind::Item, 0, 0, &[]),
+                ],
+                action: CommandActionKind::GiveItem,
+                text: "firecraft:ember_shard".to_string(),
+            },
+            CommandBranch {
+                literal: "mark".to_string(),
+                arguments: vec![arg("pos", CommandArgKind::BlockPos, 0, 0, &[])],
+                action: CommandActionKind::Message,
+                text: "نقطه {pos} ثبت شد".to_string(),
+            },
+        ],
+    };
+    project
+        .nodes
+        .insert(command.uuid.clone(), Node::Command(command));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

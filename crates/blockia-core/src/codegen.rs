@@ -1166,6 +1166,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_fluid_blocks {
         calls.push_str("\t\tModFluidBlocks.register();\n");
     }
+    let has_commands = !project.commands().is_empty();
+    if has_commands {
+        calls.push_str("\t\tCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1214,6 +1218,10 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_fluid_blocks {
         imports.push_str(&format!("import {pkg}.registry.ModFluidBlocks;\n"));
+    }
+    if has_commands {
+        imports.push_str("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;\n");
+        imports.push_str(&format!("import {pkg}.registry.ModCommands;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -2474,6 +2482,16 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
             "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
             "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if !project.commands().is_empty() {
+        for api in [
+            "`net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback` — register custom commands on server start",
+            "`com.mojang.brigadier` — literal/argument builders, executes handlers, suggestions providers",
+            "`net.minecraft.commands.Commands.hasPermission` + `CommandPermissionLevels` — 26.4.1 permission checks (safe gamemaster default)",
+            "`net.minecraft.commands.arguments.StringArgument`, `EntityArgument`, `ItemArgument`, `BlockPosArgument` — 26.4.1 serializable argument types",
         ] {
             apis.push(api.to_string());
         }
@@ -5368,6 +5386,16 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
+    if !project.commands().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModCommands.java"),
+            mod_commands_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{mod_path}/command/BlockiaCommandSupport.java"),
+            command_support_java(project).into_bytes(),
+        );
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -5701,6 +5729,377 @@ pub fn fluid_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, St
         }
     }
     Ok(files)
+}
+
+fn escape_java_string(value: &str) -> String {
+    let mut out = String::new();
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn command_arg_type_expr(arg: &crate::ir::CommandArgument) -> String {
+    match arg.kind {
+        crate::ir::CommandArgKind::Integer | crate::ir::CommandArgKind::String => {
+            "StringArgument.word()".to_string()
+        }
+        crate::ir::CommandArgKind::Player => "EntityArgument.player()".to_string(),
+        crate::ir::CommandArgKind::Item => "ItemArgument.item()".to_string(),
+        crate::ir::CommandArgKind::BlockPos => "BlockPosArgument.blockPos()".to_string(),
+    }
+}
+
+fn command_arg_suggest_expr(arg: &crate::ir::CommandArgument) -> String {
+    if arg.choices.is_empty() {
+        return String::new();
+    }
+    let choices = arg
+        .choices
+        .iter()
+        .map(|choice| format!("\"{}\"", escape_java_string(choice)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(".suggests(SuggestLiteralString.suggestLiteral({choices}))")
+}
+
+fn command_handler_java(
+    command: &crate::ir::CommandNode,
+    bi: usize,
+    branch: &crate::ir::CommandBranch,
+) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut replacements: Vec<(String, String)> = Vec::new();
+    for arg in &branch.arguments {
+        let var = format!("arg_{}", arg.name);
+        match arg.kind {
+            crate::ir::CommandArgKind::Integer => {
+                lines.push(format!(
+                    "\t\tint {var} = BlockiaCommandSupport.integer(ctx, \"{}\", {}, {});",
+                    escape_java_string(&arg.name),
+                    arg.min,
+                    arg.max
+                ));
+                replacements.push((format!("{{{}}}", arg.name), format!("String.valueOf({var})")));
+            }
+            crate::ir::CommandArgKind::String => {
+                if arg.choices.is_empty() {
+                    lines.push(format!(
+                        "\t\tString {var} = StringArgument.getString(ctx, \"{}\");",
+                        escape_java_string(&arg.name)
+                    ));
+                    replacements.push((format!("{{{}}}", arg.name), var.clone()));
+                } else {
+                    let choices = arg
+                        .choices
+                        .iter()
+                        .map(|c| format!("\"{}\"", escape_java_string(c)))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    lines.push(format!(
+                        "\t\tString {var} = BlockiaCommandSupport.choice(ctx, \"{}\", new String[]{{{choices}}});",
+                        escape_java_string(&arg.name)
+                    ));
+                    replacements.push((format!("{{{}}}", arg.name), var.clone()));
+                }
+            }
+            crate::ir::CommandArgKind::Player => {
+                lines.push(format!(
+                    "\t\tServerPlayer {var} = BlockiaCommandSupport.player(ctx, \"{}\");",
+                    escape_java_string(&arg.name)
+                ));
+                replacements.push((
+                    format!("{{{}}}", arg.name),
+                    format!("{var}.getScoreboardName()"),
+                ));
+            }
+            crate::ir::CommandArgKind::Item => {
+                lines.push(format!(
+                    "\t\tItemInput {var} = ItemArgument.getItem(ctx, \"{}\");",
+                    escape_java_string(&arg.name)
+                ));
+                replacements.push((format!("{{{}}}", arg.name), format!("{var}.toString()")));
+            }
+            crate::ir::CommandArgKind::BlockPos => {
+                lines.push(format!(
+                    "\t\tBlockPos {var} = BlockPosArgument.getBlockPos(ctx, \"{}\");",
+                    escape_java_string(&arg.name)
+                ));
+                replacements.push((
+                    format!("{{{}}}", arg.name),
+                    format!("{var}.getX() + \" \" + {var}.getY() + \" \" + {var}.getZ()"),
+                ));
+            }
+        }
+    }
+    match branch.action {
+        crate::ir::CommandActionKind::Message => {
+            lines.push(format!(
+                "\t\tString message = \"{}\";",
+                escape_java_string(&branch.text)
+            ));
+            for (key, expr) in replacements {
+                lines.push(format!(
+                    "\t\tmessage = message.replace(\"{}\", {expr});",
+                    escape_java_string(&key)
+                ));
+            }
+            lines.push("\t\tfinal String output = message;".to_string());
+            lines.push(
+                "\t\tctx.getSource().sendSuccess(() -> Component.literal(output), false);"
+                    .to_string(),
+            );
+            lines.push("\t\treturn 1;".to_string());
+        }
+        crate::ir::CommandActionKind::Sum => {
+            let int_vars: Vec<String> = branch
+                .arguments
+                .iter()
+                .filter(|a| a.kind == crate::ir::CommandArgKind::Integer)
+                .map(|a| format!("arg_{}", a.name))
+                .collect();
+            if int_vars.is_empty() {
+                lines.push("\t\treturn 0;".to_string());
+            } else {
+                lines.push(format!("\t\tfinal int result = {};", int_vars.join(" + ")));
+                lines.push(
+                    "\t\tctx.getSource().sendSuccess(() -> Component.literal(\"جمع: \" + result), false);"
+                        .to_string(),
+                );
+                lines.push("\t\treturn 1;".to_string());
+            }
+        }
+        crate::ir::CommandActionKind::HealPlayer => {
+            let target = branch
+                .arguments
+                .iter()
+                .find(|a| a.kind == crate::ir::CommandArgKind::Player)
+                .map(|a| format!("arg_{}", a.name))
+                .unwrap_or_else(|| "null".to_string());
+            if target != "null" {
+                lines.push(format!("\t\t{target}.setHealth({target}.getMaxHealth());"));
+                lines.push(format!(
+                    "\t\tfinal ServerPlayer healed = {target};"
+                ));
+                lines.push(
+                    "\t\tctx.getSource().sendSuccess(() -> Component.literal(\"سلامتی \" + healed.getScoreboardName() + \" پر شد\"), false);"
+                        .to_string(),
+                );
+                lines.push("\t\treturn 1;".to_string());
+            } else {
+                lines.push("\t\treturn 0;".to_string());
+            }
+        }
+        crate::ir::CommandActionKind::GiveItem => {
+            let target = branch
+                .arguments
+                .iter()
+                .find(|a| a.kind == crate::ir::CommandArgKind::Player)
+                .map(|a| format!("arg_{}", a.name))
+                .unwrap_or_else(|| "null".to_string());
+            let item = branch.text.trim();
+            let (ns, path) = item.split_once(':').unwrap_or(("minecraft", item));
+            if target != "null" {
+                lines.push(format!(
+                    "\t\tItem item = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(\"{}\", \"{}\"));",
+                    escape_java_string(ns),
+                    escape_java_string(path)
+                ));
+                lines.push(format!(
+                    "\t\t{target}.getInventory().add(new ItemStack(item));"
+                ));
+                lines.push(format!(
+                    "\t\tfinal ServerPlayer receiver = {target};"
+                ));
+                lines.push(
+                    "\t\tctx.getSource().sendSuccess(() -> Component.literal(\"آیتم به \" + receiver.getScoreboardName() + \" داده شد\"), false);"
+                        .to_string(),
+                );
+                lines.push("\t\treturn 1;".to_string());
+            } else {
+                lines.push("\t\treturn 0;".to_string());
+            }
+        }
+    }
+    let _ = (bi, command);
+    lines.join("\n")
+}
+
+fn mod_commands_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let commands = project.commands();
+    let entries: Vec<String> = commands
+        .iter()
+        .map(|c| format!("\"{}\"", crate::command_tree::command_summary(c)))
+        .collect();
+    let mut root_chains = String::new();
+    let mut handlers = String::new();
+    let mut uses_item = false;
+    let mut uses_player = false;
+    let mut uses_blockpos = false;
+    for (ci, command) in commands.iter().enumerate() {
+        let mut branch_chains = String::new();
+        for (bi, branch) in command.branches.iter().enumerate() {
+            let method = format!("branch_{ci}_{bi}");
+            for arg in &branch.arguments {
+                match arg.kind {
+                    crate::ir::CommandArgKind::Item => uses_item = true,
+                    crate::ir::CommandArgKind::Player => uses_player = true,
+                    crate::ir::CommandArgKind::BlockPos => uses_blockpos = true,
+                    _ => {}
+                }
+            }
+            if branch.action == crate::ir::CommandActionKind::GiveItem {
+                uses_player = true;
+            }
+            if branch.action == crate::ir::CommandActionKind::HealPlayer {
+                uses_player = true;
+            }
+            let mut chain = String::new();
+            if branch.arguments.is_empty() {
+                chain.push_str(&format!("Commands.literal(\"{}\").executes(ModCommands::{method})", escape_java_string(&branch.literal)));
+            } else {
+                let mut inner = String::new();
+                for (ai, arg) in branch.arguments.iter().enumerate().rev() {
+                    let type_expr = command_arg_type_expr(arg);
+                    let suggest = command_arg_suggest_expr(arg);
+                    let arg_head = format!(
+                        "Commands.argument(\"{}\", {type_expr}){suggest}",
+                        escape_java_string(&arg.name)
+                    );
+                    if ai == branch.arguments.len() - 1 {
+                        inner = format!("{arg_head}.executes(ModCommands::{method})");
+                    } else {
+                        inner = format!("{arg_head}.then({inner})");
+                    }
+                }
+                chain.push_str(&format!(
+                    "Commands.literal(\"{}\").then({inner})",
+                    escape_java_string(&branch.literal)
+                ));
+            }
+            branch_chains.push_str(&format!("\t\t\t.then({chain})\n"));
+            let handler = command_handler_java(command, bi, branch);
+            handlers.push_str(&format!(
+                "\tprivate static int {method}(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {{\n{handler}\n\t}}\n\n"
+            ));
+        }
+        root_chains.push_str(&format!(
+            "\t\tdispatcher.register(Commands.literal(\"{}\")\n\t\t\t.requires(Commands.hasPermission(CommandPermissionLevels.{}))\n{}\t\t);\n",
+            escape_java_string(&command.literal),
+            crate::command_tree::permission_java_const(command.permission),
+            branch_chains
+        ));
+    }
+    let mut extra_imports = String::new();
+    if uses_item {
+        extra_imports.push_str("import net.minecraft.commands.arguments.item.ItemArgument;\nimport net.minecraft.commands.arguments.item.ItemInput;\n");
+    }
+    if uses_blockpos {
+        extra_imports.push_str("import net.minecraft.commands.arguments.coordinates.BlockPosArgument;\nimport net.minecraft.core.BlockPos;\n");
+    }
+    if commands
+        .iter()
+        .any(|c| c.branches.iter().any(|b| b.arguments.iter().any(|a| !a.choices.is_empty())))
+    {
+        extra_imports.push_str("import net.minecraft.commands.suggestions.SuggestLiteralString;\n");
+    }
+    if uses_player {
+        extra_imports.push_str("import net.minecraft.server.level.ServerPlayer;\n");
+    }
+    if commands.iter().any(|c| c.branches.iter().any(|b| b.action == crate::ir::CommandActionKind::GiveItem)) {
+        extra_imports.push_str("import net.minecraft.core.registries.BuiltInRegistries;\nimport net.minecraft.resources.Identifier;\nimport net.minecraft.world.item.Item;\nimport net.minecraft.world.item.ItemStack;\n");
+    }
+    if commands.iter().any(|c| c.branches.iter().any(|b| b.arguments.iter().any(|a| a.kind == crate::ir::CommandArgKind::Player) || b.action == crate::ir::CommandActionKind::HealPlayer || b.action == crate::ir::CommandActionKind::GiveItem)) {
+        extra_imports.push_str("import net.minecraft.commands.arguments.EntityArgument;\n");
+    }
+    let _ = (uses_blockpos, uses_item);
+    format!(
+        "package {pkg}.registry;\n\n\
+import com.mojang.brigadier.CommandDispatcher;\n\
+import com.mojang.brigadier.context.CommandContext;\n\
+import com.mojang.brigadier.exceptions.CommandSyntaxException;\n\
+import net.minecraft.commands.CommandPermissionLevels;\n\
+import net.minecraft.commands.CommandSourceStack;\n\
+import net.minecraft.commands.Commands;\n\
+import net.minecraft.commands.arguments.StringArgument;\n\
+import net.minecraft.network.chat.Component;\n\
+{extra_imports}import {pkg}.{main};\n\
+import {pkg}.command.BlockiaCommandSupport;\n\n\
+/**\n* Sentence-built Brigadier commands generated by Blockia.\n*/\n\
+public final class ModCommands {{\n\
+\tprivate ModCommands() {{}}\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\n\
+\tpublic static void register(CommandDispatcher<CommandSourceStack> dispatcher) {{\n\
+{root_chains}\t\t{main}.LOGGER.info(\"Blockia commands: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\n\
+{handlers}}}\n",
+        entries = entries.join(", "),
+        root_chains = root_chains,
+        handlers = handlers
+    )
+}
+
+fn command_support_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    r#"package __PKG__.command;
+
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.Arrays;
+
+/**
+* Persian argument checks shared by generated Blockia commands.
+*/
+public final class BlockiaCommandSupport {
+	private BlockiaCommandSupport() {}
+
+	public static int integer(CommandContext<CommandSourceStack> ctx, String name, int min, int max) throws CommandSyntaxException {
+		String raw = StringArgument.getString(ctx, name);
+		try {
+			int value = Integer.parseInt(raw);
+			if (value >= min && value <= max) {
+				return value;
+			}
+		} catch (NumberFormatException ignored) {
+		}
+		throw new SimpleCommandExceptionType(Component.literal("عدد «" + name + "» باید بین " + min + " تا " + max + " باشه.")).create();
+	}
+
+	public static String choice(CommandContext<CommandSourceStack> ctx, String name, String... choices) throws CommandSyntaxException {
+		String raw = StringArgument.getString(ctx, name);
+		if (Arrays.asList(choices).contains(raw)) {
+			return raw;
+		}
+		throw new SimpleCommandExceptionType(Component.literal("برای «" + name + "» یکی از این‌ها رو بنویس: " + String.join("، ", choices))).create();
+	}
+
+	public static ServerPlayer player(CommandContext<CommandSourceStack> ctx, String name) throws CommandSyntaxException {
+		try {
+			return EntityArgument.getPlayer(ctx, name);
+		} catch (CommandSyntaxException err) {
+			throw new SimpleCommandExceptionType(Component.literal("بازیکن «" + name + "» پیدا نشد یا آنلاین نیست.")).create();
+		}
+	}
+}
+"#
+            .replace("__PKG__", &pkg)
 }
 
 #[cfg(test)]
@@ -7774,5 +8173,76 @@ mod tests {
         .unwrap();
         assert!(nb_main.contains("ModFluids.register();"));
         assert!(!nb_main.contains("ModFluidBlocks.register();"));
+    }
+
+    #[test]
+    fn command_project_matches_committed_golden_sources() {
+        let project = crate::fixture::command_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/command-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing command golden {path}"));
+            assert_eq!(&actual, bytes, "command golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn command_project_generates_brigadier_tree_and_persian_support() {
+        let project = crate::fixture::command_project();
+        let files = project_files(&project).expect("command files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let commands = get("src/main/java/com/blockia/firecraft/registry/ModCommands.java");
+        assert!(commands.contains("public final class ModCommands"));
+        assert!(commands.contains("firecraft:ember_cmd|literal:ember_cmd|perm:gamemasters|branches:5|args:8|actions:message,sum,heal_player,give_item,message"));
+        assert!(commands.contains("Commands.literal(\"ember_cmd\")"));
+        assert!(commands.contains(".requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))"));
+        assert!(commands.contains("Commands.literal(\"greet\")"));
+        assert!(commands.contains("Commands.argument(\"count\", StringArgument.word())"));
+        assert!(commands.contains(".suggests(SuggestLiteralString.suggestLiteral(\"ember\", \"spark\"))"));
+        assert!(commands.contains("import net.minecraft.commands.suggestions.SuggestLiteralString;"));
+        assert!(commands.contains("BlockiaCommandSupport.integer(ctx, \"count\", 1, 9)"));
+        assert!(commands.contains("BlockiaCommandSupport.choice(ctx, \"word\", new String[]{\"ember\", \"spark\"})"));
+        assert!(commands.contains("BlockiaCommandSupport.player(ctx, \"target\")"));
+        assert!(commands.contains("ItemArgument.getItem(ctx, \"stack\")"));
+        assert!(commands.contains("BlockPosArgument.getBlockPos(ctx, \"pos\")"));
+        assert!(commands.contains("final int result = arg_a + arg_b;"));
+        assert!(commands.contains("arg_target.setHealth(arg_target.getMaxHealth());"));
+        assert!(commands.contains("BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(\"firecraft\", \"ember_shard\"))"));
+        assert!(commands.contains("message = message.replace(\"{count}\", String.valueOf(arg_count));"));
+        assert!(commands.contains("message = message.replace(\"{word}\", arg_word);"));
+        assert!(commands.contains("Blockia commands:"));
+        let support = get("src/main/java/com/blockia/firecraft/command/BlockiaCommandSupport.java");
+        assert!(support.contains("public final class BlockiaCommandSupport"));
+        assert!(support.contains("عدد «"));
+        assert!(support.contains("یکی از این‌ها رو بنویس"));
+        assert!(support.contains("بازیکن «"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;"));
+        assert!(main.contains("CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ModCommands.register(dispatcher));"));
+        assert!(main.contains("import com.blockia.firecraft.registry.ModCommands;"));
+        let apis = get("BLOCKIA-APIS.md");
+        assert!(apis.contains("CommandRegistrationCallback"));
+        assert!(apis.contains("CommandPermissionLevels"));
+        assert!(apis.contains("StringArgument"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Plain slice stays free of command classes.
+        let plain = crate::fixture::slice_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(!plain_files
+            .keys()
+            .any(|k| k.contains("ModCommands") || k.contains("BlockiaCommandSupport")));
     }
 }

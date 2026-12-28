@@ -2720,6 +2720,23 @@ fn validate_particle(
     }
 }
 
+fn validate_command(project: &ModProject, command: &crate::ir::CommandNode, report: &mut ValidationReport) {
+    for problem in crate::command_tree::command_issues(project, command) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&command.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_crop(project: &ModProject, crop: &crate::ir::CropNode, report: &mut ValidationReport) {
     for problem in crate::crop::crop_issues(project, crop) {
         report.push(issue(
@@ -3136,6 +3153,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Machine(machine) => validate_machine(project, machine, &mut report),
             Node::Crop(crop) => validate_crop(project, crop, &mut report),
             Node::Fluid(fluid) => validate_fluid(project, fluid, &mut report),
+            Node::Command(command) => validate_command(project, command, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -7564,6 +7582,170 @@ mod tests {
         assert_eq!(bad.field.as_deref(), Some("viscosity"));
         bus.undo().expect("undo create fluid");
         assert!(bus.project().fluids().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn command_commands_validate_tree_permission_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, CommandFieldUpdate};
+        use crate::ir::{CommandActionKind, CommandBranch, CommandPermission};
+        let project = crate::fixture::command_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(report.errors.is_empty(), "command fixture errors: {:?}", report.errors);
+        assert!(report.warnings.is_empty(), "command fixture warnings: {:?}", report.warnings);
+        let before = crate::ir::canonical_json(&project);
+        let uuid = crate::fixture::fixed_command_uuid();
+        let mut bus = CommandBus::new(project.clone());
+        bus.apply(
+            Command::SetCommandField {
+                uuid: uuid.clone(),
+                update: CommandFieldUpdate::Permission(CommandPermission::Admins),
+            },
+            Actor::User,
+        )
+        .expect("set permission");
+        assert_eq!(
+            bus.project().command(&uuid).unwrap().permission,
+            CommandPermission::Admins
+        );
+        let bad = bus
+            .apply(
+                Command::SetCommandField {
+                    uuid: uuid.clone(),
+                    update: CommandFieldUpdate::Literal("give".to_string()),
+                },
+                Actor::User,
+            )
+            .expect_err("vanilla collision");
+        assert_eq!(bad.field.as_deref(), Some("literal"));
+        let bad_perm = bus
+            .apply(
+                Command::SetCommandField {
+                    uuid: uuid.clone(),
+                    update: CommandFieldUpdate::Permission(CommandPermission::All),
+                },
+                Actor::User,
+            )
+            .expect_err("unsafe permission with heal/give");
+        assert_eq!(bad_perm.field.as_deref(), Some("permission"));
+        let bad_branch = bus
+            .apply(
+                Command::SetCommandField {
+                    uuid: uuid.clone(),
+                    update: CommandFieldUpdate::Branches(vec![CommandBranch {
+                        literal: "Hello Bad".to_string(),
+                        arguments: vec![],
+                        action: CommandActionKind::Sum,
+                        text: String::new(),
+                    }]),
+                },
+                Actor::User,
+            )
+            .expect_err("bad branch literal");
+        assert_eq!(bad_branch.field.as_deref(), Some("branches[0].literal"));
+        let branches = vec![
+            CommandBranch {
+                literal: "ping".to_string(),
+                arguments: vec![],
+                action: CommandActionKind::Message,
+                text: "پنگ".to_string(),
+            },
+            CommandBranch {
+                literal: "sum2".to_string(),
+                arguments: vec![
+                    crate::ir::CommandArgument {
+                        name: "a".to_string(),
+                        kind: crate::ir::CommandArgKind::Integer,
+                        min: 1,
+                        max: 5,
+                        choices: vec![],
+                    },
+                    crate::ir::CommandArgument {
+                        name: "b".to_string(),
+                        kind: crate::ir::CommandArgKind::Integer,
+                        min: 1,
+                        max: 5,
+                        choices: vec![],
+                    },
+                ],
+                action: CommandActionKind::Sum,
+                text: String::new(),
+            },
+        ];
+        bus.apply(
+            Command::SetCommandField {
+                uuid: uuid.clone(),
+                update: CommandFieldUpdate::Branches(branches),
+            },
+            Actor::User,
+        )
+        .expect("set branches");
+        assert_eq!(bus.project().command(&uuid).unwrap().branches.len(), 2);
+        bus.apply(
+            Command::SetCommandField {
+                uuid: uuid.clone(),
+                update: CommandFieldUpdate::Permission(CommandPermission::All),
+            },
+            Actor::User,
+        )
+        .expect("all with message/sum only is warning");
+        let report = crate::validate::validate_project(bus.project());
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.code == "command.permission_open"));
+        while bus.can_undo() {
+            bus.undo().expect("undo command");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        let out = bus
+            .apply(
+                Command::CreateCommand {
+                    id: "firecraft:test_cmd".to_string(),
+                    name_fa: "دستور تست".to_string(),
+                    name_en: "Test Command".to_string(),
+                    literal: Some("test_cmd".to_string()),
+                },
+                Actor::User,
+            )
+            .expect("create command");
+        let cmd_uuid = out.created_nodes[0].clone();
+        let command = bus.project().command(&cmd_uuid).unwrap().clone();
+        assert_eq!(command.literal, "test_cmd");
+        assert_eq!(command.permission, CommandPermission::Gamemasters);
+        assert_eq!(command.branches.len(), 1);
+        assert_eq!(command.branches[0].literal, "hello");
+        assert_eq!(command.branches[0].action, CommandActionKind::Message);
+        let dup = bus
+            .apply(
+                Command::CreateCommand {
+                    id: "firecraft:test_cmd".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    literal: Some("test_cmd".to_string()),
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate command id");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        let vanilla = bus
+            .apply(
+                Command::CreateCommand {
+                    id: "firecraft:say_cmd".to_string(),
+                    name_fa: "بد".to_string(),
+                    name_en: "Bad".to_string(),
+                    literal: Some("say".to_string()),
+                },
+                Actor::User,
+            )
+            .expect_err("vanilla literal");
+        assert_eq!(vanilla.field.as_deref(), Some("literal"));
+        bus.undo().expect("undo create command");
+        assert!(bus.project().commands().is_empty());
         empty.nodes.clear();
     }
 }

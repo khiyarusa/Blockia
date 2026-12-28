@@ -1,0 +1,34 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cropsOk": true,
+  "fluidsOk": true,
+  "commandsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 61613,
+  "modCommandsClass": true,
+  "supportClass": true,
+  "mainClass": true,
+  "sourceOk": true,
+  "entriesOk": true,
+  "cleanCommandLog": true,
+  "commandEntries": [
+    "firecraft:ember_cmd|literal:ember_cmd|perm:gamemasters|branches:5|args:8|actions:message,sum,heal_player,give_item,message"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_cmd|literal:ember_cmd|perm:gamemasters|branches:5|args:8|actions:message,sum,heal_player,give_item,message"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "commandLogLine": "[13:16:33] [Worker-Main-1/INFO]: Blockia commands: firecraft:ember_cmd|literal:ember_cmd|perm:gamemasters|branches:5|args:8|actions:message,sum,heal_player,give_item,message"
+}

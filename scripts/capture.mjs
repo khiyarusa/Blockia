@@ -1014,6 +1014,58 @@ const scenarios = [
       const el = document.querySelector('[data-testid="fluid-limits"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage35-command-1280x800',
+    width: 1280,
+    height: 800,
+    command: true,
+    screen: 'commands',
+    select: 'firecraft:ember_cmd',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="command-completion-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage35-command-1024x640',
+    width: 1024,
+    height: 640,
+    command: true,
+    screen: 'commands',
+    select: 'firecraft:ember_cmd',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="command-completion-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage35-command-branches-1280x800',
+    width: 1280,
+    height: 800,
+    command: true,
+    screen: 'commands',
+    select: 'firecraft:ember_cmd',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="command-branches-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage35-command-branches-1024x640',
+    width: 1024,
+    height: 640,
+    command: true,
+    screen: 'commands',
+    select: 'firecraft:ember_cmd',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="command-branches-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -1042,6 +1094,7 @@ async function startServer(mode, port) {
   if (mode === 'machine') args.push('--machine-demo');
   if (mode === 'crop') args.push('--crop-demo');
   if (mode === 'fluid') args.push('--fluid-demo');
+  if (mode === 'command') args.push('--command-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -1117,7 +1170,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.command ? 'command' : s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;

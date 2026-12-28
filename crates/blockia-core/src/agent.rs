@@ -665,6 +665,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Machine(_) => "machines",
         Node::Crop(_) => "crops",
         Node::Fluid(_) => "fluids",
+        Node::Command(_) => "commands",
     }
 }
 
@@ -694,6 +695,7 @@ fn describe_node(node: &Node) -> String {
         Node::Machine(m) => format!("machine:{}", m.id),
         Node::Crop(c) => format!("crop:{}", c.id),
         Node::Fluid(f) => format!("fluid:{}", f.id),
+        Node::Command(c) => format!("command:{}", c.id),
     }
 }
 
@@ -1686,6 +1688,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "color": f.color, "viscosity": f.viscosity,
                 "frames": f.frames, "frameTicks": f.frame_ticks,
                 "bucketItem": f.bucket_item, "blockForm": f.block_form
+            }),
+            Node::Command(c) => json!({
+                "kind": "command", "uuid": c.uuid, "id": c.id, "nameFa": c.name_fa,
+                "literal": c.literal, "permission": c.permission,
+                "branches": c.branches.len(),
+                "args": c.branches.iter().map(|b| b.arguments.len()).sum::<usize>()
             }),
         };
         nodes.push(value);

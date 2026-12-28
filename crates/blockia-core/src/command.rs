@@ -374,6 +374,16 @@ pub enum FluidFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum CommandFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Literal(String),
+    Permission(crate::ir::CommandPermission),
+    Branches(Vec<crate::ir::CommandBranch>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -707,6 +717,20 @@ pub enum Command {
     /// Internal inverse patch: restore a fluid verbatim.
     RestoreFluidState {
         fluid: crate::ir::FluidNode,
+    },
+    CreateCommand {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        literal: Option<String>,
+    },
+    SetCommandField {
+        uuid: String,
+        update: CommandFieldUpdate,
+    },
+    /// Internal inverse patch: restore a command tree verbatim.
+    RestoreCommandState {
+        command: crate::ir::CommandNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1493,6 +1517,35 @@ impl Command {
                 label_fa: "مایع برگشت",
                 requires: vec!["fluid uuid matches"],
                 ensures: vec!["exact previous fluid restored"],
+            },
+            Command::CreateCommand { .. } => CommandSpec {
+                name_en: "CreateCommand",
+                label_fa: "دستور ساخته شد",
+                requires: vec![
+                    "valid registry-style id (namespace = mod id)",
+                    "unique literal without vanilla collision",
+                    "fa or en name",
+                ],
+                ensures: vec![
+                    "command node exists with a default message branch",
+                    "inverse deletes command",
+                ],
+            },
+            Command::SetCommandField { .. } => CommandSpec {
+                name_en: "SetCommandField",
+                label_fa: "تنظیم دستور عوض شد",
+                requires: vec![
+                    "command exists",
+                    "literal safe and unique, permission valid",
+                    "branches have unique literals, valid args and Persian-safe actions",
+                ],
+                ensures: vec!["command field updated", "inverse restores previous command"],
+            },
+            Command::RestoreCommandState { .. } => CommandSpec {
+                name_en: "RestoreCommandState",
+                label_fa: "دستور برگشت",
+                requires: vec!["command uuid matches"],
+                ensures: vec!["exact previous command tree restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2404,6 +2457,40 @@ impl Command {
             }
             Command::RestoreFluidState { fluid } => {
                 format!("مایع «{}» برگشت", fluid.display_name())
+            }
+            Command::CreateCommand {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("دستور «{name}» ساخته شد")
+            }
+            Command::SetCommandField { uuid, update } => {
+                let name = project
+                    .command(uuid)
+                    .map(|c| c.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    CommandFieldUpdate::NameFa(_) => "اسم فارسی",
+                    CommandFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    CommandFieldUpdate::Literal(_) => "کلمهٔ دستور",
+                    CommandFieldUpdate::Permission(_) => "سطح دسترسی",
+                    CommandFieldUpdate::Branches(_) => "شاخه‌ها و آرگومان‌ها",
+                };
+                format!("{field} دستور «{name}» عوض شد")
+            }
+            Command::RestoreCommandState { command } => {
+                format!("دستور «{}» برگشت", command.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

@@ -1,0 +1,193 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "treeOk": true,
+    "supportOk": true,
+    "mainOk": true,
+    "apisOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "titleFaOk": true,
+  "titleFaUndoOk": true,
+  "titleEnOk": true,
+  "literalOk": true,
+  "literalUndoOk": true,
+  "permissionOk": true,
+  "permissionUndoOk": true,
+  "branchLiteralOk": true,
+  "branchLiteralUndoOk": true,
+  "branchTextOk": true,
+  "branchTextUndoOk": true,
+  "argNameOk": true,
+  "argNameUndoOk": true,
+  "argKindOk": true,
+  "argKindUndoOk": true,
+  "argRangeOk": true,
+  "argRangeUndoOk": true,
+  "choicesOk": true,
+  "choicesUndoOk": true,
+  "addArgOk": true,
+  "addArgUndoOk": true,
+  "addBranchOk": true,
+  "addBranchUndoOk": true,
+  "rmBranchOk": true,
+  "rmBranchUndoOk": true,
+  "rmArgOk": true,
+  "rmArgUndoOk": true,
+  "uiVanillaOk": true,
+  "uiLiteralOk": true,
+  "uiPermOk": true,
+  "uiBranchDupOk": true,
+  "uiBranchActionOk": true,
+  "uiArgRangeOk": true,
+  "uiPlaceholderOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetCommandField",
+      "field": "literal",
+      "ok": true,
+      "gotField": "literal",
+      "msg": "کلمهٔ «give» اسم دستور خود بازیه و قاطی می‌شه؛ یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "literal",
+      "ok": true,
+      "gotField": "literal",
+      "msg": "کلمهٔ دستور فقط حرف کوچیک انگلیسی، عدد و _ می‌گیره و باید با حرف شروع بشه (حداکثر ۳۲ حرف)."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "permission",
+      "ok": true,
+      "gotField": "permission",
+      "msg": "این دستور سلامتی یا آیتم می‌ده؛ برای همه بازش نکن. حداقل «گرداننده» یا بالاتر انتخاب کن."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].literal",
+      "ok": true,
+      "gotField": "branches[0].literal",
+      "msg": "کلمهٔ شاخه هم فقط حرف کوچیک انگلیسی، عدد و _ می‌گیره و باید با حرف شروع بشه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[1].literal",
+      "ok": true,
+      "gotField": "branches[1].literal",
+      "msg": "شاخهٔ «greet» توی همین دستور دو بار تکرار شده؛ یه کلمهٔ دیگه بذار."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].arguments",
+      "ok": true,
+      "gotField": "branches[0].arguments",
+      "msg": "هر شاخه حداکثر ۶ آرگومان می‌گیره."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].arguments[0].name",
+      "ok": true,
+      "gotField": "branches[0].arguments[0].name",
+      "msg": "اسم آرگومان فقط حرف کوچیک انگلیسی، عدد و _ می‌گیره و باید با حرف شروع بشه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].arguments[0].min",
+      "ok": true,
+      "gotField": "branches[0].arguments[0].min",
+      "msg": "کمترین عدد آرگومان نباید از بیشترین بیشتر باشه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].arguments[0].choices",
+      "ok": true,
+      "gotField": "branches[0].arguments[0].choices",
+      "msg": "پیشنهاد تکمیل فقط برای آرگومان متنی (string) معنی داره."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].arguments[1].choices[0]",
+      "ok": true,
+      "gotField": "branches[0].arguments[1].choices[0]",
+      "msg": "پیشنهاد تکمیل باید فقط حرف انگلیسی، عدد، _ یا - باشه (بدون فاصله)."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].text",
+      "ok": true,
+      "gotField": "branches[0].text",
+      "msg": "متن پیام این شاخه خالیه؛ یه پیام کوتاه بنویس."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].text",
+      "ok": true,
+      "gotField": "branches[0].text",
+      "msg": "توی پیام {missing} نوشتی ولی آرگومانی با این اسم نداری؛ اسم آرگومان‌ها: count، word."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].action",
+      "ok": true,
+      "gotField": "branches[0].action",
+      "msg": "برای جمع کردن حداقل یه آرگومان عددی (integer) لازمه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].action",
+      "ok": true,
+      "gotField": "branches[0].action",
+      "msg": "برای پر کردن سلامتی یه آرگومان بازیکن (player) لازمه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].action",
+      "ok": true,
+      "gotField": "branches[0].action",
+      "msg": "برای دادن آیتم یه آرگومان بازیکن (player) لازمه."
+    },
+    {
+      "cmd": "SetCommandField",
+      "field": "branches[0].text",
+      "ok": true,
+      "gotField": "branches[0].text",
+      "msg": "آیتم «firecraft:no_such_item» پیدا نشد؛ یا شناسه‌اش غلطه یا هنوز توی پروژه نساختیش."
+    },
+    {
+      "cmd": "CreateCommand",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه دستور دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateCommand",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "شناسه باید با اسم مود تو شروع بشه: «firecraft:…»."
+    },
+    {
+      "cmd": "CreateCommand",
+      "field": "literal",
+      "ok": true,
+      "gotField": "literal",
+      "msg": "کلمهٔ «give» اسم دستور خود بازیه و قاطی می‌شه؛ یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateCommand",
+      "field": "literal",
+      "ok": true,
+      "gotField": "literal",
+      "msg": "دستور دیگه‌ای با کلمهٔ «ember_cmd» داری؛ کلمهٔ یکی رو عوض کن."
+    }
+  ]
+}

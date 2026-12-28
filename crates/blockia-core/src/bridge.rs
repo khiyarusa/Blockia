@@ -110,6 +110,9 @@ impl Bridge {
     pub fn new_fluid_demo() -> Self {
         Self::with_project(crate::fixture::fluid_project())
     }
+    pub fn new_command_demo() -> Self {
+        Self::with_project(crate::fixture::command_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -526,6 +529,13 @@ impl Bridge {
         for fluid in project.fluids() {
             fluid_preview.insert(fluid.uuid.clone(), crate::fluid::fluid_preview(fluid));
         }
+        let mut command_preview = std::collections::BTreeMap::new();
+        for command in project.commands() {
+            command_preview.insert(
+                command.uuid.clone(),
+                crate::command_tree::command_preview(command),
+            );
+        }
         Snapshot {
             project: project.clone(),
             revision: self.bus.revision(),
@@ -556,6 +566,7 @@ impl Bridge {
             machine_preview,
             crop_preview,
             fluid_preview,
+            command_preview,
             last_error: self.last_error.clone(),
         }
     }

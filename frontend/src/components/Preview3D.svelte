@@ -73,6 +73,13 @@
   let fluidBlockForm = true;
   let fluidBucket = '';
   let fluidWaveOffset = 0;
+  let commandActive = false;
+  let commandGroup: THREE.Group | null = null;
+  let commandFloaters: THREE.Mesh[] = [];
+  let commandLiteral = '';
+  let commandPermission = '';
+  let commandBranches = 0;
+  let commandArgs = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -286,6 +293,13 @@
     fluidBlockForm = true;
     fluidBucket = '';
     fluidWaveOffset = 0;
+    commandActive = false;
+    commandGroup = null;
+    commandFloaters = [];
+    commandLiteral = '';
+    commandPermission = '';
+    commandBranches = 0;
+    commandArgs = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -838,6 +852,76 @@
     return group;
   }
 
+  function buildCommandVisual(command: Extract<Node, { kind: 'command' }>): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.36, 1.46, 0.16, 36),
+      new THREE.MeshStandardMaterial({ color: 0x2c2938, roughness: 0.86, metalness: 0.12 })
+    );
+    base.position.y = 0.22;
+    base.receiveShadow = true;
+    group.add(base);
+    const consoleBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.92, 0.86),
+      new THREE.MeshStandardMaterial({ color: 0x322b46, roughness: 0.5, metalness: 0.35 })
+    );
+    consoleBody.position.y = 0.78;
+    consoleBody.castShadow = true;
+    group.add(consoleBody);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.28, 0.64),
+      new THREE.MeshStandardMaterial({
+        color: 0x120d22,
+        emissive: 0x9c7bff,
+        emissiveIntensity: 0.55,
+        roughness: 0.22,
+        metalness: 0.05
+      })
+    );
+    screen.position.set(0, 0.8, 0.44);
+    group.add(screen);
+    const promptMat = new THREE.MeshStandardMaterial({
+      color: 0xcdb7f5,
+      emissive: 0x9c7bff,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+      metalness: 0.1
+    });
+    const barCount = Math.min(5, Math.max(1, command.branches.length));
+    for (let i = 0; i < barCount; i += 1) {
+      const width = 0.36 + ((i * 37) % 60) / 100;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(width, 0.055, 0.03), promptMat);
+      bar.position.set(-0.42 + width * 0.5, 1.02 - i * 0.105, 0.46);
+      group.add(bar);
+    }
+    const floaters: THREE.Mesh[] = [];
+    const argCount = Math.min(6, Math.max(1, command.branches.reduce((sum: number, b: { arguments: unknown[] }) => sum + b.arguments.length, 0)));
+    const argMat = new THREE.MeshStandardMaterial({
+      color: 0xffd38a,
+      emissive: 0xffb454,
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+      metalness: 0.2
+    });
+    for (let i = 0; i < argCount; i += 1) {
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), argMat);
+      const angle = (i / argCount) * Math.PI * 2;
+      cube.position.set(Math.cos(angle) * 0.82, 1.5 + Math.sin(i * 1.3) * 0.08, Math.sin(angle) * 0.52);
+      cube.userData.phase = i * 1.37;
+      group.add(cube);
+      floaters.push(cube);
+    }
+    commandActive = true;
+    commandGroup = group;
+    commandFloaters = floaters;
+    commandLiteral = command.literal;
+    commandPermission = command.permission;
+    commandBranches = command.branches.length;
+    commandArgs = command.branches.reduce((sum: number, b: { arguments: unknown[] }) => sum + b.arguments.length, 0);
+    group.position.y = -0.04;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1119,6 +1203,17 @@
       if (accentLight) {
         accentLight.intensity = 1.3;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.color) ? node.color : '#6ed0ff');
+      }
+      return;
+    }
+
+    if (node.kind === 'command') {
+      const visual = buildCommandVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.3;
+        accentLight.color.set(0x9c7bff);
       }
       return;
     }
@@ -1680,6 +1775,14 @@
         waves: fluidWaves.length,
         wavePhase: Number(fluidWaveOffset.toFixed(3))
       }),
+      getCommandVisual: () => ({
+        active: commandActive,
+        literal: commandLiteral,
+        permission: commandPermission,
+        branches: commandBranches,
+        args: commandArgs,
+        floaters: commandFloaters.length
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1962,6 +2065,16 @@
           if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
         }
         fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
+      }
+      if (commandActive && commandGroup && commandFloaters.length > 0) {
+        for (let i = 0; i < commandFloaters.length; i += 1) {
+          const cube = commandFloaters[i];
+          const phase = (cube.userData.phase as number) || 0;
+          cube.position.y = 1.5 + Math.sin(elapsed * 1.6 + phase) * 0.09;
+          cube.rotation.y = elapsed * 0.9 + phase;
+          cube.rotation.x = elapsed * 0.5 + phase;
+        }
+        commandGroup.rotation.y = Math.sin(elapsed * 0.5) * 0.13;
       }
       if (guiActive && guiGroup) {
         guiGroup.position.y = 0.66 + Math.sin(elapsed * 1.4) * 0.04;

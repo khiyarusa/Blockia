@@ -2064,6 +2064,88 @@ impl FluidNode {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
+pub enum CommandPermission {
+    All,
+    Moderators,
+    Gamemasters,
+    Admins,
+    Owners,
+}
+
+impl CommandPermission {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CommandPermission::All => "all",
+            CommandPermission::Moderators => "moderators",
+            CommandPermission::Gamemasters => "gamemasters",
+            CommandPermission::Admins => "admins",
+            CommandPermission::Owners => "owners",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandArgKind {
+    Integer,
+    String,
+    Player,
+    Item,
+    BlockPos,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandActionKind {
+    Message,
+    Sum,
+    HealPlayer,
+    GiveItem,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandArgument {
+    pub name: String,
+    pub kind: CommandArgKind,
+    pub min: i32,
+    pub max: i32,
+    pub choices: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandBranch {
+    pub literal: String,
+    pub arguments: Vec<CommandArgument>,
+    pub action: CommandActionKind,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub literal: String,
+    pub permission: CommandPermission,
+    pub branches: Vec<CommandBranch>,
+}
+
+impl CommandNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
     Furnace,
     Crusher,
@@ -2245,6 +2327,7 @@ pub enum Node {
     Machine(MachineNode),
     Crop(CropNode),
     Fluid(FluidNode),
+    Command(CommandNode),
 }
 
 impl Node {
@@ -2274,6 +2357,7 @@ impl Node {
             Node::Machine(n) => &n.uuid,
             Node::Crop(n) => &n.uuid,
             Node::Fluid(n) => &n.uuid,
+            Node::Command(n) => &n.uuid,
         }
     }
 
@@ -2303,6 +2387,7 @@ impl Node {
             Node::Machine(n) => &n.id,
             Node::Crop(n) => &n.id,
             Node::Fluid(n) => &n.id,
+            Node::Command(n) => &n.id,
         }
     }
 
@@ -2332,6 +2417,7 @@ impl Node {
             Node::Machine(_) => "machine",
             Node::Crop(_) => "crop",
             Node::Fluid(_) => "fluid",
+            Node::Command(_) => "command",
         }
     }
 
@@ -2361,6 +2447,7 @@ impl Node {
             Node::Machine(_) => "ماشین",
             Node::Crop(_) => "گیاه",
             Node::Fluid(_) => "مایع",
+            Node::Command(_) => "دستور",
         }
     }
 
@@ -2402,6 +2489,7 @@ impl Node {
             Node::Machine(n) => n.display_name(),
             Node::Crop(n) => n.display_name(),
             Node::Fluid(n) => n.display_name(),
+            Node::Command(n) => n.display_name(),
         }
     }
 }
@@ -2808,6 +2896,30 @@ impl ModProject {
 
     pub fn fluid_by_id(&self, id: &str) -> Option<&FluidNode> {
         self.fluids().into_iter().find(|f| f.id == id)
+    }
+
+    pub fn command(&self, uuid: &str) -> Option<&CommandNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Command(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn commands(&self) -> Vec<&CommandNode> {
+        let mut out: Vec<&CommandNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Command(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.literal.cmp(&b.literal).then(a.id.cmp(&b.id)));
+        out
+    }
+
+    pub fn command_by_id(&self, id: &str) -> Option<&CommandNode> {
+        self.commands().into_iter().find(|c| c.id == id)
     }
 
     /// Block wired to this sound set, if any (view helper for codegen).

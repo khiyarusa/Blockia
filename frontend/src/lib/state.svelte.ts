@@ -27,6 +27,7 @@ export type ScreenName =
   | 'machines'
   | 'crops'
   | 'fluids'
+  | 'commands'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -113,6 +114,7 @@ class AppStore {
           'machines',
           'crops',
           'fluids',
+          'commands',
           'block',
           'painter',
           'recipe',
@@ -169,6 +171,7 @@ class AppStore {
       machine: 3.5,
       crop: 3.6,
       fluid: 3.7,
+      command: 3.8,
       texture: 8,
       lang_entry: 9
     };

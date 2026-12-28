@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'crop' | 'fluid' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'crop' | 'fluid' | 'command' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -44,6 +44,7 @@
     { id: 'machine', label: 'ماشین‌ها' },
     { id: 'crop', label: 'گیاه‌ها' },
     { id: 'fluid', label: 'مایع‌ها' },
+    { id: 'command', label: 'دستورها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -190,6 +191,7 @@
     if (node.kind === 'machine') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'crop') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'fluid') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'command') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -246,6 +248,8 @@
         return 'گیاه';
       case 'fluid':
         return 'مایع';
+      case 'command':
+        return 'دستور';
     }
   }
 
@@ -272,6 +276,7 @@
     else if (node.kind === 'machine') app.open('machines');
     else if (node.kind === 'crop') app.open('crops');
     else if (node.kind === 'fluid') app.open('fluids');
+    else if (node.kind === 'command') app.open('commands');
   }
 
   async function createQuickModel() {
@@ -544,6 +549,8 @@
               <Icon name="crop" size={22} />
             {:else if node.kind === 'fluid'}
               <Icon name="fluid" size={22} />
+            {:else if node.kind === 'command'}
+              <Icon name="command" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}
