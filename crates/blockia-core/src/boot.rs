@@ -1058,7 +1058,7 @@ pub fn run_boot_test(
                     &mut stdin,
                     &rx,
                     &mut log_lines,
-                    &format!("place feature {} 8 40 8", feature.id),
+                    &format!("place feature {} 0 40 0", feature.id),
                     Duration::from_secs(30),
                 )
                 .unwrap_or_default();

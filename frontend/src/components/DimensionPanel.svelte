@@ -466,8 +466,8 @@
             step="0.05"
             min="0"
             max="1"
-            value={ambientLightDraft}
-            onchange={(e) => commitNumber('ambientLight', (e.currentTarget as HTMLInputElement).value)}
+            bind:value={ambientLightDraft}
+            onchange={() => commitNumber('ambientLight', ambientLightDraft)}
             data-testid="dimension-ambient-light"
           />
           <span class="hint">۰ تاریک مثل غار، ۱ کاملاً روشن.</span>
@@ -525,8 +525,8 @@
             type="number"
             min="-64"
             max="0"
-            value={minYDraft}
-            onchange={(e) => commitNumber('minY', (e.currentTarget as HTMLInputElement).value)}
+            bind:value={minYDraft}
+            onchange={() => commitNumber('minY', minYDraft)}
             data-testid="dimension-min-y"
           />
           <span class="hint">بین ۱-۶۴ تا ۰.</span>
@@ -543,8 +543,8 @@
             step="16"
             min="16"
             max="384"
-            value={heightDraft}
-            onchange={(e) => commitNumber('height', (e.currentTarget as HTMLInputElement).value)}
+            bind:value={heightDraft}
+            onchange={() => commitNumber('height', heightDraft)}
             data-testid="dimension-height"
           />
           <span class="hint">مضرب ۱۶ و بین ۱۶ تا ۳۸۴.</span>
@@ -559,8 +559,8 @@
             class="input"
             type="number"
             min="1"
-            value={logicalHeightDraft}
-            onchange={(e) => commitNumber('logicalHeight', (e.currentTarget as HTMLInputElement).value)}
+            bind:value={logicalHeightDraft}
+            onchange={() => commitNumber('logicalHeight', logicalHeightDraft)}
             data-testid="dimension-logical-height"
           />
           <span class="hint">از صفر بیشتر و از ارتفاع کل کمتر یا مساوی.</span>
@@ -579,8 +579,8 @@
             step="0.1"
             min="0.1"
             max="16"
-            value={scaleDraft}
-            onchange={(e) => commitNumber('coordinateScale', (e.currentTarget as HTMLInputElement).value)}
+            bind:value={scaleDraft}
+            onchange={() => commitNumber('coordinateScale', scaleDraft)}
             data-testid="dimension-coordinate-scale"
           />
           <span class="hint">دنیای معمولی ۱، دوزخ ۸؛ بین ۰.۱ تا ۱۶.</span>
