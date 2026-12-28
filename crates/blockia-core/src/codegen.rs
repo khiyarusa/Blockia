@@ -6110,7 +6110,7 @@ __WRITES__
 "#;
     template
         .replace("__PKG__", &pkg)
-        .replace("__WRITES__", &writes.trim_end_matches('\n'))
+        .replace("__WRITES__", writes.trim_end_matches('\n'))
 }
 
 fn config_screen_java(project: &ModProject) -> String {
