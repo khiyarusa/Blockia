@@ -56,11 +56,17 @@ for v1 (Minecraft models are boxes; honesty over breadth).
 
 ## Sounds
 
-Import OGG (convert WAV/MP3 via bundled ffmpeg-free Rust decoder/encoder path
-or a pinned external tool recorded in docs/08 — decide in stage 30 with
-license check), trim/fade with waveform, volume/pitch defaults, `sounds.json`
-generation. No bundled Mojang sounds; starter sounds, if any, are synthesized
-or CC0 with provenance. Recording from microphone is optional and local-only.
+Stage 30 decision (details in docs/08): import **Ogg Vorbis directly** and
+copy the original bytes into the export; no audio converter is bundled
+(WAV/MP3 users convert externally with Audacity/ffmpeg, explained in Persian
+in the import card). Waveform comes from the browser's native Vorbis decoder
+with a deterministic Rust fallback; trim/fade are stored and applied in the
+preview (the exported OGG is unchanged), volume/pitch defaults go into
+`sounds.json`, subtitles into both lang files. The two fixture tones
+(`fixtures/ember_chime.ogg`, `fixtures/ember_whoosh.ogg`) are original CC0
+synthesized tones recorded in `fixtures/PROVENANCE.md`. No Mojang sounds;
+user imports record license/author/note provenance. Recording from
+microphone is optional and local-only.
 
 ## Icons and fonts
 

@@ -1,0 +1,11 @@
+{
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "entity.firecraft.ember_golem": "گولم اخگر",
+  "item.firecraft.ember_golem_spawn_egg": "تخم اسپاون گولم اخگر",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!",
+  "item.firecraft.music_disc_ember_chime": "دیسک موسیقی زنگ اخگر",
+  "jukebox_song.firecraft.ember_chime": "دیسک موسیقی زنگ اخگر",
+  "subtitles.firecraft.ember_chime": "صدای زنگ اخگر",
+  "subtitles.firecraft.ember_whoosh": "بلوک اخگر صدا می‌ده"
+}

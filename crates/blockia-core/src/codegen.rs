@@ -1141,6 +1141,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_particles {
         calls.push_str("\t\tModParticles.register();\n");
     }
+    let has_sounds = !project.sounds().is_empty();
+    if has_sounds {
+        calls.push_str("\t\tModSounds.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1170,6 +1174,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_particles {
         imports.push_str(&format!("import {pkg}.registry.ModParticles;\n"));
+    }
+    if has_sounds {
+        imports.push_str(&format!("import {pkg}.registry.ModSounds;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1616,6 +1623,17 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {egg_field} = register(\"{egg_path}\", new SpawnEggItem(new Item.Properties().spawns(ModEntities.{mob_field}).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{egg_path}\")))));\n"
         ));
     }
+    for sound in project.sounds() {
+        if !sound.music_disc {
+            continue;
+        }
+        let path = crate::sound::sound_path(sound);
+        let disc_path = format!("music_disc_{path}");
+        let field = upper_snake(&disc_path);
+        body.push_str(&format!(
+            "\tpublic static final Item {field} = register(\"{disc_path}\", new Item(new Item.Properties().stacksTo(1).jukeboxPlayable(ResourceKey.create(Registries.JUKEBOX_SONG, {main}.id(\"{path}\"))).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{disc_path}\")))));\n"
+        ));
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -1724,11 +1742,18 @@ fn block_class_java(project: &ModProject, block: &BlockNode) -> String {
     let path = block_path(block);
     let class = pascal_case(&path);
     let main = main_class(mod_id);
+    let sound_expr = match project.block_sound_wiring(&block.uuid) {
+        Some(sound) => format!(
+            "ResourceKey.create(Registries.BLOCK_SOUND_SET, {main}.id(\"{}\"))",
+            crate::sound::sound_path(sound)
+        ),
+        None => sound_type_const(&block.sound_group).to_string(),
+    };
     let mut props = format!(
         "BlockBehaviour.Properties.of().strength({}f, {}f).sound({}).mapColor({})",
         block.hardness,
         block.resistance,
-        sound_type_const(&block.sound_group),
+        sound_expr,
         map_color_const(&block.map_color)
     );
     if block.light > 0 {
@@ -2016,6 +2041,22 @@ fn item_model_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
             );
         }
     }
+    for sound in project.sounds() {
+        if !sound.music_disc {
+            continue;
+        }
+        let disc_path = format!("music_disc_{}", crate::sound::sound_path(sound));
+        let json = serde_json::json!({
+            "parent": "minecraft:item/generated",
+            "textures": {
+                "layer0": format!("{mod_id}:item/{disc_path}")
+            }
+        });
+        files.insert(
+            format!("assets/{mod_id}/models/item/{disc_path}.json"),
+            pretty_json(&json),
+        );
+    }
     files
 }
 
@@ -2296,6 +2337,17 @@ fn api_notes(project: &ModProject) -> String {
                 .to_string(),
         );
     }
+    if !project.sounds().is_empty() {
+        for api in [
+            "`assets/<mod>/sounds.json` + `assets/<mod>/sounds/<id>.ogg` — client sound events, subtitles, default volume/pitch",
+            "`net.minecraft.world.item.Item.Properties.jukeboxPlayable` — music disc item component bound to a data-driven jukebox song",
+            "`data/<mod>/jukebox_song/<id>.json` — 26.4.1 jukebox song metadata (sound_event, length_in_seconds, comparator_output)",
+            "`data/<mod>/block_sound_set/<id>.json` — 26.4.1 data-driven block break/place/step/hit/fall sound set",
+            "`net.minecraft.sounds.SoundEvent.createVariableRangeEvent` — custom sound events for mob ambient/hurt/death sounds",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if has_armor {
         for api in [
             "`net.minecraft.world.item.equipment.ArmorMaterial` — defense/toughness/knockback/equip-sound material",
@@ -2364,11 +2416,17 @@ fn java_double(v: f32) -> String {
     s
 }
 
-fn java_sound_expr(sound: &str) -> String {
+fn java_sound_expr(project: &ModProject, sound: &str) -> String {
     let (ns, path) = sound.split_once(':').unwrap_or(("minecraft", sound));
-    format!(
-        "BuiltInRegistries.SOUND_EVENT.getValue(Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\"))"
-    )
+    if project.sound_by_id(sound).is_some() {
+        format!(
+            "SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\"))"
+        )
+    } else {
+        format!(
+            "BuiltInRegistries.SOUND_EVENT.getValue(Identifier.fromNamespaceAndPath(\"{ns}\", \"{path}\"))"
+        )
+    }
 }
 
 fn mob_entity_java(project: &ModProject, mob: &MobNode) -> String {
@@ -2476,9 +2534,9 @@ public class {class} extends PathfinderMob {{\n\
         speed = java_double(mob.movement_speed),
         armor = java_double(mob.armor),
         knockback = java_double(mob.knockback_resistance),
-        ambient = java_sound_expr(&mob.ambient_sound),
-        hurt = java_sound_expr(&mob.hurt_sound),
-        death = java_sound_expr(&mob.death_sound),
+        ambient = java_sound_expr(project, &mob.ambient_sound),
+        hurt = java_sound_expr(project, &mob.hurt_sound),
+        death = java_sound_expr(project, &mob.death_sound),
         goal_method = goal_method,
         goal_imports = goal_imports,
     )
@@ -2923,6 +2981,75 @@ public final class ModParticles {{\n\
         main = main,
         entries = entries.join(", "),
         fields = fields
+    )
+}
+
+pub fn sound_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for sound in project.sounds() {
+        let path = crate::sound::sound_path(sound);
+        let bytes = crate::sound::sound_bytes(sound)?;
+        files.insert(format!("assets/{mod_id}/sounds/{path}.ogg"), bytes);
+        if sound.music_disc {
+            files.insert(
+                format!("data/{mod_id}/jukebox_song/{path}.json"),
+                pretty_json(&crate::sound::jukebox_song_json(sound)),
+            );
+            let disc_path = format!("music_disc_{path}");
+            files.insert(
+                format!("assets/{mod_id}/textures/item/{disc_path}.png"),
+                crate::texture::encode_png_rgba(16, 16, &crate::sound::disc_icon_pixels(sound))?,
+            );
+        }
+        if sound
+            .wire_block_uuid
+            .as_deref()
+            .is_some_and(|u| matches!(project.nodes.get(u), Some(Node::Block(_))))
+        {
+            files.insert(
+                format!("data/{mod_id}/block_sound_set/{path}.json"),
+                pretty_json(&crate::sound::block_sound_set_json(sound)),
+            );
+        }
+    }
+    if !project.sounds().is_empty() {
+        files.insert(
+            format!("assets/{mod_id}/sounds.json"),
+            pretty_json(&crate::sound::sounds_json(project)),
+        );
+    }
+    Ok(files)
+}
+
+fn mod_sounds_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let sounds = project.sounds();
+    let entries: Vec<String> = sounds
+        .iter()
+        .map(|s| format!("\"{}\"", crate::sound::sound_summary(project, s)))
+        .collect();
+    format!(
+        "package {pkg}.registry;\n\n\
+import {pkg}.{main};\n\n\
+/**\n\
+* Sound metadata summary generated by Blockia.\n\
+* Sound events are data-driven through assets/{mod_id}/sounds.json; no Java\n\
+* sound registry calls are required.\n\
+*/\n\
+public final class ModSounds {{\n\
+\tprivate ModSounds() {{}}\n\
+\tpublic static final String[] ENTRIES = {{{entries}}};\n\
+\tpublic static void register() {{\n\
+\t\t{main}.LOGGER.info(\"Blockia sounds: {{}}\", ENTRIES.length == 0 ? \"(none)\" : String.join(\";\", ENTRIES));\n\
+\t}}\n\
+}}\n",
+        pkg = pkg,
+        main = main,
+        mod_id = mod_id,
+        entries = entries.join(", "),
     )
 }
 
@@ -3671,6 +3798,15 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             );
         }
         for (path, bytes) in particle_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.sounds().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModSounds.java"),
+            mod_sounds_java(project).into_bytes(),
+        );
+        for (path, bytes) in sound_files(project)? {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -5133,5 +5269,132 @@ mod tests {
         assert!(spawns.contains("ENTRY_COUNT = 0"));
         assert!(spawns.contains("skipped: no biome in the selected dimension."));
         assert!(!spawns.contains("BiomeModifications.addSpawn("));
+    }
+
+    #[test]
+    fn sound_project_matches_committed_golden_sources() {
+        let project = crate::fixture::sound_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/sound-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing sound golden {path}"));
+            assert_eq!(&actual, bytes, "sound golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn sound_project_generates_sounds_json_disc_and_block_mob_wiring() {
+        let project = crate::fixture::sound_project();
+        let files = project_files(&project).expect("sound files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let sounds_json = get("src/main/resources/assets/firecraft/sounds.json");
+        let parsed: serde_json::Value = serde_json::from_str(&sounds_json).unwrap();
+        assert_eq!(
+            parsed["ember_chime"]["subtitle"],
+            "subtitles.firecraft.ember_chime"
+        );
+        assert_eq!(
+            parsed["ember_chime"]["sounds"][0]["name"],
+            "firecraft:ember_chime"
+        );
+        assert_eq!(parsed["ember_chime"]["sounds"][0]["stream"], true);
+        assert_eq!(parsed["ember_whoosh"]["sounds"][0]["volume"], 0.85);
+        assert_eq!(parsed["ember_whoosh"]["sounds"][0]["pitch"], 0.9);
+        assert!(
+            parsed["ember_whoosh"]["sounds"][0]
+                .get("category")
+                .is_none()
+        );
+        assert_eq!(
+            files
+                .get("src/main/resources/assets/firecraft/sounds/ember_chime.ogg")
+                .unwrap(),
+            include_bytes!("../../../fixtures/ember_chime.ogg")
+        );
+        assert_eq!(
+            files
+                .get("src/main/resources/assets/firecraft/sounds/ember_whoosh.ogg")
+                .unwrap(),
+            include_bytes!("../../../fixtures/ember_whoosh.ogg")
+        );
+        let song: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/data/firecraft/jukebox_song/ember_chime.json",
+        ))
+        .unwrap();
+        assert_eq!(song["sound_event"], "firecraft:ember_chime");
+        assert_eq!(song["comparator_output"], 11);
+        assert_eq!(
+            song["description"]["translate"],
+            "jukebox_song.firecraft.ember_chime"
+        );
+        assert!(song["length_in_seconds"].as_f64().unwrap() >= 0.59);
+        let bss: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/data/firecraft/block_sound_set/ember_whoosh.json",
+        ))
+        .unwrap();
+        assert_eq!(bss["break_sound"], "firecraft:ember_whoosh");
+        assert_eq!(bss["step_sound"], "firecraft:ember_whoosh");
+        assert!(
+            !files
+                .contains_key("src/main/resources/data/firecraft/block_sound_set/ember_chime.json")
+        );
+        let items = get("src/main/java/com/blockia/firecraft/registry/ModItems.java");
+        assert!(items.contains("public static final Item MUSIC_DISC_EMBER_CHIME"));
+        assert!(items.contains(".stacksTo(1).jukeboxPlayable(ResourceKey.create(Registries.JUKEBOX_SONG, FirecraftMod.id(\"ember_chime\")))"));
+        assert!(files.contains_key(
+            "src/main/resources/assets/firecraft/models/item/music_disc_ember_chime.json"
+        ));
+        assert!(files.contains_key(
+            "src/main/resources/assets/firecraft/textures/item/music_disc_ember_chime.png"
+        ));
+        assert!(!files.contains_key(
+            "src/main/resources/assets/firecraft/models/item/music_disc_ember_whoosh.json"
+        ));
+        let mod_sounds = get("src/main/java/com/blockia/firecraft/registry/ModSounds.java");
+        assert!(mod_sounds.contains("public final class ModSounds"));
+        assert!(mod_sounds.contains("Blockia sounds:"));
+        assert!(mod_sounds.contains("firecraft:ember_chime|category:record"));
+        assert!(mod_sounds.contains("disc:firecraft:music_disc_ember_chime(cmp:11)"));
+        assert!(mod_sounds.contains("block:firecraft:ember_block"));
+        assert!(mod_sounds.contains("mobs:firecraft:ember_golem"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModSounds.register();"));
+        let block = get("src/main/java/com/blockia/firecraft/block/EmberBlock.java");
+        assert!(block.contains(
+            "ResourceKey.create(Registries.BLOCK_SOUND_SET, FirecraftMod.id(\"ember_whoosh\"))"
+        ));
+        let mob = get("src/main/java/com/blockia/firecraft/entity/EmberGolem.java");
+        assert!(mob.contains("SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(\"firecraft\", \"ember_whoosh\"))"));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("subtitles.firecraft.ember_chime"));
+        assert!(fa.contains("صدای زنگ اخگر"));
+        assert!(fa.contains("jukebox_song.firecraft.ember_chime"));
+        assert!(fa.contains("دیسک موسیقی زنگ اخگر"));
+        assert!(fa.contains("item.firecraft.music_disc_ember_chime"));
+        assert!(en.contains("Ember chime rings"));
+        assert!(en.contains("Ember Chime Disc"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Other goldens stay free of sound artifacts.
+        let plain = crate::fixture::mob_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(
+            !plain_files
+                .keys()
+                .any(|k| k.contains("sounds") || k.contains("jukebox_song"))
+        );
     }
 }

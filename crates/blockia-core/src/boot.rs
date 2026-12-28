@@ -546,6 +546,7 @@ pub fn run_boot_test(
         let mut worldgen_ok = true;
         let mut enchantments_ok = true;
         let mut effects_ok = true;
+        let mut sounds_ok = true;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -1193,6 +1194,60 @@ pub fn run_boot_test(
                 }
             }
         }
+        // Sound harness: every music disc preset must resolve as a real item
+        // with its jukebox_playable component at runtime.
+        let mut disc_index = 0usize;
+        for sound in project.sounds() {
+            if !sound.music_disc {
+                continue;
+            }
+            let disc_id = crate::sound::disc_item_id(project, sound);
+            let tag = format!("blockia_disc_{disc_index}");
+            disc_index += 1;
+            let x = (coord % 7) * 2;
+            let z = ((coord / 7) % 7) * 2;
+            coord += 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} 100 {z} minecraft:stone"),
+                Duration::from_secs(30),
+            );
+            let response = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "summon item {x} 101 {z} {{Tags:[\"{tag}\"],Item:{{id:\"{disc_id}\",count:1}}}}"
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let mut data = String::new();
+            for _ in 0..5u32 {
+                data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get entity @e[tag={tag},limit=1] Item.id"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if data.contains(&disc_id) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+            if !response.contains("Summoned") || !data.contains(&disc_id) {
+                sounds_ok = false;
+                failures.push(format!(
+                    "{disc_id}: music disc failed ({} | {})",
+                    response.trim(),
+                    data.trim()
+                ));
+            }
+        }
         for id in &recipes {
             let response = send_command(
                 &mut stdin,
@@ -1259,6 +1314,7 @@ pub fn run_boot_test(
             && worldgen_ok
             && enchantments_ok
             && effects_ok
+            && sounds_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1293,6 +1349,9 @@ pub fn run_boot_test(
             if !effects_ok {
                 problems.push("افکت‌ها اعمال یا تیک نخوردن".to_string());
             }
+            if !sounds_ok {
+                problems.push("آیتم دیسک موسیقی یا صدای مود درست ساخته نشد".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -1317,6 +1376,7 @@ pub fn run_boot_test(
             worldgen_ok,
             enchantments_ok,
             effects_ok,
+            sounds_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

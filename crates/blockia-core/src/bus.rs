@@ -11,16 +11,16 @@ use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
     EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, ItemFieldUpdate,
     LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
-    ProjectMetaUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
     CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
     FoodProfileNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool, LootTableNode,
     MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node, ParticleNode,
-    Rarity, RecipeNode, RecipeType, SpawnGroup, StructureBlock, StructureNode, TagRegistry,
-    TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json, registry_path,
-    validate_registry_id,
+    Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup, StructureBlock,
+    StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier, canonical_json,
+    registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -974,6 +974,36 @@ fn validate_particle_core(project: &ModProject, particle: &ParticleNode) -> Resu
         ));
     }
     Ok(())
+}
+
+fn validate_sound_core(project: &ModProject, sound: &SoundNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::sound::sound_issues(project, sound)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_sound_update(sound: &mut SoundNode, update: &SoundFieldUpdate) {
+    match update {
+        SoundFieldUpdate::NameFa(v) => sound.name_fa = v.trim().to_string(),
+        SoundFieldUpdate::NameEn(v) => sound.name_en = v.trim().to_string(),
+        SoundFieldUpdate::Category(v) => sound.category = *v,
+        SoundFieldUpdate::SubtitleFa(v) => sound.subtitle_fa = v.trim().to_string(),
+        SoundFieldUpdate::SubtitleEn(v) => sound.subtitle_en = v.trim().to_string(),
+        SoundFieldUpdate::Volume(v) => sound.volume = *v,
+        SoundFieldUpdate::Pitch(v) => sound.pitch = *v,
+        SoundFieldUpdate::MusicDisc(v) => sound.music_disc = *v,
+        SoundFieldUpdate::DiscComparatorOutput(v) => sound.disc_comparator_output = *v,
+        SoundFieldUpdate::WireBlockUuid(v) => sound.wire_block_uuid = v.clone(),
+        SoundFieldUpdate::Provenance(v) => sound.provenance = v.clone(),
+    }
 }
 
 fn apply_particle_update(particle: &mut ParticleNode, update: &ParticleFieldUpdate) {
@@ -3024,6 +3054,192 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::ImportSound {
+            id,
+            name_fa,
+            name_en,
+            source_base64,
+            file_name,
+            category,
+            license,
+            author,
+            note,
+        } => {
+            unique_registry_id(project, "sound", &id, None)?;
+            require_mod_namespace(project, &id, "sound")?;
+            let bytes = crate::sound::decode_base64(&source_base64).map_err(|e| {
+                BusError::requires(
+                    "فایل صدا خونده نشد؛ دوباره انتخابش کن.",
+                    Some("sourceBase64"),
+                    format!("base64 decode failed: {e}"),
+                )
+            })?;
+            if bytes.len() > crate::sound::MAX_OGG_BYTES {
+                return Err(BusError::requires(
+                    "حجم فایل صدا از ۵۱۲ کیلوبایت بیشتره؛ یه فایل کوتاه‌تر وارد کن.",
+                    Some("sourceBase64"),
+                    format!("sound {} bytes exceeds cap", bytes.len()),
+                ));
+            }
+            if let Err(detail) = crate::sound::parse_ogg_vorbis(&bytes) {
+                return Err(BusError::requires(
+                    "فایل باید OGG وربیس باشه (مونو یا استریو، ۸ تا ۴۸ کیلوهرتز). WAV یا MP3 رو اول با Audacity یا ابزار دلخواهت به OGG تبدیل کن و بعد وارد کن.",
+                    Some("sourceBase64"),
+                    format!("not a valid ogg vorbis: {detail}"),
+                ));
+            }
+            let license = license
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "CC0-1.0".to_string());
+            let author = author
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "سازندهٔ مود".to_string());
+            let provenance = crate::ir::Provenance {
+                source: "imported".to_string(),
+                author,
+                license,
+                url: None,
+                date: "2026-12-28".to_string(),
+                note: note
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "فایل واردشده؛ مجوز توسط کاربر ثبت شد.".to_string()),
+            };
+            let file_name = if file_name.trim().is_empty() {
+                format!("{}.ogg", registry_path(&id).unwrap_or(&id))
+            } else {
+                file_name.trim().to_string()
+            };
+            let node = crate::sound::default_sound(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                category.unwrap_or(SoundCategory::Master),
+                &bytes,
+                file_name,
+                provenance,
+            );
+            validate_sound_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Sound(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::TrimSound {
+            uuid,
+            trim_start_ms,
+            trim_end_ms,
+            fade_in_ms,
+            fade_out_ms,
+        } => {
+            let Some(existing) = project.sound(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این صدا پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("sound {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            next.trim_start_ms = trim_start_ms;
+            next.trim_end_ms = trim_end_ms;
+            next.fade_in_ms = fade_in_ms;
+            next.fade_out_ms = fade_out_ms;
+            validate_sound_core(project, &next)?;
+            project
+                .nodes
+                .insert(uuid.clone(), Node::Sound(next.clone()));
+            let label_fa = format!("برش و محو صدای «{}» عوض شد", next.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::TrimSound {
+                    uuid,
+                    trim_start_ms: existing.trim_start_ms,
+                    trim_end_ms: existing.trim_end_ms,
+                    fade_in_ms: existing.fade_in_ms,
+                    fade_out_ms: existing.fade_out_ms,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetSoundField { uuid, update } => {
+            let Some(existing) = project.sound(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این صدا پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("sound {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let inverse_update = match &update {
+                SoundFieldUpdate::NameFa(_) => SoundFieldUpdate::NameFa(existing.name_fa.clone()),
+                SoundFieldUpdate::NameEn(_) => SoundFieldUpdate::NameEn(existing.name_en.clone()),
+                SoundFieldUpdate::Category(_) => SoundFieldUpdate::Category(existing.category),
+                SoundFieldUpdate::SubtitleFa(_) => {
+                    SoundFieldUpdate::SubtitleFa(existing.subtitle_fa.clone())
+                }
+                SoundFieldUpdate::SubtitleEn(_) => {
+                    SoundFieldUpdate::SubtitleEn(existing.subtitle_en.clone())
+                }
+                SoundFieldUpdate::Volume(_) => SoundFieldUpdate::Volume(existing.volume),
+                SoundFieldUpdate::Pitch(_) => SoundFieldUpdate::Pitch(existing.pitch),
+                SoundFieldUpdate::MusicDisc(_) => SoundFieldUpdate::MusicDisc(existing.music_disc),
+                SoundFieldUpdate::DiscComparatorOutput(_) => {
+                    SoundFieldUpdate::DiscComparatorOutput(existing.disc_comparator_output)
+                }
+                SoundFieldUpdate::WireBlockUuid(_) => {
+                    SoundFieldUpdate::WireBlockUuid(existing.wire_block_uuid.clone())
+                }
+                SoundFieldUpdate::Provenance(_) => {
+                    SoundFieldUpdate::Provenance(existing.provenance.clone())
+                }
+            };
+            let mut next = existing.clone();
+            apply_sound_update(&mut next, &update);
+            validate_sound_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Sound(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::SetSoundField {
+                    uuid,
+                    update: inverse_update,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreSoundState { sound } => {
+            let existing = project.sound(&sound.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreSoundState { sound: old },
+                None => Command::DeleteNode {
+                    uuid: sound.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(sound.uuid.clone(), Node::Sound(sound.clone()));
+            let label_fa = format!("صدای «{}» برگشت", sound.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3317,6 +3533,7 @@ fn apply_step_inner(
                 Node::Enchantment(_) => "enchantment",
                 Node::Effect(_) => "effect",
                 Node::Particle(_) => "particle",
+                Node::Sound(_) => "sound",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3347,6 +3564,7 @@ fn apply_step_inner(
                 Node::Enchantment(n) => n.id = new_id.clone(),
                 Node::Effect(n) => n.id = new_id.clone(),
                 Node::Particle(n) => n.id = new_id.clone(),
+                Node::Sound(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

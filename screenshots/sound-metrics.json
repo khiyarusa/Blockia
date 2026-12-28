@@ -1,0 +1,107 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "oggEqual": true,
+    "soundsJsonSchemaOk": true,
+    "songOk": true,
+    "bssOk": true,
+    "discFilesOk": true,
+    "javaOk": true,
+    "langOk": true,
+    "apisOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "barCount": 48,
+  "decodedOk": true,
+  "humanCopy": true,
+  "whooshTrimOk": true,
+  "trimEditOk": true,
+  "trimUndoOk": true,
+  "playbackOk": true,
+  "playMid": {
+    "playing": "true",
+    "count": 1,
+    "mode": "webaudio",
+    "head": 180
+  },
+  "playEnd": {
+    "playing": "false",
+    "count": 1,
+    "head": 260
+  },
+  "volOk": true,
+  "volUndoOk": true,
+  "pitchOk": true,
+  "pitchUndoOk": true,
+  "catOk": true,
+  "catUndoOk": true,
+  "subOk": true,
+  "subUndoOk": true,
+  "cmpOk": true,
+  "cmpUndoOk": true,
+  "discToggleOk": true,
+  "dupWiringOk": true,
+  "blockWireOk": true,
+  "mobWireOk": true,
+  "provenanceEditOk": true,
+  "uiRejectOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "TrimSound",
+      "field": "trimEndMs",
+      "ok": true,
+      "gotField": "trimEndMs",
+      "msg": "نقطهٔ پایان برش باید بعد از نقطهٔ شروع باشه."
+    },
+    {
+      "cmd": "TrimSound",
+      "field": "fadeInMs",
+      "ok": true,
+      "gotField": "fadeInMs",
+      "msg": "مجموع محو شدن اول و آخر نباید از طول بخش انتخاب‌شده بیشتر باشه."
+    },
+    {
+      "cmd": "SetSoundField",
+      "field": "volume",
+      "ok": true,
+      "gotField": "volume",
+      "msg": "صدای پیش‌فرض باید بین ۰ تا ۱ باشه (۱ یعنی کامل)."
+    },
+    {
+      "cmd": "SetSoundField",
+      "field": "pitch",
+      "ok": true,
+      "gotField": "pitch",
+      "msg": "زیر و بمی صدا باید بین ۰٫۵ تا ۲ باشه (۱ یعنی طبیعی)."
+    },
+    {
+      "cmd": "SetSoundField",
+      "field": "discComparatorOutput",
+      "ok": true,
+      "gotField": "discComparatorOutput",
+      "msg": "خروجی مقایسه‌گر دیسک باید بین ۱ تا ۱۵ باشه."
+    },
+    {
+      "cmd": "SetSoundField",
+      "field": "wireBlockUuid",
+      "ok": true,
+      "gotField": "wireBlockUuid",
+      "msg": "بلوکی که برای اتصال صدا انتخاب شده پیدا نشد؛ شاید حذف شده. یه بلوک تازه انتخاب کن."
+    },
+    {
+      "cmd": "SetSoundField",
+      "field": "wireBlockUuid",
+      "ok": true,
+      "gotField": "wireBlockUuid",
+      "msg": "بلوکی که برای اتصال صدا انتخاب شده پیدا نشد؛ شاید حذف شده. یه بلوک تازه انتخاب کن."
+    }
+  ],
+  "badImportOk": true,
+  "importOk": true,
+  "importUndoOk": true,
+  "dupImportOk": true
+}

@@ -660,6 +660,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Enchantment(_) => "enchantments",
         Node::Effect(_) => "effects",
         Node::Particle(_) => "particles",
+        Node::Sound(_) => "sounds",
     }
 }
 
@@ -684,6 +685,7 @@ fn describe_node(node: &Node) -> String {
         Node::Enchantment(e) => format!("enchantment:{}", e.id),
         Node::Effect(e) => format!("effect:{}", e.id),
         Node::Particle(p) => format!("particle:{}", p.id),
+        Node::Sound(s) => format!("sound:{}", s.id),
     }
 }
 
@@ -1642,6 +1644,13 @@ fn project_context(bridge: &Bridge) -> String {
                 "motion": p.motion, "color": p.color, "frameCount": p.frame_count,
                 "frameTicks": p.frame_ticks, "speed": p.speed,
                 "emitterKind": p.emitter_kind, "emitterTargetUuid": p.emitter_target_uuid
+            }),
+            Node::Sound(s) => json!({
+                "kind": "sound", "uuid": s.uuid, "id": s.id, "nameFa": s.name_fa,
+                "category": s.category, "durationMs": s.duration_ms,
+                "sampleRate": s.sample_rate, "channels": s.channels,
+                "volume": s.volume, "pitch": s.pitch, "musicDisc": s.music_disc,
+                "wiredBlockUuid": s.wire_block_uuid
             }),
         };
         nodes.push(value);

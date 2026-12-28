@@ -9,6 +9,7 @@ import type { HistoryItem } from "./HistoryItem";
 import type { LangReport } from "./LangReport";
 import type { ModProject } from "./ModProject";
 import type { ParticlePreview } from "./ParticlePreview";
+import type { SoundPreview } from "./SoundPreview";
 import type { SpawnPreview } from "./SpawnPreview";
 import type { ValidationReport } from "./ValidationReport";
 
@@ -60,4 +61,8 @@ enchantCurves: { [key in string]: Array<EnchantCostPoint> },
 /**
  * Derived particle frame previews and timing per particle uuid (view only).
  */
-particlePreview: { [key in string]: ParticlePreview }, lastError: BusError | null, };
+particlePreview: { [key in string]: ParticlePreview }, 
+/**
+ * Derived sound waveform/trim/disc/wiring preview per sound uuid (view only).
+ */
+soundPreview: { [key in string]: SoundPreview }, lastError: BusError | null, };

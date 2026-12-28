@@ -116,6 +116,7 @@ pub fn export_dir_kind(path: &str) -> &'static str {
     match path.rsplit('.').next().unwrap_or("") {
         "java" => "java",
         "png" => "texture",
+        "ogg" => "sound",
         "json" => "json",
         "gradle" | "properties" | "jar" => "gradle",
         "bat" | "sh" => "script",

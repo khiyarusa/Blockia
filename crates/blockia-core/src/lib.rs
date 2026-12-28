@@ -28,6 +28,7 @@ pub mod loot;
 pub mod particle;
 pub mod project_io;
 pub mod search;
+pub mod sound;
 pub mod spawn;
 pub mod suggest;
 pub mod texture;

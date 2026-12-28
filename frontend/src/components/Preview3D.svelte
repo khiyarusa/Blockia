@@ -37,6 +37,9 @@
   let particleEmitterFrameTicks = 1;
   let particleEmitterFrame = 0;
   let particleEmitterAge = 0;
+  let soundBars: THREE.Mesh[] = [];
+  let soundActive = false;
+  let soundCategory = 'master';
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -214,6 +217,9 @@
     particleEmitterActive = false;
     particleEmitterFrame = 0;
     particleEmitterAge = 0;
+    soundBars = [];
+    soundActive = false;
+    soundCategory = 'master';
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -342,6 +348,95 @@
     baseRing.position.y = 0.22;
     baseRing.receiveShadow = true;
     group.add(baseRing);
+    return group;
+  }
+
+  function soundAccentColor(category: string): string {
+    switch (category) {
+      case 'record':
+      case 'music':
+        return '#ffb454';
+      case 'block':
+        return '#be966e';
+      case 'hostile':
+        return '#e66050';
+      case 'neutral':
+      case 'ambient':
+        return '#7ac480';
+      case 'weather':
+        return '#82b4ff';
+      case 'player':
+      case 'voice':
+        return '#d6a0ff';
+      default:
+        return '#dcdce4';
+    }
+  }
+
+  function buildSoundVisual(sound: Extract<Node, { kind: 'sound' }>): THREE.Group {
+    const group = new THREE.Group();
+    const accent = soundAccentColor(sound.category);
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.02, 1.02, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1a202b, roughness: 0.34, metalness: 0.55 })
+    );
+    disc.rotation.x = Math.PI / 2;
+    disc.position.y = 0.72;
+    disc.castShadow = true;
+    group.add(disc);
+    const label = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.095, 36),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(accent),
+        emissive: new THREE.Color(accent),
+        emissiveIntensity: 0.35,
+        roughness: 0.4,
+        metalness: 0.2
+      })
+    );
+    label.rotation.x = Math.PI / 2;
+    label.position.y = 0.72;
+    group.add(label);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.022, 10, 64),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(accent), transparent: true, opacity: 0.7 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 0.72;
+    group.add(halo);
+    const preview = app.snapshot?.soundPreview?.[sound.uuid];
+    const wave = preview?.waveform ?? [];
+    const barMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(accent),
+      transparent: true,
+      opacity: 0.88
+    });
+    const bars: THREE.Mesh[] = [];
+    const count = 18;
+    for (let i = 0; i < count; i += 1) {
+      const w = wave.length ? wave[Math.floor((i / count) * wave.length)] : 0.35 + 0.3 * Math.abs(Math.sin(i * 1.3));
+      const h = 0.18 + Math.max(0.1, w) * 0.72;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.075, h, 0.075), barMat);
+      const angle = (i / count) * Math.PI * 2;
+      bar.position.set(Math.cos(angle) * 1.46, 0.72, Math.sin(angle) * 1.46);
+      bar.userData.baseY = 0.72;
+      bar.userData.baseH = h;
+      bar.castShadow = true;
+      group.add(bar);
+      bars.push(bar);
+    }
+    soundBars = bars;
+    soundActive = true;
+    soundCategory = sound.category;
+    group.scale.setScalar(0.78);
+    group.position.y = 0.1;
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.88, 1.04, 0.12, 40),
+      new THREE.MeshStandardMaterial({ color: 0x121821, roughness: 0.62, metalness: 0.32 })
+    );
+    base.position.y = 0.28;
+    base.receiveShadow = true;
+    group.add(base);
     return group;
   }
 
@@ -496,7 +591,9 @@
                       ? `${node.color}:${node.category}:${node.tickAction}`
                       : node?.kind === 'particle'
                         ? `${node.color}:${node.motion}:${node.frameCount}:${node.frameTicks}:${node.speed}:${node.emitterKind}:${node.emitterTargetUuid}`
-                        : '';
+                        : node?.kind === 'sound'
+                          ? `${node.category}:${node.durationMs}:${node.volume}:${node.pitch}:${node.musicDisc}`
+                          : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -565,6 +662,17 @@
       if (accentLight) {
         accentLight.intensity = 1.4;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.color) ? node.color : '#ff8a3c');
+      }
+      return;
+    }
+
+    if (node.kind === 'sound') {
+      const visual = buildSoundVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.15;
+        accentLight.color.set(soundAccentColor(node.category));
       }
       return;
     }
@@ -1086,6 +1194,11 @@
         ageTicks: Math.floor(particleEmitterAge),
         particles: particleEmitterNodes.length
       }),
+      getSoundVisual: () => ({
+        active: soundActive,
+        category: soundCategory,
+        bars: soundBars.length
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1308,6 +1421,16 @@
           const scale = 0.7 + 0.4 * Math.sin(phase * Math.PI);
           m.scale.setScalar(scale);
           (m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - phase * 0.75);
+        }
+      }
+      if (soundActive && soundBars.length > 0) {
+        for (let i = 0; i < soundBars.length; i += 1) {
+          const bar = soundBars[i];
+          const baseH = (bar.userData.baseH as number) || 0.3;
+          const baseY = (bar.userData.baseY as number) || 0.72;
+          const pulse = 0.55 + 0.45 * Math.abs(Math.sin(elapsed * 2.4 + i * 0.55));
+          bar.scale.y = 0.55 + pulse * 0.75;
+          bar.position.y = baseY + (baseH * (bar.scale.y - 1)) * 0.5;
         }
       }
       if (pedestalRing) {

@@ -1,0 +1,8 @@
+{
+  "comparator_output": 11,
+  "description": {
+    "translate": "jukebox_song.firecraft.ember_chime"
+  },
+  "length_in_seconds": 0.6,
+  "sound_event": "firecraft:ember_chime"
+}

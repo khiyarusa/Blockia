@@ -1896,6 +1896,104 @@ impl ParticleNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundCategory {
+    Master,
+    Music,
+    Record,
+    Weather,
+    Block,
+    Hostile,
+    Neutral,
+    Player,
+    Ambient,
+    Voice,
+}
+
+impl SoundCategory {
+    pub const ALL: [SoundCategory; 10] = [
+        SoundCategory::Master,
+        SoundCategory::Music,
+        SoundCategory::Record,
+        SoundCategory::Weather,
+        SoundCategory::Block,
+        SoundCategory::Hostile,
+        SoundCategory::Neutral,
+        SoundCategory::Player,
+        SoundCategory::Ambient,
+        SoundCategory::Voice,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            SoundCategory::Master => "کلی (Master)",
+            SoundCategory::Music => "موسیقی (Music)",
+            SoundCategory::Record => "گرامافون/دیسک (Record)",
+            SoundCategory::Weather => "آب‌وهوا (Weather)",
+            SoundCategory::Block => "بلوک‌ها (Block)",
+            SoundCategory::Hostile => "موجودهای خطرناک (Hostile)",
+            SoundCategory::Neutral => "موجودهای آرام (Neutral)",
+            SoundCategory::Player => "بازیکن (Player)",
+            SoundCategory::Ambient => "محیطی (Ambient)",
+            SoundCategory::Voice => "صدا/گفتار (Voice)",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            SoundCategory::Master => "master",
+            SoundCategory::Music => "music",
+            SoundCategory::Record => "record",
+            SoundCategory::Weather => "weather",
+            SoundCategory::Block => "block",
+            SoundCategory::Hostile => "hostile",
+            SoundCategory::Neutral => "neutral",
+            SoundCategory::Player => "player",
+            SoundCategory::Ambient => "ambient",
+            SoundCategory::Voice => "voice",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub category: SoundCategory,
+    pub ogg_file_name: String,
+    pub ogg_base64: String,
+    pub sample_rate: u32,
+    pub channels: u8,
+    pub duration_ms: u32,
+    pub trim_start_ms: u32,
+    pub trim_end_ms: u32,
+    pub fade_in_ms: u32,
+    pub fade_out_ms: u32,
+    pub volume: f32,
+    pub pitch: f32,
+    pub subtitle_fa: String,
+    pub subtitle_en: String,
+    pub provenance: Provenance,
+    pub music_disc: bool,
+    pub disc_comparator_output: u8,
+    pub wire_block_uuid: Option<NodeId>,
+}
+
+impl SoundNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn trimmed_ms(&self) -> u32 {
+        self.trim_end_ms.saturating_sub(self.trim_start_ms)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LangEntryNode {
@@ -1927,6 +2025,7 @@ pub enum Node {
     Enchantment(EnchantmentNode),
     Effect(EffectNode),
     Particle(ParticleNode),
+    Sound(SoundNode),
 }
 
 impl Node {
@@ -1951,6 +2050,7 @@ impl Node {
             Node::Enchantment(n) => &n.uuid,
             Node::Effect(n) => &n.uuid,
             Node::Particle(n) => &n.uuid,
+            Node::Sound(n) => &n.uuid,
         }
     }
 
@@ -1975,6 +2075,7 @@ impl Node {
             Node::Enchantment(n) => &n.id,
             Node::Effect(n) => &n.id,
             Node::Particle(n) => &n.id,
+            Node::Sound(n) => &n.id,
         }
     }
 
@@ -1999,6 +2100,7 @@ impl Node {
             Node::Enchantment(_) => "enchantment",
             Node::Effect(_) => "effect",
             Node::Particle(_) => "particle",
+            Node::Sound(_) => "sound",
         }
     }
 
@@ -2023,6 +2125,7 @@ impl Node {
             Node::Enchantment(_) => "طلسم",
             Node::Effect(_) => "افکت",
             Node::Particle(_) => "ذره",
+            Node::Sound(_) => "صدا",
         }
     }
 
@@ -2059,6 +2162,7 @@ impl Node {
             Node::Enchantment(n) => n.display_name(),
             Node::Effect(n) => n.display_name(),
             Node::Particle(n) => n.display_name(),
+            Node::Sound(n) => n.display_name(),
         }
     }
 }
@@ -2347,6 +2451,37 @@ impl ModProject {
         self.particles().into_iter().find(|p| p.id == id)
     }
 
+    pub fn sound(&self, uuid: &str) -> Option<&SoundNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Sound(s)) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn sounds(&self) -> Vec<&SoundNode> {
+        let mut out: Vec<&SoundNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Sound(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn sound_by_id(&self, id: &str) -> Option<&SoundNode> {
+        self.sounds().into_iter().find(|s| s.id == id)
+    }
+
+    /// Block wired to this sound set, if any (view helper for codegen).
+    pub fn block_sound_wiring(&self, block_uuid: &str) -> Option<&SoundNode> {
+        self.sounds()
+            .into_iter()
+            .find(|s| s.wire_block_uuid.as_deref() == Some(block_uuid))
+    }
+
     pub fn spawn_egg_item_ids(&self) -> Vec<String> {
         self.mobs().into_iter().map(|m| m.spawn_egg_id()).collect()
     }
@@ -2544,6 +2679,42 @@ impl ModProject {
                             format!("particle.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (p.name_fa.clone(), p.name_en.clone()),
                         );
+                    }
+                }
+                Node::Sound(s) => {
+                    if let Some(path) = registry_path(&s.id) {
+                        let dot = path.replace('/', ".");
+                        map.insert(
+                            format!("subtitles.{}.{}", self.meta.mod_id, dot),
+                            (
+                                if s.subtitle_fa.trim().is_empty() {
+                                    s.name_fa.clone()
+                                } else {
+                                    s.subtitle_fa.clone()
+                                },
+                                if s.subtitle_en.trim().is_empty() {
+                                    s.name_en.clone()
+                                } else {
+                                    s.subtitle_en.clone()
+                                },
+                            ),
+                        );
+                        if s.music_disc {
+                            map.insert(
+                                format!("jukebox_song.{}.{}", self.meta.mod_id, dot),
+                                (
+                                    format!("دیسک موسیقی {}", s.name_fa),
+                                    format!("{} Disc", s.name_en),
+                                ),
+                            );
+                            map.insert(
+                                format!("item.{}.music_disc_{}", self.meta.mod_id, dot),
+                                (
+                                    format!("دیسک موسیقی {}", s.name_fa),
+                                    format!("{} Disc", s.name_en),
+                                ),
+                            );
+                        }
                     }
                 }
                 _ => {}

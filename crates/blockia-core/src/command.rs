@@ -315,6 +315,22 @@ pub enum ParticleFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum SoundFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Category(crate::ir::SoundCategory),
+    SubtitleFa(String),
+    SubtitleEn(String),
+    Volume(f32),
+    Pitch(f32),
+    MusicDisc(bool),
+    DiscComparatorOutput(u8),
+    WireBlockUuid(Option<String>),
+    Provenance(crate::ir::Provenance),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -536,6 +552,34 @@ pub enum Command {
     /// Internal inverse patch: restore a particle verbatim.
     RestoreParticleState {
         particle: crate::ir::ParticleNode,
+    },
+    /// Import an Ogg Vorbis file (base64) as a sound node with license record.
+    ImportSound {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        source_base64: String,
+        file_name: String,
+        category: Option<crate::ir::SoundCategory>,
+        license: Option<String>,
+        author: Option<String>,
+        note: Option<String>,
+    },
+    /// Set the trim window and fade in/out of a sound in one atomic edit.
+    TrimSound {
+        uuid: String,
+        trim_start_ms: u32,
+        trim_end_ms: u32,
+        fade_in_ms: u32,
+        fade_out_ms: u32,
+    },
+    SetSoundField {
+        uuid: String,
+        update: SoundFieldUpdate,
+    },
+    /// Internal inverse patch: restore a sound verbatim.
+    RestoreSoundState {
+        sound: crate::ir::SoundNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1143,6 +1187,49 @@ impl Command {
                 label_fa: "ذره برگشت",
                 requires: vec!["particle uuid matches"],
                 ensures: vec!["exact previous particle restored"],
+            },
+            Command::ImportSound { .. } => CommandSpec {
+                name_en: "ImportSound",
+                label_fa: "صدا وارد شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique sound id",
+                    "valid Ogg Vorbis base64 under 512 KiB, mono/stereo 8-48 kHz, 50ms-30s",
+                    "license and author recorded",
+                ],
+                ensures: vec![
+                    "sound node exists with header metadata and trim window",
+                    "inverse deletes sound",
+                ],
+            },
+            Command::TrimSound { .. } => CommandSpec {
+                name_en: "TrimSound",
+                label_fa: "برش و محو صدا عوض شد",
+                requires: vec![
+                    "sound exists",
+                    "trim start < end <= duration, at least 50ms",
+                    "fade in + fade out <= trimmed length",
+                ],
+                ensures: vec![
+                    "trim and fade updated",
+                    "inverse restores previous trim/fade",
+                ],
+            },
+            Command::SetSoundField { .. } => CommandSpec {
+                name_en: "SetSoundField",
+                label_fa: "تنظیم صدا عوض شد",
+                requires: vec![
+                    "sound exists",
+                    "volume 0..1, pitch 0.5..2",
+                    "disc comparator 1..15, wired block resolves",
+                ],
+                ensures: vec!["sound field updated", "inverse restores previous value"],
+            },
+            Command::RestoreSoundState { .. } => CommandSpec {
+                name_en: "RestoreSoundState",
+                label_fa: "صدا برگشت",
+                requires: vec!["sound uuid matches"],
+                ensures: vec!["exact previous sound restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -1838,6 +1925,53 @@ impl Command {
             }
             Command::RestoreParticleState { particle } => {
                 format!("ذرهٔ «{}» برگشت", particle.display_name())
+            }
+            Command::ImportSound {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("صدا «{name}» وارد شد")
+            }
+            Command::TrimSound { uuid, .. } => {
+                let name = project
+                    .sound(uuid)
+                    .map(|s| s.display_name())
+                    .unwrap_or_default();
+                format!("برش و محو صدای «{name}» عوض شد")
+            }
+            Command::SetSoundField { uuid, update } => {
+                let name = project
+                    .sound(uuid)
+                    .map(|s| s.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    SoundFieldUpdate::NameFa(_) => "اسم فارسی",
+                    SoundFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    SoundFieldUpdate::Category(_) => "دستهٔ صدا",
+                    SoundFieldUpdate::SubtitleFa(_) => "زیرنویس فارسی",
+                    SoundFieldUpdate::SubtitleEn(_) => "زیرنویس انگلیسی",
+                    SoundFieldUpdate::Volume(_) => "صدای پیش‌فرض",
+                    SoundFieldUpdate::Pitch(_) => "زیر و بمی",
+                    SoundFieldUpdate::MusicDisc(_) => "دیسک موسیقی",
+                    SoundFieldUpdate::DiscComparatorOutput(_) => "خروجی مقایسه‌گر دیسک",
+                    SoundFieldUpdate::WireBlockUuid(_) => "اتصال به بلوک",
+                    SoundFieldUpdate::Provenance(_) => "مجوز و سازنده",
+                };
+                format!("{field} صدای «{name}» عوض شد")
+            }
+            Command::RestoreSoundState { sound } => {
+                format!("صدای «{}» برگشت", sound.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

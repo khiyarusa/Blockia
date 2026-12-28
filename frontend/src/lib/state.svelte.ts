@@ -22,6 +22,7 @@ export type ScreenName =
   | 'enchantments'
   | 'effects'
   | 'particles'
+  | 'sounds'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -103,6 +104,7 @@ class AppStore {
           'enchantments',
           'effects',
           'particles',
+          'sounds',
           'block',
           'painter',
           'recipe',
@@ -154,6 +156,7 @@ class AppStore {
       enchantment: 3.0,
       effect: 3.1,
       particle: 3.2,
+      sound: 3.3,
       texture: 8,
       lang_entry: 9
     };

@@ -1523,6 +1523,79 @@ pub fn particle_project() -> ModProject {
     project
 }
 
+pub fn fixed_sound_chime_uuid() -> String {
+    "b3111111-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_sound_whoosh_uuid() -> String {
+    "b3222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 30 fixture: a music-disc chime wired nowhere plus a block/mob-wired
+/// whoosh. Both OGG files are original CC0 synthesized tones committed under
+/// fixtures/ with provenance (no Mojang audio).
+pub fn sound_project() -> ModProject {
+    let mut project = mob_project();
+    let chime_bytes = include_bytes!("../../../fixtures/ember_chime.ogg");
+    let whoosh_bytes = include_bytes!("../../../fixtures/ember_whoosh.ogg");
+    let chime_prov = crate::ir::Provenance {
+        source: "synthesized".to_string(),
+        author: "تیم بلاکیا".to_string(),
+        license: "CC0-1.0".to_string(),
+        url: None,
+        date: "2026-12-28".to_string(),
+        note: "زنگ ۴۴۰ هرتز ساخته‌شده برای نمونهٔ بلاکیا".to_string(),
+    };
+    let whoosh_prov = crate::ir::Provenance {
+        source: "synthesized".to_string(),
+        author: "تیم بلاکیا".to_string(),
+        license: "CC0-1.0".to_string(),
+        url: None,
+        date: "2026-12-28".to_string(),
+        note: "خشخش ۳۲۰ تا ۱۸۰ هرتز ساخته‌شده برای نمونهٔ بلاکیا".to_string(),
+    };
+    let mut chime = crate::sound::default_sound(
+        fixed_sound_chime_uuid(),
+        "firecraft:ember_chime".to_string(),
+        "زنگ اخگر".to_string(),
+        "Ember Chime".to_string(),
+        crate::ir::SoundCategory::Record,
+        chime_bytes,
+        "ember_chime.ogg".to_string(),
+        chime_prov,
+    );
+    chime.subtitle_fa = "صدای زنگ اخگر".to_string();
+    chime.subtitle_en = "Ember chime rings".to_string();
+    chime.music_disc = true;
+    chime.disc_comparator_output = 11;
+    let mut whoosh = crate::sound::default_sound(
+        fixed_sound_whoosh_uuid(),
+        "firecraft:ember_whoosh".to_string(),
+        "خشخش اخگر".to_string(),
+        "Ember Whoosh".to_string(),
+        crate::ir::SoundCategory::Block,
+        whoosh_bytes,
+        "ember_whoosh.ogg".to_string(),
+        whoosh_prov,
+    );
+    whoosh.trim_start_ms = 40;
+    whoosh.trim_end_ms = whoosh.duration_ms.saturating_sub(30);
+    whoosh.fade_in_ms = 20;
+    whoosh.fade_out_ms = 30;
+    whoosh.volume = 0.85;
+    whoosh.pitch = 0.9;
+    whoosh.subtitle_fa = "بلوک اخگر صدا می‌ده".to_string();
+    whoosh.subtitle_en = "Ember block whooshes".to_string();
+    whoosh.wire_block_uuid = Some(fixed_block_uuid());
+    project.nodes.insert(chime.uuid.clone(), Node::Sound(chime));
+    project
+        .nodes
+        .insert(whoosh.uuid.clone(), Node::Sound(whoosh));
+    if let Some(Node::Mob(mob)) = project.nodes.get_mut(&fixed_mob_uuid()) {
+        mob.ambient_sound = "firecraft:ember_whoosh".to_string();
+    }
+    project
+}
+
 pub fn fixed_effect_warmth_uuid() -> String {
     "b1111111-1111-4111-8111-111111111111".to_string()
 }

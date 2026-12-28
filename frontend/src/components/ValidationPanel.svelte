@@ -56,6 +56,8 @@
         return 'افکت';
       case 'particle':
         return 'ذره';
+      case 'sound':
+        return 'صدا';
     }
   }
 
@@ -67,7 +69,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -92,7 +94,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -123,6 +125,8 @@
         return 'effects';
       case 'particle':
         return 'particles';
+      case 'sound':
+        return 'sounds';
       case 'block':
         return 'block';
       case 'texture':
@@ -193,7 +197,19 @@
     enchantability: 'شانس جادویی',
     attackSpeed: 'سرعت حمله',
     repairIngredient: 'آیتم تعمیر',
-    itemUuid: 'آیتم'
+    itemUuid: 'آیتم',
+    trimStartMs: 'شروع برش',
+    trimEndMs: 'پایان برش',
+    fadeInMs: 'محو شدن اول',
+    fadeOutMs: 'محو شدن آخر',
+    volume: 'صدای پیش‌فرض',
+    pitch: 'زیر و بمی',
+    subtitleFa: 'زیرنویس فارسی',
+    subtitleEn: 'زیرنویس انگلیسی',
+    musicDisc: 'دیسک موسیقی',
+    discComparatorOutput: 'خروجی مقایسه‌گر',
+    wireBlockUuid: 'اتصال به بلوک',
+    oggBase64: 'فایل OGG'
   };
 
   const report = $derived(app.snapshot?.validation ?? { errors: [], warnings: [] });

@@ -25,7 +25,7 @@
   "duplicateOk": true,
   "createUndoOk": true,
   "exportOk": true,
-  "frameElapsed": 97,
+  "frameElapsed": 124,
   "previewVisual1": {
     "active": true,
     "motion": 0,
@@ -33,8 +33,8 @@
     "frameCount": 4,
     "frameTicks": 4,
     "totalTicks": 16,
-    "currentFrame": 2,
-    "ageTicks": 122,
+    "currentFrame": 1,
+    "ageTicks": 119,
     "particles": 14
   },
   "previewVisual2": {
@@ -44,8 +44,8 @@
     "frameCount": 4,
     "frameTicks": 4,
     "totalTicks": 16,
-    "currentFrame": 3,
-    "ageTicks": 143,
+    "currentFrame": 0,
+    "ageTicks": 147,
     "particles": 14
   }
 }

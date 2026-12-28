@@ -1,0 +1,28 @@
+{
+  "ember_chime": {
+    "sounds": [
+      {
+        "attenuation_distance": 96,
+        "name": "firecraft:ember_chime",
+        "pitch": 1.0,
+        "stream": true,
+        "volume": 1.0,
+        "weight": 1
+      }
+    ],
+    "subtitle": "subtitles.firecraft.ember_chime"
+  },
+  "ember_whoosh": {
+    "sounds": [
+      {
+        "attenuation_distance": 16,
+        "name": "firecraft:ember_whoosh",
+        "pitch": 0.9,
+        "stream": false,
+        "volume": 0.85,
+        "weight": 1
+      }
+    ],
+    "subtitle": "subtitles.firecraft.ember_whoosh"
+  }
+}

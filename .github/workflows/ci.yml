@@ -153,6 +153,7 @@ jobs:
           node scripts/enchant-boot-test.mjs
           node scripts/effect-boot-test.mjs
           node scripts/particle-boot-test.mjs
+          node scripts/sound-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -200,6 +201,8 @@ jobs:
             boot-logs/stage29-particle-boot.log
             boot-logs/stage29-particle-boot.json
             boot-logs/stage29-particle-assets.json
+            boot-logs/stage30-sound-boot.log
+            boot-logs/stage30-sound-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -253,6 +256,7 @@ jobs:
           node scripts/enchant-test.mjs
           node scripts/effect-test.mjs
           node scripts/particle-test.mjs
+          node scripts/sound-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

@@ -30,7 +30,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Enchantment | applicable, weight, max level, costs, exclusivity, effect spec | form | `CreateEnchantment` |
 | Effect | category, color, attribute modifiers, tick sentence, particles, icon | form + sentence | `CreateEffect` |
 | GuiScreen | size, slots[], background texture, title, player inventory, shift-click rules | slot canvas | `CreateGui, MoveSlot` |
-| Sound | ogg ref, trim/fade, volume/pitch defaults, category, subtitle fa/en | waveform | `ImportSound, TrimSound` |
+| Sound | ogg ref, trim/fade, volume/pitch defaults, category, subtitle fa/en, music disc preset, block/mob wiring | waveform | `ImportSound, TrimSound, SetSoundField` |
 | Particle | texture frames, motion preset, lifetime, size, color ramp, emitters | form + preview | `CreateParticle` |
 | Command | literal tree, arguments (player/item/number/...), permission, action sentences | sentence builder | `CreateCommand` |
 | Advancement | trigger kind+params, parent, display (icon/title fa/en), rewards | tree view | `CreateAdvancement` |
@@ -974,3 +974,58 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   the exported mod on real headless Fabric 26.4.1 asserting logged entries and
   clean log (`boot-logs/stage29-particle-boot.json`, `stage29-particle-
   assets.json`).
+
+## Stage 30 — sounds and music
+
+- `SoundNode` IR (ogg file name/base64 bytes, parsed sample rate/channels/
+  duration, trim start/end ms, fade in/out ms, volume 0–1, pitch 0.5–2,
+  `SoundCategory` master/music/record/weather/block/hostile/neutral/player/
+  ambient/voice, subtitle fa/en, `Provenance` license/author/note, music-disc
+  flag + comparator 1–15, optional wired block UUID) with commands
+  `ImportSound` (base64 OGG + file name + license/author/note),
+  `TrimSound` (atomic trim/fade window), `SetSoundField`
+  (`SoundFieldUpdate`) and `RestoreSoundState` (requires/ensures/inverse,
+  Persian labels). No OGG re-encoder is bundled: WAV/MP3 import is rejected
+  with a Persian hint to convert externally (decision in docs/08); the two
+  CC0 fixture tones are recorded in `fixtures/PROVENANCE.md`.
+- `sound.rs` shared exact-field Persian validation (`sound.ogg_invalid`
+  header/size/duration/consistency, `numeric.sound_volume/pitch/trim/fade/
+  disc_comparator`, `legal.sound_license/author`, `reference.sound_block`,
+  `sound.disc_item_conflict`, duplicate wiring warning
+  `sound.block_wiring_duplicate`, subtitle warning
+  `sound.subtitle_missing` with undoable fix), pure-Rust base64, Ogg Vorbis
+  header parser (OggS pages, identification header, last granulepos
+  duration), deterministic waveform envelope fallback, sounds.json event data,
+  jukebox_song JSON, block_sound_set JSON, original 16×16 procedural disc icon
+  and `Snapshot.soundPreview` (waveform, trim, disc, wiring/mob labels).
+- Codegen emits `assets/<mod>/sounds/<path>.ogg` (bit-identical import),
+  schema-valid `assets/<mod>/sounds.json` (26.4.1 `SoundEventRegistration`
+  fields: subtitle/sounds name/volume/pitch/weight/stream/attenuation_distance;
+  no fake category key), `data/<mod>/jukebox_song/<path>.json` for music disc
+  presets, music-disc item field in `ModItems.java` via
+  `Item.Properties.jukeboxPlayable(ResourceKey<JukeboxSong>)` + model + disc
+  PNG, `data/<mod>/block_sound_set/<path>.json` + block
+  `.sound(ResourceKey.create(Registries.BLOCK_SOUND_SET, …))` for wired
+  blocks, `SoundEvent.createVariableRangeEvent` for mob ambient/hurt/death
+  sounds wired to a project sound, log-only `ModSounds.java` (`Blockia sounds:`
+  summary, initializer call), lang subtitles/jukebox_song/disc item keys;
+  golden `golden/sound-mod` committed.
+- `SoundPanel.svelte`: OGG import card with license/author/note (bad files
+  rejected in Persian at the exact field), live waveform with trim window +
+  fade bars (real browser-decoded peaks with Rust fallback), real preview
+  playback (WebAudio trim/fade/volume/pitch with native audio fallback and
+  playhead/telemetry), trim/fade/volume/pitch/category/subtitle editors with
+  undo, music disc preset preview with generated icon/comparator, block
+  wiring picker, mob ambient/hurt/death wiring buttons, provenance editor and
+  export file list; `Preview3D` renders a lit vinyl/waveform ring scene with
+  `getSoundVisual()` telemetry; `scripts/sound-test.mjs` covers fixture,
+  waveform/trim/fade edits+undo, real playback state, disc toggle, duplicate
+  wiring warning, block/mob wiring, provenance, Persian UI/API rejects, OGG
+  import reject/accept/delete/undo/duplicate and exported files/Java/lang;
+  `scripts/sound-boot-test.mjs` boots the exported mod on real headless Fabric
+  26.4.1 asserting jar sound assets/data/classes, disc item harness
+  (`BootView.soundsOk`), logged `Blockia sounds:` entries and clean log
+  (`boot-logs/stage30-sound-boot.json`/`.log`); screenshots
+  `stage30-sound-1280x800.png`, `stage30-sound-1024x640.png`,
+  `stage30-sound-wiring-1280x800.png`, `stage30-sound-wiring-1024x640.png` in
+  `screenshots/visual-report.json`.

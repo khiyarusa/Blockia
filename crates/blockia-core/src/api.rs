@@ -116,6 +116,7 @@ pub struct BootView {
     pub worldgen_ok: bool,
     pub enchantments_ok: bool,
     pub effects_ok: bool,
+    pub sounds_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -221,6 +222,8 @@ pub struct Snapshot {
     pub enchant_curves: std::collections::BTreeMap<String, Vec<crate::enchant::EnchantCostPoint>>,
     /// Derived particle frame previews and timing per particle uuid (view only).
     pub particle_preview: std::collections::BTreeMap<String, crate::particle::ParticlePreview>,
+    /// Derived sound waveform/trim/disc/wiring preview per sound uuid (view only).
+    pub sound_preview: std::collections::BTreeMap<String, crate::sound::SoundPreview>,
     pub last_error: Option<BusError>,
 }
 

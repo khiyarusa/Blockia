@@ -2289,6 +2289,17 @@ fn validate_mob(project: &ModProject, mob: &crate::ir::MobNode, report: &mut Val
                 message,
                 &format!("invalid mob sound id {sound:?}"),
             ));
+        } else if sound.starts_with(&format!("{}:", project.meta.mod_id))
+            && project.sound_by_id(sound).is_none()
+        {
+            report.push(issue(
+                Severity::Error,
+                "reference.mob_sound_missing",
+                Some(uuid),
+                field,
+                "این صدای مود توی پروژه پیدا نشد؛ یه صدای موجود رو انتخاب کن یا اول صدا رو وارد کن.",
+                &format!("custom mob sound {sound} missing from project sounds"),
+            ));
         }
     }
     if mob.spawn.weight < 1 || mob.spawn.weight > 1000 {
@@ -2709,6 +2720,31 @@ fn validate_particle(
     }
 }
 
+fn validate_sound(
+    project: &ModProject,
+    sound: &crate::ir::SoundNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::sound::sound_issues(project, sound) {
+        let mut item = issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&sound.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        );
+        if let Some(fix) = problem.fix {
+            item = item.with_fix("درستش کن", vec![fix]);
+        }
+        report.push(item);
+    }
+}
+
 fn validate_effect(
     project: &ModProject,
     effect: &crate::ir::EffectNode,
@@ -3011,6 +3047,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             }
             Node::Effect(effect) => validate_effect(project, effect, &mut report),
             Node::Particle(particle) => validate_particle(project, particle, &mut report),
+            Node::Sound(sound) => validate_sound(project, sound, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -3191,9 +3228,27 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                 if mob.model_ref.as_deref() == Some(node_uuid) {
                     fields.push("modelRef".to_string());
                 }
+                if let Some(Node::Sound(sound)) = project.nodes.get(node_uuid) {
+                    if mob.ambient_sound == sound.id {
+                        fields.push("ambientSound".to_string());
+                    }
+                    if mob.hurt_sound == sound.id {
+                        fields.push("hurtSound".to_string());
+                    }
+                    if mob.death_sound == sound.id {
+                        fields.push("deathSound".to_string());
+                    }
+                }
                 if !fields.is_empty() {
                     refs.push((mob.uuid.clone(), mob.id.clone(), fields));
                 }
+            }
+            Node::Sound(sound) if sound.wire_block_uuid.as_deref() == Some(node_uuid) => {
+                refs.push((
+                    sound.uuid.clone(),
+                    sound.id.clone(),
+                    vec!["wireBlockUuid".to_string()],
+                ));
             }
             Node::ArmorSet(armor) => {
                 let mut fields = Vec::new();
@@ -6317,6 +6372,289 @@ mod tests {
         assert_eq!(dup.field.as_deref(), Some("id"));
         bus.undo().expect("undo create");
         assert!(bus.project().particles().is_empty());
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn sound_commands_validate_trim_fade_license_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, SoundFieldUpdate};
+        use crate::ir::{SoundCategory, SoundNode};
+        let project = crate::fixture::sound_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "sound fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "sound fixture warnings: {:?}",
+            report.warnings
+        );
+        let chime_uuid = crate::fixture::fixed_sound_chime_uuid();
+        let whoosh_uuid = crate::fixture::fixed_sound_whoosh_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        // Trim + fade valid edit and undo.
+        bus.apply(
+            Command::TrimSound {
+                uuid: whoosh_uuid.clone(),
+                trim_start_ms: 60,
+                trim_end_ms: 350,
+                fade_in_ms: 40,
+                fade_out_ms: 50,
+            },
+            Actor::User,
+        )
+        .expect("trim");
+        let whoosh = bus.project().sound(&whoosh_uuid).unwrap().clone();
+        assert_eq!(whoosh.trimmed_ms(), 290);
+        assert_eq!(whoosh.fade_out_ms, 50);
+        for (cmd, field) in [
+            (
+                Command::TrimSound {
+                    uuid: whoosh_uuid.clone(),
+                    trim_start_ms: 300,
+                    trim_end_ms: 100,
+                    fade_in_ms: 0,
+                    fade_out_ms: 0,
+                },
+                "trimEndMs",
+            ),
+            (
+                Command::TrimSound {
+                    uuid: whoosh_uuid.clone(),
+                    trim_start_ms: 0,
+                    trim_end_ms: 99_999,
+                    fade_in_ms: 0,
+                    fade_out_ms: 0,
+                },
+                "trimEndMs",
+            ),
+            (
+                Command::TrimSound {
+                    uuid: whoosh_uuid.clone(),
+                    trim_start_ms: 0,
+                    trim_end_ms: 400,
+                    fade_in_ms: 250,
+                    fade_out_ms: 200,
+                },
+                "fadeInMs",
+            ),
+        ] {
+            let err = bus.apply(cmd, Actor::User).expect_err("bad trim");
+            assert_eq!(err.field.as_deref(), Some(field));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Field edits + rejects.
+        bus.apply(
+            Command::SetSoundField {
+                uuid: chime_uuid.clone(),
+                update: SoundFieldUpdate::Volume(0.5),
+            },
+            Actor::User,
+        )
+        .expect("volume");
+        bus.apply(
+            Command::SetSoundField {
+                uuid: chime_uuid.clone(),
+                update: SoundFieldUpdate::Pitch(1.2),
+            },
+            Actor::User,
+        )
+        .expect("pitch");
+        bus.apply(
+            Command::SetSoundField {
+                uuid: chime_uuid.clone(),
+                update: SoundFieldUpdate::Category(SoundCategory::Music),
+            },
+            Actor::User,
+        )
+        .expect("category");
+        for (update, field) in [
+            (SoundFieldUpdate::Volume(2.0), "volume"),
+            (SoundFieldUpdate::Pitch(0.2), "pitch"),
+            (
+                SoundFieldUpdate::DiscComparatorOutput(0),
+                "discComparatorOutput",
+            ),
+            (
+                SoundFieldUpdate::WireBlockUuid(Some("missing-block".to_string())),
+                "wireBlockUuid",
+            ),
+            (
+                SoundFieldUpdate::WireBlockUuid(Some(crate::fixture::fixed_item_uuid())),
+                "wireBlockUuid",
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetSoundField {
+                        uuid: chime_uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("bad sound field");
+            assert_eq!(err.field.as_deref(), Some(field));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Duplicate block wiring yields a warning, not a hard error.
+        bus.apply(
+            Command::SetSoundField {
+                uuid: chime_uuid.clone(),
+                update: SoundFieldUpdate::WireBlockUuid(Some(crate::fixture::fixed_block_uuid())),
+            },
+            Actor::User,
+        )
+        .expect("wire duplicate block");
+        let report = crate::validate::validate_project(bus.project());
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "sound.block_wiring_duplicate" && w.field == "wireBlockUuid")
+        );
+        // Subtitle warning has an undoable fix.
+        let mut bare = bus.project().sound(&chime_uuid).unwrap().clone();
+        bare.subtitle_fa = String::new();
+        bare.subtitle_en = String::new();
+        let issues = crate::sound::sound_issues(bus.project(), &bare);
+        let sub = issues
+            .iter()
+            .find(|i| i.code == "sound.subtitle_missing")
+            .expect("subtitle warning");
+        assert!(sub.fix.is_some());
+        // Music disc item id conflict.
+        bus.apply(
+            Command::SetSoundField {
+                uuid: chime_uuid.clone(),
+                update: SoundFieldUpdate::MusicDisc(false),
+            },
+            Actor::User,
+        )
+        .expect("disc off");
+        bus.apply(
+            Command::CreateItem {
+                id: "firecraft:music_disc_ember_chime".to_string(),
+                name_fa: "دیسک".to_string(),
+                name_en: "Disc".to_string(),
+                max_stack: Some(1),
+            },
+            Actor::User,
+        )
+        .expect("item");
+        let err = bus
+            .apply(
+                Command::SetSoundField {
+                    uuid: chime_uuid.clone(),
+                    update: SoundFieldUpdate::MusicDisc(true),
+                },
+                Actor::User,
+            )
+            .expect_err("disc id conflict");
+        assert_eq!(err.field.as_deref(), Some("musicDisc"));
+        // Delete guard: wired sound blocks block deletion until wiring cleared.
+        let err = bus
+            .apply(
+                Command::DeleteNode {
+                    uuid: crate::fixture::fixed_block_uuid(),
+                },
+                Actor::User,
+            )
+            .expect_err("block referenced by sound wiring");
+        assert!(err.message_fa.contains("firecraft:ember_whoosh"));
+        while bus.can_undo() {
+            bus.undo().expect("undo sound");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // ImportSound from fixture bytes + rejects + undo.
+        let ogg = include_bytes!("../../../fixtures/ember_chime.ogg");
+        let source_base64 = crate::sound::encode_base64(ogg);
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        bus.apply(
+            Command::ImportSound {
+                id: "firecraft:test_chime".to_string(),
+                name_fa: "زنگ تست".to_string(),
+                name_en: "Test Chime".to_string(),
+                source_base64: source_base64.clone(),
+                file_name: "ember_chime.ogg".to_string(),
+                category: Some(SoundCategory::Record),
+                license: Some("CC0-1.0".to_string()),
+                author: Some("تیم بلاکیا".to_string()),
+                note: None,
+            },
+            Actor::User,
+        )
+        .expect("import sound");
+        let imported: &SoundNode = bus
+            .project()
+            .sound_by_id("firecraft:test_chime")
+            .expect("imported sound");
+        assert_eq!(imported.channels, 1);
+        assert_eq!(imported.sample_rate, 44_100);
+        assert!((595..=605).contains(&imported.duration_ms));
+        assert_eq!(imported.trim_end_ms, imported.duration_ms);
+        assert_eq!(imported.provenance.license, "CC0-1.0");
+        assert_eq!(imported.provenance.author, "تیم بلاکیا");
+        assert_eq!(imported.ogg_file_name, "ember_chime.ogg");
+        let dup = bus
+            .apply(
+                Command::ImportSound {
+                    id: "firecraft:test_chime".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    source_base64: source_base64.clone(),
+                    file_name: "x.ogg".to_string(),
+                    category: None,
+                    license: Some("CC0-1.0".to_string()),
+                    author: Some("تیم".to_string()),
+                    note: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate sound id");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        let bad_b64 = bus
+            .apply(
+                Command::ImportSound {
+                    id: "firecraft:bad_b64".to_string(),
+                    name_fa: "بد".to_string(),
+                    name_en: "Bad".to_string(),
+                    source_base64: "not-base64!".to_string(),
+                    file_name: "bad.ogg".to_string(),
+                    category: None,
+                    license: Some("CC0-1.0".to_string()),
+                    author: Some("تیم".to_string()),
+                    note: None,
+                },
+                Actor::User,
+            )
+            .expect_err("bad base64");
+        assert_eq!(bad_b64.field.as_deref(), Some("sourceBase64"));
+        let bad_ogg = bus
+            .apply(
+                Command::ImportSound {
+                    id: "firecraft:bad_wav".to_string(),
+                    name_fa: "ویو".to_string(),
+                    name_en: "Wav".to_string(),
+                    source_base64: crate::sound::encode_base64(b"RIFFxxxxWAVEfmt "),
+                    file_name: "bad.wav".to_string(),
+                    category: None,
+                    license: Some("CC0-1.0".to_string()),
+                    author: Some("تیم".to_string()),
+                    note: None,
+                },
+                Actor::User,
+            )
+            .expect_err("not ogg vorbis");
+        assert!(bad_ogg.message_fa.contains("OGG"));
+        assert!(bad_ogg.message_fa.contains("WAV"));
+        bus.undo().expect("undo import");
+        assert!(bus.project().sounds().is_empty());
         empty.nodes.clear();
     }
 }

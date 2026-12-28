@@ -69,6 +69,7 @@ fn main() {
     let mut enchant_demo = false;
     let mut effect_demo = false;
     let mut particle_demo = false;
+    let mut sound_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -137,6 +138,9 @@ fn main() {
             "--particle-demo" => {
                 particle_demo = true;
             }
+            "--sound-demo" => {
+                sound_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -149,7 +153,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if particle_demo {
+    let mut bridge = if sound_demo {
+        Bridge::new_sound_demo()
+    } else if particle_demo {
         Bridge::new_particle_demo()
     } else if effect_demo {
         Bridge::new_effect_demo()

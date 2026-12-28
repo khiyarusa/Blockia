@@ -48,6 +48,7 @@ pub fn search_project(project: &ModProject, query: &str, kind: Option<&str>) -> 
             Node::Enchantment(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Effect(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Particle(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
+            Node::Sound(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
         };
         let score = if needle.is_empty() {
             1
