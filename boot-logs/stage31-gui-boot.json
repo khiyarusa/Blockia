@@ -12,7 +12,7 @@
   "soundsOk": true,
   "guisOk": true,
   "cleanShutdown": true,
-  "durationMs": 66787,
+  "durationMs": 15024,
   "clientOk": true,
   "clientCheck": {
     "screenExtendsContainerScreen": true,
@@ -40,5 +40,5 @@
     "firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
   ],
   "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
-  "guiLogLine": "[04:05:49] [main/INFO]: Blockia guis: firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
+  "guiLogLine": "[04:27:58] [main/INFO]: Blockia guis: firecraft:ember_chest|9x3|slots:27|total:63|player:true|rules:2|bg:generated"
 }
