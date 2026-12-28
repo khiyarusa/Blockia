@@ -163,6 +163,7 @@ async function main() {
         items.includes('MUSIC_DISC_EMBER_CHIME') &&
         items.includes('jukeboxPlayable(ResourceKey.create(Registries.JUKEBOX_SONG, FirecraftMod.id("ember_chime")))') &&
         modSounds.includes('Blockia sounds:') &&
+        modSounds.includes('Registry.register(BuiltInRegistries.SOUND_EVENT, FirecraftMod.id("ember_chime")') &&
         modSounds.includes('firecraft:ember_chime|category:record') &&
         modSounds.includes('disc:firecraft:music_disc_ember_chime(cmp:11)') &&
         modSounds.includes('block:firecraft:ember_block') &&

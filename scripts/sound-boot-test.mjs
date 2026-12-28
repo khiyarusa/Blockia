@@ -78,6 +78,8 @@ async function main() {
       lower.includes("couldn't parse") ||
       lower.includes('errors in registry minecraft:jukebox_song') ||
       lower.includes('errors in registry minecraft:block_sound_set') ||
+      lower.includes('errors in registry minecraft:sound_event') ||
+      lower.includes('failed to get element') ||
       lower.includes('unknown item') ||
       lower.includes('unknown sound');
     const cleanSoundLog = !badSoundLog;

@@ -1007,8 +1007,10 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   PNG, `data/<mod>/block_sound_set/<path>.json` + block
   `.sound(ResourceKey.create(Registries.BLOCK_SOUND_SET, …))` for wired
   blocks, `SoundEvent.createVariableRangeEvent` for mob ambient/hurt/death
-  sounds wired to a project sound, log-only `ModSounds.java` (`Blockia sounds:`
-  summary, initializer call), lang subtitles/jukebox_song/disc item keys;
+  sounds wired to a project sound, `ModSounds.java` registering every custom
+  sound id in `BuiltInRegistries.SOUND_EVENT` so `jukebox_song`/`block_sound_set`
+  references resolve (plus `Blockia sounds:` summary, initializer call), lang
+  subtitles/jukebox_song/disc item keys;
   golden `golden/sound-mod` committed.
 - `SoundPanel.svelte`: OGG import card with license/author/note (bad files
   rejected in Persian at the exact field), live waveform with trim window +
