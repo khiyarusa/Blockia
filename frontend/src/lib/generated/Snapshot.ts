@@ -8,6 +8,7 @@ import type { FocusHint } from "./FocusHint";
 import type { GuiPreview } from "./GuiPreview";
 import type { HistoryItem } from "./HistoryItem";
 import type { LangReport } from "./LangReport";
+import type { MachinePreview } from "./MachinePreview";
 import type { ModProject } from "./ModProject";
 import type { ParticlePreview } from "./ParticlePreview";
 import type { SoundPreview } from "./SoundPreview";
@@ -70,4 +71,8 @@ soundPreview: { [key in string]: SoundPreview },
 /**
  * Derived GUI layout/background/slot preview per gui_screen uuid (view only).
  */
-guiPreview: { [key in string]: GuiPreview }, lastError: BusError | null, };
+guiPreview: { [key in string]: GuiPreview }, 
+/**
+ * Derived machine slot/process/texture preview per machine uuid (view only).
+ */
+machinePreview: { [key in string]: MachinePreview }, lastError: BusError | null, };

@@ -118,6 +118,7 @@ pub struct BootView {
     pub effects_ok: bool,
     pub sounds_ok: bool,
     pub guis_ok: bool,
+    pub machines_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -227,6 +228,8 @@ pub struct Snapshot {
     pub sound_preview: std::collections::BTreeMap<String, crate::sound::SoundPreview>,
     /// Derived GUI layout/background/slot preview per gui_screen uuid (view only).
     pub gui_preview: std::collections::BTreeMap<String, crate::gui::GuiPreview>,
+    /// Derived machine slot/process/texture preview per machine uuid (view only).
+    pub machine_preview: std::collections::BTreeMap<String, crate::machine::MachinePreview>,
     pub last_error: Option<BusError>,
 }
 

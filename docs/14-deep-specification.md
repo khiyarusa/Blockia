@@ -37,7 +37,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Dimension | type params, sky/fog, time, portal block link, generation | advanced form | `CreateDimension` |
 | Fluid | still/flow textures, color, viscosity, bucket item, block form | form + preview | `CreateFluid` |
 | Crop | stages, growth speed, light need, drops per stage, seed item | form + stage preview | `CreateCrop` |
-| Machine | slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine` |
+| Machine | preset furnace/crusher/chest/tank, slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine, SetMachineField` |
 | TagSet | registry kind (block/item/entity_type), members[], replace flag; merges into 26.x singular tag files with replace=true warning + fix; file preview | visual picker + datapack preview | `CreateTagSet, ToggleTagMember, SetTagField` |
 | Texture | size, pixels/frames, palette, provenance | pixel painter | `PaintTexturePixels, GenerateTexture` |
 | Model | elements[] (from/to/rotation allowed axis/angle, per-face UV, origin), display transforms (gui/hand/ground), parent preset, texture, item/block model binding | box editor + UV atlas | `CreateModel, AddModelElement, SetElementUv, SetModelField` |
@@ -1081,3 +1081,61 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   screenshots `stage31-gui-1280x800.png`, `stage31-gui-1024x640.png`,
   `stage31-gui-rules-1280x800.png`, `stage31-gui-rules-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 32 — machines and block entities
+
+- `MachineNode` IR (preset furnace/crusher/chest/tank, slot count 2–27,
+  input/fuel/output slot indices, `MachineProcess[]` with input/output item
+  + counts + process ticks, fuel item + burn ticks, `MachineRedstoneMode`
+  ignored/requires_signal/inverted, comparator flag, persistence flag,
+  optional bound `gui_ref`) with `CreateMachine`, `SetMachineField`
+  (`MachineFieldUpdate`) and `RestoreMachineState` commands
+  (requires/ensures/inverse, Persian labels) and preset defaults
+  (`furnace` 3 slots input0/fuel1/output2 + raw iron recipe + coal 200t,
+  `crusher` cobblestone→gravel 80t, `chest` 27 storage slots no processes,
+  `tank` 2 slots no fuel); `machine.rs` shared exact-field Persian validation
+  (`numeric.machine_slots/input_slot/output_slot/fuel_slot/fuel_ticks/
+  process_counts/process_ticks`, `machine.bad_id/id_conflict/slot_overlap/
+  fuel_slot/fuel_item/chest_process/process_item/process_same_item/
+  process_duplicate/gui_slots`, `reference.machine_gui`,
+  `machine.no_process` + `machine.gui_unbound` warnings), procedural 16×16
+  preset textures, slot-role/process/comparator preview data,
+  `Snapshot.machinePreview`, and `machine_screen_model` binding machines to a
+  GUI layout/background/shift rules (or an implicit compact layout).
+- Codegen emits `registry/ModMachineBlocks.java` (machine blocks with sound
+  group/map color), `registry/ModMachines.java` (`BlockEntityType` with
+  `Set.of(block)` + `MenuType` + `Blockia machines:` summary log + initializer
+  call), machine `BlockItem` in `ModItems.java`, `block/<Name>Block.java`
+  (`BaseEntityBlock`, server ticker, right-click `player.openMenu(machine)`,
+  `getAnalogOutputSignal`), `blockentity/<Name>BlockEntity.java`
+  (`BlockEntity` implementing `Container`, `WorldlyContainer`, `MenuProvider`:
+  slot roles, fuel burn/process tick with redstone mode, 26.4.1
+  `ValueInput`/`ValueOutput` + `ContainerHelper.saveAllItems/loadAllItems`
+  persistence, `getComparatorOutput` from container fullness/progress/burn,
+  sided hopper slots, `MenuProvider.createMenu`),
+  `menu/<Name>Menu.java` (machine menu bound to block entity container with
+  bound GUI slot positions + shift-click rules), `client/<Name>Screen.java`
+  (background blit from bound GUI or generated machine background, labels),
+  client `MenuScreens.register` for machine menus, 16×16 block texture/model/
+  blockstate/item model/self-drop loot table, unbound background PNG when no
+  GUI is bound, lang `block.*`/`container.*`; golden `golden/machine-mod`.
+- `MachinePanel.svelte`: preset picker, live machine texture + slot role chips
+  + process/comparator/fuel/redstone/persistence/GUI preview, slot/fuel/
+  redstone/comparator/persistence/GUI editors, process recipe rows with
+  add/remove + Persian field errors, server/client split & hopper explanation,
+  export file list, create/duplicate/delete/undo; `Preview3D` lit voxel
+  machine per preset with `getMachineVisual()`; `scripts/machine-test.mjs`
+  covers fixture, export files/Java/client/PNG/lang, 3D telemetry, slot/fuel/
+  process/redstone/comparator/persistence/title/GUI edits+undo, preset
+  chest/tank rebuild + undo, create/duplicate/delete/undo, Persian UI/API
+  rejects and GUI delete guard; boot harness adds real machine checks: place
+  machine + comparator, insert input/fuel via `/item replace block`, poll
+  `/data get block` until processed output appears, assert comparator
+  off→on, `save-all flush`, restart the same world and assert persisted output
+  + hopper→chest extraction, exposed as `BootView.machinesOk`;
+  `scripts/machine-boot-test.mjs` boots the exported mod on real headless
+  Fabric 26.4.1 asserting jar classes/assets/lang, `machinesOk` and logged
+  machine entry (`boot-logs/stage32-machine-boot.json`/`.log`); screenshots
+  `stage32-machine-1280x800.png`, `stage32-machine-1024x640.png`,
+  `stage32-machine-process-1280x800.png`, `stage32-machine-process-1024x640.png`
+  in `screenshots/visual-report.json`.

@@ -10,18 +10,18 @@ use uuid::Uuid;
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
     EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, GuiFieldUpdate,
-    ItemFieldUpdate, LootFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate,
-    PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
-    ToolFieldUpdate,
+    ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
+    ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate,
+    TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
     CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
     FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool,
-    LootTableNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement, ModelNode, Node,
-    ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode, SpawnGroup,
-    StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode, ToolProfileNode, ToolTier,
-    canonical_json, registry_path, validate_registry_id,
+    LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
+    ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
+    SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
+    ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
 };
 use crate::validate::{
     effect_path, referrers_of, valid_armor_equip_sound, valid_food_sound, valid_hex_color,
@@ -975,6 +975,50 @@ fn validate_particle_core(project: &ModProject, particle: &ParticleNode) -> Resu
         ));
     }
     Ok(())
+}
+
+fn validate_machine_core(project: &ModProject, machine: &MachineNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::machine::machine_issues(project, machine)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_machine_update(machine: &mut MachineNode, update: &MachineFieldUpdate) {
+    match update {
+        MachineFieldUpdate::NameFa(v) => machine.name_fa = v.trim().to_string(),
+        MachineFieldUpdate::NameEn(v) => machine.name_en = v.trim().to_string(),
+        MachineFieldUpdate::Preset(v) => {
+            machine.preset = *v;
+            let (slot_count, input_slot, fuel_slot, output_slot, fuel_item, fuel_burn_ticks) =
+                crate::machine::default_machine_fields(*v);
+            machine.slot_count = slot_count;
+            machine.input_slot = input_slot;
+            machine.fuel_slot = fuel_slot;
+            machine.output_slot = output_slot;
+            machine.fuel_item = fuel_item;
+            machine.fuel_burn_ticks = fuel_burn_ticks;
+            machine.processes = crate::machine::default_processes(*v);
+        }
+        MachineFieldUpdate::SlotCount(v) => machine.slot_count = *v,
+        MachineFieldUpdate::InputSlot(v) => machine.input_slot = *v,
+        MachineFieldUpdate::FuelSlot(v) => machine.fuel_slot = *v,
+        MachineFieldUpdate::OutputSlot(v) => machine.output_slot = *v,
+        MachineFieldUpdate::Processes(v) => machine.processes = v.clone(),
+        MachineFieldUpdate::FuelItem(v) => machine.fuel_item = v.trim().to_string(),
+        MachineFieldUpdate::FuelBurnTicks(v) => machine.fuel_burn_ticks = *v,
+        MachineFieldUpdate::RedstoneMode(v) => machine.redstone_mode = *v,
+        MachineFieldUpdate::Comparator(v) => machine.comparator = *v,
+        MachineFieldUpdate::Persistence(v) => machine.persistence = *v,
+        MachineFieldUpdate::GuiRef(v) => machine.gui_ref = v.clone(),
+    }
 }
 
 fn validate_gui_core(project: &ModProject, gui: &GuiScreenNode) -> Result<(), BusError> {
@@ -3443,6 +3487,89 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateMachine {
+            id,
+            name_fa,
+            name_en,
+            preset,
+        } => {
+            unique_registry_id(project, "machine", &id, None)?;
+            require_mod_namespace(project, &id, "machine")?;
+            let preset = preset.unwrap_or(crate::ir::MachinePreset::Furnace);
+            let (slot_count, input_slot, fuel_slot, output_slot, fuel_item, fuel_burn_ticks) =
+                crate::machine::default_machine_fields(preset);
+            let node = MachineNode {
+                uuid: create_uuid(),
+                id: id.clone(),
+                name_fa: name_fa.trim().to_string(),
+                name_en: name_en.trim().to_string(),
+                preset,
+                slot_count,
+                input_slot,
+                fuel_slot,
+                output_slot,
+                processes: crate::machine::default_processes(preset),
+                fuel_item,
+                fuel_burn_ticks,
+                redstone_mode: crate::ir::MachineRedstoneMode::Ignored,
+                comparator: true,
+                persistence: true,
+                gui_ref: None,
+            };
+            validate_machine_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Machine(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetMachineField { uuid, update } => {
+            let Some(existing) = project.machine(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این ماشین پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("machine {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_machine_update(&mut next, &update);
+            validate_machine_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Machine(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreMachineState { machine: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreMachineState { machine } => {
+            let existing = project.machine(&machine.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreMachineState { machine: old },
+                None => Command::DeleteNode {
+                    uuid: machine.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(machine.uuid.clone(), Node::Machine(machine.clone()));
+            let label_fa = format!("ماشین «{}» برگشت", machine.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3738,6 +3865,7 @@ fn apply_step_inner(
                 Node::Particle(_) => "particle",
                 Node::Sound(_) => "sound",
                 Node::GuiScreen(_) => "menu",
+                Node::Machine(_) => "block",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3770,6 +3898,7 @@ fn apply_step_inner(
                 Node::Particle(n) => n.id = new_id.clone(),
                 Node::Sound(n) => n.id = new_id.clone(),
                 Node::GuiScreen(n) => n.id = new_id.clone(),
+                Node::Machine(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

@@ -24,6 +24,7 @@ export type ScreenName =
   | 'particles'
   | 'sounds'
   | 'guis'
+  | 'machines'
   | 'block'
   | 'painter'
   | 'recipe'
@@ -107,6 +108,7 @@ class AppStore {
           'particles',
           'sounds',
           'guis',
+          'machines',
           'block',
           'painter',
           'recipe',
@@ -160,6 +162,7 @@ class AppStore {
       particle: 3.2,
       sound: 3.3,
       gui: 3.4,
+      machine: 3.5,
       texture: 8,
       lang_entry: 9
     };

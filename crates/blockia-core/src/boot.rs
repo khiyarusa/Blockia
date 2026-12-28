@@ -396,6 +396,165 @@ fn item_predicate_check(
 /// Run the exported jar on a fresh headless Fabric server and assert that the
 /// server reaches Done, the mod loads, every registered id resolves, recipes
 /// load, and the server shuts down cleanly.
+fn run_machine_reload_phase(
+    work: &Path,
+    machine_pos: (i32, i32, i32),
+    output_item: &str,
+    log_lines: &mut Vec<String>,
+) -> (bool, bool) {
+    let (mx, my, mz) = machine_pos;
+    let mut child = match Command::new("java")
+        .args(["-Xmx1G", "-jar", "fabric-server-launch.jar", "nogui"])
+        .current_dir(work)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            log_lines.push(format!("reload spawn java failed: {e}"));
+            return (false, false);
+        }
+    };
+    let (tx, rx) = mpsc::channel::<String>();
+    if let Some(stdout) = child.stdout.take() {
+        let tx2 = tx.clone();
+        thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                let _ = tx2.send(line);
+            }
+        });
+    }
+    if let Some(stderr) = child.stderr.take() {
+        let tx2 = tx.clone();
+        thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().map_while(Result::ok) {
+                let _ = tx2.send(format!("[stderr] {line}"));
+            }
+        });
+    }
+    drop(tx);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut done = false;
+    while Instant::now() < deadline {
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(line) => {
+                let is_done = line.contains("Done (");
+                log_lines.push(line);
+                if is_done {
+                    done = true;
+                    break;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    if !done {
+        let _ = child.kill();
+        let _ = child.wait();
+        log_lines.push("machine reload: server did not reach Done".to_string());
+        return (false, false);
+    }
+    let Some(mut stdin) = child.stdin.take() else {
+        log_lines.push("machine reload: missing stdin".to_string());
+        return (false, false);
+    };
+    let _ = send_command(
+        &mut stdin,
+        &rx,
+        log_lines,
+        "forceload add 0 0",
+        Duration::from_secs(30),
+    );
+    thread::sleep(Duration::from_millis(700));
+    let mut persisted = String::new();
+    for _ in 0..12u32 {
+        persisted = send_command(
+            &mut stdin,
+            &rx,
+            log_lines,
+            &format!("data get block {mx} {my} {mz}"),
+            Duration::from_secs(30),
+        )
+        .unwrap_or_default();
+        if persisted.contains(output_item) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    let persistence_ok = persisted.contains(output_item);
+    // Hopper below pulls the persisted output into a chest below it.
+    let _ = send_command(
+        &mut stdin,
+        &rx,
+        log_lines,
+        &format!("setblock {} {} {} minecraft:stone", mx, my - 3, mz),
+        Duration::from_secs(30),
+    );
+    let _ = send_command(
+        &mut stdin,
+        &rx,
+        log_lines,
+        &format!(
+            "setblock {} {} {} minecraft:hopper[facing=down,enabled=true]",
+            mx,
+            my - 1,
+            mz
+        ),
+        Duration::from_secs(30),
+    );
+    let _ = send_command(
+        &mut stdin,
+        &rx,
+        log_lines,
+        &format!("setblock {} {} {} minecraft:chest", mx, my - 2, mz),
+        Duration::from_secs(30),
+    );
+    thread::sleep(Duration::from_millis(2600));
+    let mut chest = String::new();
+    for _ in 0..24u32 {
+        chest = send_command(
+            &mut stdin,
+            &rx,
+            log_lines,
+            &format!("data get block {mx} {} {mz}", my - 2),
+            Duration::from_secs(30),
+        )
+        .unwrap_or_default();
+        if chest.contains(output_item) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(350));
+    }
+    let hopper_ok = chest.contains(output_item);
+    let _ = writeln!(stdin, "stop");
+    let _ = stdin.flush();
+    drop(stdin);
+    let exit_deadline = Instant::now() + Duration::from_secs(45);
+    loop {
+        while let Ok(line) = rx.try_recv() {
+            log_lines.push(line);
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if Instant::now() > exit_deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+            Err(_) => break,
+        }
+    }
+    (persistence_ok, hopper_ok)
+}
+
 pub fn run_boot_test(
     project: &ModProject,
     export_dir: &Path,
@@ -547,6 +706,8 @@ pub fn run_boot_test(
         let mut enchantments_ok = true;
         let mut effects_ok = true;
         let mut sounds_ok = true;
+        let mut machines_ok = true;
+        let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
         for id in &blocks {
@@ -1248,6 +1409,173 @@ pub fn run_boot_test(
                 ));
             }
         }
+        // Machine harness: place each processing machine, verify comparator off,
+        // insert input + fuel through /item replace, wait for processing, assert
+        // output in block data and comparator energized, then save for reload.
+        let machine_list: Vec<&crate::ir::MachineNode> = project.machines();
+        if !machine_list.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "forceload add 0 0",
+                Duration::from_secs(30),
+            );
+        }
+        for (mi, machine) in machine_list.iter().enumerate() {
+            if machine.preset == crate::ir::MachinePreset::Chest {
+                continue;
+            }
+            let Some(process) = machine.processes.first() else {
+                continue;
+            };
+            let x = 2 + (mi as i32) * 4;
+            let y = 100;
+            let z = 2;
+            let placed = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} {y} {z} {}", machine.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !placed.contains("Changed") && !placed.contains("Successfully") {
+                machines_ok = false;
+                failures.push(format!(
+                    "{}: machine block not placed ({})",
+                    machine.id,
+                    placed.trim()
+                ));
+                continue;
+            }
+            let cx = x - 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {cx} {} {z} minecraft:stone", y - 1),
+                Duration::from_secs(30),
+            );
+            let comp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {cx} {y} {z} minecraft:comparator[facing=east,mode=compare,powered=false]"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !comp.contains("Changed") && !comp.contains("Successfully") {
+                machines_ok = false;
+                failures.push(format!(
+                    "{}: comparator not placed ({})",
+                    machine.id,
+                    comp.trim()
+                ));
+                continue;
+            }
+            let off_check = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {cx} {y} {z} minecraft:comparator[powered=false]"),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let input_resp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "item replace block {x} {y} {z} container.{} with {} {}",
+                    machine.input_slot, process.input_item, process.input_count
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let mut fuel_resp = String::from("(no fuel)");
+            if let Some(fuel_slot) = machine.fuel_slot {
+                fuel_resp = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "item replace block {x} {y} {z} container.{fuel_slot} with {} 1",
+                        machine.fuel_item
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+            }
+            let wait_deadline = Instant::now() + Duration::from_secs(18);
+            let mut data = String::new();
+            while Instant::now() < wait_deadline {
+                data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get block {x} {y} {z}"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if data.contains(&process.output_item) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            let power_deadline = Instant::now() + Duration::from_secs(4);
+            let mut power_check = String::new();
+            while Instant::now() < power_deadline {
+                power_check = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {cx} {y} {z} minecraft:comparator[powered=true]"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if power_check.contains("Test passed") {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(180));
+            }
+            let output_ok = data.contains(&process.output_item);
+            let comparator_ok =
+                off_check.contains("Test passed") && power_check.contains("Test passed");
+            let input_ok = input_resp.contains("Replaced")
+                || input_resp.contains("Changed")
+                || input_resp.contains("Successfully")
+                || input_resp.to_ascii_lowercase().contains("slot");
+            let fuel_ok = machine.fuel_slot.is_none()
+                || fuel_resp.contains("Replaced")
+                || fuel_resp.contains("Changed")
+                || fuel_resp.contains("Successfully")
+                || fuel_resp.to_ascii_lowercase().contains("slot");
+            if !(input_ok && fuel_ok && output_ok && comparator_ok) {
+                machines_ok = false;
+                failures.push(format!(
+                    "{}: machine failed (in={:?} fuel={:?} out={} cmpOff={} cmpOn={} data={})",
+                    machine.id,
+                    input_resp.trim(),
+                    fuel_resp.trim(),
+                    output_ok,
+                    off_check.contains("Test passed"),
+                    power_check.contains("Test passed"),
+                    data.trim()
+                ));
+            } else if machine.persistence && machine_reload_spec.is_none() {
+                machine_reload_spec = Some((x, y, z, process.output_item.clone()));
+            }
+        }
+        if !machine_list.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "save-all flush",
+                Duration::from_secs(30),
+            );
+        }
         for id in &recipes {
             let response = send_command(
                 &mut stdin,
@@ -1291,6 +1619,18 @@ pub fn run_boot_test(
                     thread::sleep(Duration::from_millis(150));
                 }
                 Err(_) => break,
+            }
+        }
+        if let Some((mx, my, mz, out_item)) = machine_reload_spec.clone() {
+            let (persist_ok, hopper_ok) =
+                run_machine_reload_phase(&work, (mx, my, mz), &out_item, &mut log_lines);
+            if !persist_ok {
+                machines_ok = false;
+                failures.push("machine persistence failed after server restart".to_string());
+            }
+            if !hopper_ok {
+                machines_ok = false;
+                failures.push("machine hopper extraction failed".to_string());
             }
         }
         let _ = fs::write(&log_path, log_lines.join("\n"));
@@ -1348,6 +1688,7 @@ pub fn run_boot_test(
             && effects_ok
             && sounds_ok
             && guis_ok
+            && machines_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1388,6 +1729,11 @@ pub fn run_boot_test(
             if !guis_ok {
                 problems.push("صفحه‌های رابط درست ثبت یا گزارش نشدن".to_string());
             }
+            if !machines_ok {
+                problems.push(
+                    "ماشین‌ها پردازش، مقایسه‌گر، ذخیره‌سازی یا هاپر رو درست انجام ندادن".to_string(),
+                );
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -1414,6 +1760,7 @@ pub fn run_boot_test(
             effects_ok,
             sounds_ok,
             guis_ok,
+            machines_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

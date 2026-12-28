@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -40,6 +40,7 @@
     { id: 'particle', label: 'ذره‌ها' },
     { id: 'sound', label: 'صداها' },
     { id: 'gui_screen', label: 'صفحه‌های رابط' },
+    { id: 'machine', label: 'ماشین‌ها' },
     { id: 'armor_set', label: 'زره‌ها' },
     { id: 'model', label: 'مدل‌ها' },
     { id: 'block', label: 'بلوک‌ها' },
@@ -183,6 +184,7 @@
     if (node.kind === 'particle') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'sound') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'gui_screen') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'machine') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
     if (node.kind === 'tool_profile') return 'ابزار';
@@ -233,6 +235,8 @@
         return 'صدا';
       case 'gui_screen':
         return 'صفحهٔ رابط';
+      case 'machine':
+        return 'ماشین';
     }
   }
 
@@ -256,6 +260,7 @@
     else if (node.kind === 'particle') app.open('particles');
     else if (node.kind === 'sound') app.open('sounds');
     else if (node.kind === 'gui_screen') app.open('guis');
+    else if (node.kind === 'machine') app.open('machines');
   }
 
   async function createQuickModel() {
@@ -518,6 +523,8 @@
               <Icon name="sound" size={22} />
             {:else if node.kind === 'gui_screen'}
               <Icon name="gui" size={22} />
+            {:else if node.kind === 'machine'}
+              <Icon name="machine" size={22} />
             {:else if node.kind === 'armor_set'}
               <Icon name="armor" size={22} />
             {:else if node.kind === 'model'}

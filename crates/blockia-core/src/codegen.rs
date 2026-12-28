@@ -1149,6 +1149,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_guis {
         calls.push_str("\t\tModMenus.register();\n");
     }
+    let has_machines = !project.machines().is_empty();
+    if has_machines {
+        calls.push_str("\t\tModMachineBlocks.register();\n\t\tModMachines.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1184,6 +1188,10 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_guis {
         imports.push_str(&format!("import {pkg}.registry.ModMenus;\n"));
+    }
+    if has_machines {
+        imports.push_str(&format!("import {pkg}.registry.ModMachineBlocks;\n"));
+        imports.push_str(&format!("import {pkg}.registry.ModMachines;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1222,7 +1230,8 @@ fn client_java(project: &ModProject) -> String {
     let mobs = sorted_mobs(project);
     let particles = project.particles();
     let guis = project.guis();
-    if mobs.is_empty() && particles.is_empty() && guis.is_empty() {
+    let machines = project.machines();
+    if mobs.is_empty() && particles.is_empty() && guis.is_empty() && machines.is_empty() {
         return format!(
             "package {pkg}.client;\n\n\
 import net.fabricmc.api.ClientModInitializer;\n\n\
@@ -1235,7 +1244,7 @@ public class {class} implements ClientModInitializer {{\n\
         );
     }
     let mut imports = String::from("import net.fabricmc.api.ClientModInitializer;\n");
-    if !mobs.is_empty() || !particles.is_empty() || !guis.is_empty() {
+    if !mobs.is_empty() || !particles.is_empty() || !guis.is_empty() || !machines.is_empty() {
         imports.push_str(
             "import net.minecraft.client.core.registries.BuiltInClientRegistries;\n\
 import net.minecraft.client.core.registries.ClientRegistries;\n",
@@ -1248,10 +1257,15 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
         "import net.minecraft.core.Registry;\nimport net.minecraft.resources.ResourceKey;\n",
     );
     imports.push_str(&format!("import {pkg}.{main};\n"));
-    if !guis.is_empty() {
+    if !guis.is_empty() || !machines.is_empty() {
         imports.push_str("import net.minecraft.client.gui.screens.MenuScreens;\n");
         imports.push_str("import net.minecraft.core.WritableRegistry;\n");
+    }
+    if !guis.is_empty() {
         imports.push_str(&format!("import {pkg}.registry.ModMenus;\n"));
+    }
+    if !machines.is_empty() {
+        imports.push_str(&format!("import {pkg}.registry.ModMachines;\n"));
     }
     let mut body = String::new();
     for mob in &mobs {
@@ -1275,7 +1289,7 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
 \t\tRegistry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, {main}.id(\"{path}\")), {field}Provider);\n"
         ));
     }
-    if !guis.is_empty() {
+    if !guis.is_empty() || !machines.is_empty() {
         body.push_str("\t\tWritableRegistry<MenuScreens.ScreenConstructor<?, ?>> screenRegistry = (WritableRegistry<MenuScreens.ScreenConstructor<?, ?>>) (Object) BuiltInClientRegistries.MENU_SCREEN;\n");
         for gui in &guis {
             let path = registry_path(&gui.id).unwrap_or(&gui.id);
@@ -1286,8 +1300,17 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
                 "\t\tMenuScreens.register(screenRegistry, ModMenus.{field}, {cls}Screen::new);\n"
             ));
         }
+        for machine in &machines {
+            let path = registry_path(&machine.id).unwrap_or(&machine.id);
+            let cls = pascal_case(path);
+            let field = upper_snake(path);
+            imports.push_str(&format!("import {pkg}.client.{cls}Screen;\n"));
+            body.push_str(&format!(
+                "\t\tMenuScreens.register(screenRegistry, ModMachines.{field}_MENU, {cls}Screen::new);\n"
+            ));
+        }
     }
-    let annot = if guis.is_empty() {
+    let annot = if guis.is_empty() && machines.is_empty() {
         ""
     } else {
         "@SuppressWarnings(\"unchecked\")\n"
@@ -1661,6 +1684,14 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {field} = register(\"{disc_path}\", new Item(new Item.Properties().stacksTo(1).jukeboxPlayable(ResourceKey.create(Registries.JUKEBOX_SONG, {main}.id(\"{path}\"))).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{disc_path}\")))));\n"
         ));
     }
+    let machines = project.machines();
+    for machine in &machines {
+        let path = registry_path(&machine.id).unwrap_or(&machine.id);
+        let field = upper_snake(path);
+        body.push_str(&format!(
+            "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModMachineBlocks.{field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))));\n"
+        ));
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -1670,6 +1701,10 @@ fn items_java(project: &ModProject) -> String {
     if !blocks.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
         extra_imports.push_str(&format!("import {pkg}.registry.ModBlocks;\n"));
+    }
+    if !machines.is_empty() {
+        extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
+        extra_imports.push_str(&format!("import {pkg}.registry.ModMachineBlocks;\n"));
     }
     if !mobs.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.SpawnEggItem;\n");
@@ -2364,6 +2399,18 @@ fn api_notes(project: &ModProject) -> String {
                 .to_string(),
         );
     }
+    if !project.machines().is_empty() {
+        for api in [
+            "`net.minecraft.world.level.block.entity.BlockEntity`, `BlockEntityType` — registered machine block entity + ticker",
+            "`net.minecraft.world.level.block.BaseEntityBlock` — machine block with `newBlockEntity`, `getTicker`, right-click menu and `getAnalogOutputSignal`",
+            "`net.minecraft.world.level.storage.ValueInput` / `ValueOutput` + `ContainerHelper.saveAllItems/loadAllItems` — 26.4.1 block entity persistence",
+            "`net.minecraft.world.Container`, `WorldlyContainer` — inventory slots for hopper sided insertion/extraction",
+            "`net.minecraft.world.MenuProvider`, `SimpleMenuProvider` — right-click opens the machine menu",
+            "`net.minecraft.world.inventory.ContainerData` / `Slot` — machine menu slots tied to block entity container",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if !project.guis().is_empty() {
         for api in [
             "`net.minecraft.world.inventory.AbstractContainerMenu` — server-side slot list, `addSlot(Slot)`, `addStandardInventorySlots`, `quickMoveStack`",
@@ -3021,6 +3068,810 @@ public final class ModParticles {{\n\
         entries = entries.join(", "),
         fields = fields
     )
+}
+
+pub fn machine_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for machine in project.machines() {
+        let path = registry_path(&machine.id).unwrap_or(&machine.id);
+        let pixels = crate::machine::machine_texture_pixels(machine);
+        files.insert(
+            format!("assets/{mod_id}/textures/block/{path}.png"),
+            crate::texture::encode_png_rgba(16, 16, &pixels)?,
+        );
+        let block_model = serde_json::json!({
+            "parent": "minecraft:block/cube_all",
+            "textures": { "all": format!("{mod_id}:block/{path}") }
+        });
+        files.insert(
+            format!("assets/{mod_id}/models/block/{path}.json"),
+            pretty_json(&block_model),
+        );
+        let blockstate = serde_json::json!({
+            "variants": {
+                "": { "model": format!("{mod_id}:block/{path}") }
+            }
+        });
+        files.insert(
+            format!("assets/{mod_id}/blockstates/{path}.json"),
+            pretty_json(&blockstate),
+        );
+        let item_model = serde_json::json!({
+            "parent": format!("{mod_id}:block/{path}")
+        });
+        files.insert(
+            format!("assets/{mod_id}/models/item/{path}.json"),
+            pretty_json(&item_model),
+        );
+        let loot = serde_json::json!({
+            "pools": [{
+                "bonus_rolls": 0,
+                "entries": [{ "name": machine.id, "type": "minecraft:item" }],
+                "rolls": 1
+            }],
+            "random_sequence": format!("{mod_id}:blocks/{path}"),
+            "type": "minecraft:block"
+        });
+        files.insert(
+            format!("data/{mod_id}/loot_table/blocks/{path}.json"),
+            pretty_json(&loot),
+        );
+        let screen = crate::machine::machine_screen_model(project, machine);
+        if let Some(synthetic) = screen.synthetic_gui.as_ref() {
+            let width = crate::gui::GUI_WIDTH;
+            let height = crate::gui::gui_height(synthetic);
+            let bg = crate::gui::gui_background_pixels(project, synthetic);
+            files.insert(
+                format!(
+                    "assets/{mod_id}/textures/gui/{}.png",
+                    screen.background_path
+                ),
+                crate::texture::encode_png_rgba(width, height, &bg)?,
+            );
+        }
+    }
+    Ok(files)
+}
+
+fn mod_machine_blocks_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let machines = project.machines();
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for machine in &machines {
+        let path = registry_path(&machine.id).unwrap_or(&machine.id);
+        let cls = pascal_case(path);
+        let field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.block.{cls}Block;\n"));
+        let (sound, map, strength) = match machine.preset {
+            crate::ir::MachinePreset::Furnace | crate::ir::MachinePreset::Crusher => {
+                ("METAL", "METAL", "3.5f")
+            }
+            crate::ir::MachinePreset::Chest => ("WOOD", "WOOD", "2.5f"),
+            crate::ir::MachinePreset::Tank => ("GLASS", "WATER", "3.0f"),
+        };
+        fields.push_str(&format!(
+            "\tpublic static final {cls}Block {field} = Registry.register(BuiltInRegistries.BLOCK, {main}.id(\"{path}\"), new {cls}Block(BlockBehaviour.Properties.of().strength({strength}, {strength}).sound(BlockSoundSets.{sound}).mapColor(MapColor.{map}).setId(ResourceKey.create(Registries.BLOCK, {main}.id(\"{path}\")))));\n"
+        ));
+    }
+    r#"package __PKG__.registry;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+__IMPORTS__import __PKG__.__MAIN__;
+
+/**
+* Machine blocks generated by Blockia. Block items are registered in ModItems.
+*/
+public final class ModMachineBlocks {
+	private ModMachineBlocks() {}
+__FIELDS__
+	public static void register() {
+		// Registration happens at class-load time; this forces initialization.
+	}
+}
+"#
+    .replace("__PKG__", &pkg)
+    .replace("__MAIN__", &main)
+    .replace("__IMPORTS__", &imports)
+    .replace("__FIELDS__", &fields)
+}
+
+fn mod_machines_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let machines = project.machines();
+    let entries: Vec<String> = machines
+        .iter()
+        .map(|m| format!("\"{}\"", crate::machine::machine_summary(project, m)))
+        .collect();
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for machine in &machines {
+        let path = registry_path(&machine.id).unwrap_or(&machine.id);
+        let cls = pascal_case(path);
+        let field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.blockentity.{cls}BlockEntity;\n"));
+        imports.push_str(&format!("import {pkg}.menu.{cls}Menu;\n"));
+        fields.push_str(&format!(
+            "\tpublic static final BlockEntityType<{cls}BlockEntity> {field}_BE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, {main}.id(\"{path}\"), new BlockEntityType<>({cls}BlockEntity::new, Set.of(ModMachineBlocks.{field})));\n\
+\tpublic static final MenuType<{cls}Menu> {field}_MENU = Registry.register(BuiltInRegistries.MENU, {main}.id(\"{path}\"), new MenuType<>({cls}Menu::new, FeatureFlags.VANILLA_SET));\n"
+        ));
+    }
+    r#"package __PKG__.registry;
+
+import java.util.Set;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+__IMPORTS__import __PKG__.__MAIN__;
+
+/**
+* Machine block entities and menu types generated by Blockia.
+*/
+public final class ModMachines {
+	private ModMachines() {}
+	public static final String[] ENTRIES = {__ENTRIES__};
+__FIELDS__
+	public static void register() {
+		__MAIN__.LOGGER.info("Blockia machines: {}", ENTRIES.length == 0 ? "(none)" : String.join(";", ENTRIES));
+	}
+}
+"#
+        .replace("__PKG__", &pkg)
+        .replace("__MAIN__", &main)
+        .replace("__IMPORTS__", &imports)
+        .replace("__ENTRIES__", &entries.join(", "))
+        .replace("__FIELDS__", &fields)
+}
+
+fn machine_arrays(machine: &crate::ir::MachineNode) -> String {
+    let inputs: Vec<String> = machine
+        .processes
+        .iter()
+        .map(|p| format!("\"{}\"", p.input_item.trim()))
+        .collect();
+    let outputs: Vec<String> = machine
+        .processes
+        .iter()
+        .map(|p| format!("\"{}\"", p.output_item.trim()))
+        .collect();
+    let in_counts: Vec<String> = machine
+        .processes
+        .iter()
+        .map(|p| p.input_count.to_string())
+        .collect();
+    let out_counts: Vec<String> = machine
+        .processes
+        .iter()
+        .map(|p| p.output_count.to_string())
+        .collect();
+    let ticks: Vec<String> = machine
+        .processes
+        .iter()
+        .map(|p| p.process_ticks.to_string())
+        .collect();
+    "private static final int NUMBER_OF_PROCESSES = __N__;\n\tprivate static final String[] PROCESS_INPUT = new String[]{__IN__};\n\tprivate static final String[] PROCESS_OUTPUT = new String[]{__OUT__};\n\tprivate static final int[] PROCESS_INPUT_COUNT = new int[]{__IC__};\n\tprivate static final int[] PROCESS_OUTPUT_COUNT = new int[]{__OC__};\n\tprivate static final int[] PROCESS_TICKS = new int[]{__T__};"
+        .replace("__N__", &machine.processes.len().to_string())
+        .replace("__IN__", &inputs.join(", "))
+        .replace("__OUT__", &outputs.join(", "))
+        .replace("__IC__", &in_counts.join(", "))
+        .replace("__OC__", &out_counts.join(", "))
+        .replace("__T__", &ticks.join(", "))
+}
+
+fn machine_block_entity_java(project: &ModProject, machine: &crate::ir::MachineNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&machine.id).unwrap_or(&machine.id);
+    let cls = pascal_case(path);
+    let fuel_slot = machine.fuel_slot.map(|s| s as i32).unwrap_or(-1);
+    let redstone = match machine.redstone_mode {
+        crate::ir::MachineRedstoneMode::Ignored => 0,
+        crate::ir::MachineRedstoneMode::RequiresSignal => 1,
+        crate::ir::MachineRedstoneMode::Inverted => 2,
+    };
+    let is_chest = machine.preset == crate::ir::MachinePreset::Chest;
+    let get_slots = if is_chest {
+        "\t\tint[] all = new int[SLOT_COUNT];\n\t\tfor (int i = 0; i < SLOT_COUNT; i++) {\n\t\t\tall[i] = i;\n\t\t}\n\t\treturn all;"
+    } else if fuel_slot >= 0 {
+        "\t\tif (side == Direction.DOWN) {\n\t\t\treturn new int[]{OUTPUT_SLOT};\n\t\t}\n\t\treturn new int[]{INPUT_SLOT, FUEL_SLOT};"
+    } else {
+        "\t\tif (side == Direction.DOWN) {\n\t\t\treturn new int[]{OUTPUT_SLOT};\n\t\t}\n\t\treturn new int[]{INPUT_SLOT};"
+    };
+    let can_place_face = if is_chest {
+        "\t\treturn true;"
+    } else if fuel_slot >= 0 {
+        "\t\treturn slot == INPUT_SLOT || slot == FUEL_SLOT;"
+    } else {
+        "\t\treturn slot == INPUT_SLOT;"
+    };
+    let can_take_face = if is_chest {
+        "\t\treturn true;"
+    } else {
+        "\t\treturn slot == OUTPUT_SLOT;"
+    };
+    let template = r#"package __PKG__.blockentity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.MenuProvider;
+import __PKG__.menu.__CLASS__Menu;
+import __PKG__.registry.ModMachines;
+
+/**
+* Server-side block entity for `__ID__` (__PRESET__ preset) generated by Blockia:
+* slots, processing tick with fuel/redstone modes, comparator signal, hopper
+* sides and persistence.
+*/
+public class __CLASS__BlockEntity extends BlockEntity implements Container, WorldlyContainer, MenuProvider {
+	public static final int SLOT_COUNT = __SLOT_COUNT__;
+	public static final int INPUT_SLOT = __INPUT_SLOT__;
+	public static final int FUEL_SLOT = __FUEL_SLOT__;
+	public static final int OUTPUT_SLOT = __OUTPUT_SLOT__;
+	public static final int FUEL_BURN_TICKS = __FUEL_BURN_TICKS__;
+	public static final int REDSTONE_MODE = __REDSTONE_MODE__;
+	public static final boolean COMPARATOR_ENABLED = __COMPARATOR__;
+	public static final boolean PERSISTENCE = __PERSISTENCE__;
+	public static final String FUEL_ITEM = "__FUEL_ITEM__";
+	__ARRAYS__
+	private final NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
+	private int progress = 0;
+	private int burnTime = 0;
+
+	public __CLASS__BlockEntity(BlockPos pos, BlockState state) {
+		super(ModMachines.__FIELD___BE, pos, state);
+	}
+
+	public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, __CLASS__BlockEntity machine) {
+		machine.tick(level, pos, state);
+	}
+
+	private void tick(ServerLevel level, BlockPos pos, BlockState state) {
+		if (NUMBER_OF_PROCESSES == 0) {
+			return;
+		}
+		boolean powered = level.hasNeighborSignal(pos);
+		if (REDSTONE_MODE == 1 && !powered) {
+			return;
+		}
+		if (REDSTONE_MODE == 2 && powered) {
+			return;
+		}
+		boolean changed = false;
+		int process = this.findProcess(this.items.get(INPUT_SLOT));
+		boolean canProcess = process >= 0 && this.canProduce(process);
+		if (FUEL_SLOT >= 0) {
+			if (this.burnTime <= 0 && canProcess) {
+				ItemStack fuel = this.items.get(FUEL_SLOT);
+				if (!fuel.isEmpty() && this.fuelMatches(fuel)) {
+					fuel.shrink(1);
+					if (fuel.isEmpty()) {
+						this.items.set(FUEL_SLOT, ItemStack.EMPTY);
+					}
+					this.burnTime = FUEL_BURN_TICKS;
+					changed = true;
+				}
+			}
+			if (this.burnTime > 0) {
+				this.burnTime -= 1;
+				changed = true;
+				if (canProcess) {
+					this.progress += 1;
+					if (this.progress >= PROCESS_TICKS[process]) {
+						this.finishProcess(process);
+					}
+				} else if (this.progress > 0) {
+					this.progress = 0;
+				}
+			}
+		} else {
+			if (canProcess) {
+				this.progress += 1;
+				if (this.progress >= PROCESS_TICKS[process]) {
+					this.finishProcess(process);
+				}
+				changed = true;
+			} else if (this.progress > 0) {
+				this.progress = 0;
+				changed = true;
+			}
+		}
+		if (changed) {
+			this.setChanged();
+			level.updateNeighbourForOutputSignal(pos, state.getBlock());
+		}
+	}
+
+	private int findProcess(ItemStack input) {
+		if (input.isEmpty()) {
+			return -1;
+		}
+		Identifier id = BuiltInRegistries.ITEM.getKey(input.getItem());
+		if (id == null) {
+			return -1;
+		}
+		String name = id.toString();
+		for (int i = 0; i < NUMBER_OF_PROCESSES; i++) {
+			if (PROCESS_INPUT[i].equals(name) && input.getCount() >= PROCESS_INPUT_COUNT[i]) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private boolean fuelMatches(ItemStack stack) {
+		if (FUEL_ITEM.isEmpty()) {
+			return false;
+		}
+		Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+		return id != null && FUEL_ITEM.equals(id.toString());
+	}
+
+	private ItemStack outputFor(int process) {
+		Identifier id = Identifier.tryParse(PROCESS_OUTPUT[process]);
+		if (id == null) {
+			return ItemStack.EMPTY;
+		}
+		Item item = BuiltInRegistries.ITEM.getValue(id);
+		if (item == null) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack stack = new ItemStack(item);
+		stack.setCount(PROCESS_OUTPUT_COUNT[process]);
+		return stack;
+	}
+
+	private boolean canProduce(int process) {
+		ItemStack out = this.outputFor(process);
+		if (out.isEmpty()) {
+			return false;
+		}
+		ItemStack existing = this.items.get(OUTPUT_SLOT);
+		if (existing.isEmpty()) {
+			return true;
+		}
+		return ItemStack.isSameItemSameComponents(existing, out) && existing.getCount() + out.getCount() <= 64;
+	}
+
+	private void finishProcess(int process) {
+		ItemStack input = this.items.get(INPUT_SLOT);
+		input.shrink(PROCESS_INPUT_COUNT[process]);
+		if (input.isEmpty()) {
+			this.items.set(INPUT_SLOT, ItemStack.EMPTY);
+		}
+		ItemStack out = this.outputFor(process);
+		ItemStack existing = this.items.get(OUTPUT_SLOT);
+		if (existing.isEmpty()) {
+			this.items.set(OUTPUT_SLOT, out);
+		} else {
+			existing.grow(out.getCount());
+		}
+		this.progress = 0;
+	}
+
+	public int getComparatorOutput() {
+		if (!COMPARATOR_ENABLED) {
+			return 0;
+		}
+		int base = AbstractContainerMenu.getRedstoneSignalFromContainer(this);
+		if (base == 0 && (this.progress > 0 || this.burnTime > 0)) {
+			base = 1;
+		}
+		return base;
+	}
+
+	@Override
+	public void loadAdditional(ValueInput input) {
+		super.loadAdditional(input);
+		if (PERSISTENCE) {
+			ContainerHelper.loadAllItems(input, this.items);
+			this.progress = input.getIntOr("BlockiaProgress", 0);
+			this.burnTime = input.getIntOr("BlockiaBurnTime", 0);
+		}
+	}
+
+	@Override
+	public void saveAdditional(ValueOutput output) {
+		super.saveAdditional(output);
+		if (PERSISTENCE) {
+			ContainerHelper.saveAllItems(output, this.items);
+			output.putInt("BlockiaProgress", this.progress);
+			output.putInt("BlockiaBurnTime", this.burnTime);
+		}
+	}
+
+	@Override
+	public Component getDisplayName() {
+		return Component.translatable("container.__MOD__.__DOT_PATH__");
+	}
+
+	@Override
+	public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+		return new __CLASS__Menu(containerId, playerInventory, this);
+	}
+
+	@Override
+	public int getContainerSize() {
+		return SLOT_COUNT;
+	}
+
+	@Override
+	public boolean isEmpty() {
+		for (ItemStack stack : this.items) {
+			if (!stack.isEmpty()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	@Override
+	public ItemStack getItem(int slot) {
+		return this.items.get(slot);
+	}
+
+	@Override
+	public ItemStack removeItem(int slot, int amount) {
+		ItemStack stack = ContainerHelper.removeItem(this.items, slot, amount);
+		if (!stack.isEmpty()) {
+			this.setChanged();
+		}
+		return stack;
+	}
+
+	@Override
+	public ItemStack removeItemNoUpdate(int slot) {
+		return ContainerHelper.takeItem(this.items, slot);
+	}
+
+	@Override
+	public void setItem(int slot, ItemStack stack) {
+		this.items.set(slot, stack);
+		if (stack.getCount() > 64) {
+			stack.setCount(64);
+		}
+		this.setChanged();
+	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		return Container.stillValidBlockEntity(this, player);
+	}
+
+	@Override
+	public void clearContent() {
+		for (int i = 0; i < this.items.size(); i++) {
+			this.items.set(i, ItemStack.EMPTY);
+		}
+		this.setChanged();
+	}
+
+	@Override
+	public void setChanged() {
+		super.setChanged();
+		Level lvl = this.getLevel();
+		if (lvl != null) {
+			lvl.updateNeighbourForOutputSignal(this.getBlockPos(), this.getBlockState().getBlock());
+		}
+	}
+
+	@Override
+	public int[] getSlotsForFace(Direction side) {
+__GET_SLOTS__
+	}
+
+	@Override
+	public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction side) {
+__CAN_PLACE__
+	}
+
+	@Override
+	public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) {
+__CAN_TAKE__
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__CLASS__", &cls)
+        .replace("__ID__", &machine.id)
+        .replace("__PRESET__", machine.preset.mc_name())
+        .replace("__DOT_PATH__", &path.replace('/', "."))
+        .replace("__MOD__", mod_id)
+        .replace("__SLOT_COUNT__", &machine.slot_count.to_string())
+        .replace("__INPUT_SLOT__", &machine.input_slot.to_string())
+        .replace("__FUEL_SLOT__", &fuel_slot.to_string())
+        .replace("__OUTPUT_SLOT__", &machine.output_slot.to_string())
+        .replace("__FUEL_BURN_TICKS__", &machine.fuel_burn_ticks.to_string())
+        .replace("__REDSTONE_MODE__", &redstone.to_string())
+        .replace(
+            "__COMPARATOR__",
+            if machine.comparator { "true" } else { "false" },
+        )
+        .replace(
+            "__PERSISTENCE__",
+            if machine.persistence { "true" } else { "false" },
+        )
+        .replace("__FUEL_ITEM__", machine.fuel_item.trim())
+        .replace("__ARRAYS__", &machine_arrays(machine))
+        .replace("__GET_SLOTS__", get_slots)
+        .replace("__CAN_PLACE__", can_place_face)
+        .replace("__CAN_TAKE__", can_take_face)
+        .replace("__FIELD__", &upper_snake(path))
+}
+
+fn machine_block_java(project: &ModProject, machine: &crate::ir::MachineNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&machine.id).unwrap_or(&machine.id);
+    let cls = pascal_case(path);
+    let template = r#"package __PKG__.block;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import __PKG__.blockentity.__CLASS__BlockEntity;
+
+/**
+* Machine block `__ID__` generated by Blockia: opens its menu on right-click,
+* ticks the block entity on the server and exposes a comparator signal.
+*/
+public class __CLASS__Block extends BaseEntityBlock {
+	public __CLASS__Block(BlockBehaviour.Properties properties) {
+		super(properties);
+	}
+
+	@Override
+	public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+		return new __CLASS__BlockEntity(pos, state);
+	}
+
+	@Override
+	public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+		if (level.isClientSide()) {
+			return null;
+		}
+		return (lvl, pos, st, be) -> {
+			if (be instanceof __CLASS__BlockEntity machine) {
+				__CLASS__BlockEntity.serverTick((ServerLevel) lvl, pos, st, machine);
+			}
+		};
+	}
+
+	@Override
+	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+		if (level.isClientSide()) {
+			return InteractionResult.SUCCESS;
+		}
+		if (level.getBlockEntity(pos) instanceof __CLASS__BlockEntity machine) {
+			player.openMenu(machine);
+			return InteractionResult.CONSUME;
+		}
+		return InteractionResult.PASS;
+	}
+
+	@Override
+	protected boolean hasAnalogOutputSignal(BlockState state) {
+				return __COMPARATOR__;
+	}
+
+	@Override
+	protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
+		if (level.getBlockEntity(pos) instanceof __CLASS__BlockEntity machine) {
+			return machine.getComparatorOutput();
+		}
+		return 0;
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__CLASS__", &cls)
+        .replace("__ID__", &machine.id)
+        .replace(
+            "__COMPARATOR__",
+            if machine.comparator { "true" } else { "false" },
+        )
+}
+
+fn machine_menu_java(project: &ModProject, machine: &crate::ir::MachineNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&machine.id).unwrap_or(&machine.id);
+    let cls = pascal_case(path);
+    let screen = crate::machine::machine_screen_model(project, machine);
+    let mut slots_code = String::new();
+    for (idx, x, y) in &screen.slots {
+        slots_code.push_str(&format!(
+            "\t\tthis.addSlot(new Slot(container, {idx}, {x}, {y}, Slot.Section.CONTAINER));\n"
+        ));
+    }
+    let player_line = if screen.player_inventory {
+        format!(
+            "\t\tthis.addStandardInventorySlots(playerInventory, 8, {});\n",
+            screen.player_inv_y
+        )
+    } else {
+        String::new()
+    };
+    let mut moves = String::new();
+    for rule in &screen.rules {
+        let reverse = rule.to_start > rule.from_start;
+        let branch = if moves.is_empty() { "if" } else { "else if" };
+        moves.push_str(&format!(
+            "\t\t{branch} (index >= {} && index <= {}) {{\n\t\t\tmoved = this.moveItemStackTo(stack, {}, {}, {reverse});\n\t\t}} ",
+            rule.from_start,
+            rule.from_end,
+            rule.to_start,
+            rule.to_end + 1
+        ));
+    }
+    let template = r#"package __PKG__.menu;
+
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import __PKG__.registry.ModMachines;
+
+/**
+* Menu for machine `__ID__` generated by Blockia: __SLOTS__ container slots
+* plus bound GUI shift-click rules.
+*/
+public class __CLASS__Menu extends AbstractContainerMenu {
+	public static final int CONTAINER_SLOTS = __SLOTS__;
+	public static final int TOTAL_SLOTS = __TOTAL__;
+	private final Container container;
+
+	public __CLASS__Menu(int containerId, Inventory playerInventory) {
+		this(containerId, playerInventory, new SimpleContainer(CONTAINER_SLOTS));
+	}
+
+	public __CLASS__Menu(int containerId, Inventory playerInventory, Container container) {
+		super(ModMachines.__FIELD___MENU, containerId);
+		checkContainerSize(container, CONTAINER_SLOTS);
+		this.container = container;
+__SLOTS_CODE____PLAYER_LINE__	}
+
+	@Override
+	public boolean stillValid(Player player) {
+		return this.container.stillValid(player);
+	}
+
+	@Override
+	public ItemStack quickMoveStack(Player player, int index) {
+		if (index < 0 || index >= this.slots.size()) {
+			return ItemStack.EMPTY;
+		}
+		Slot slot = this.getSlot(index);
+		if (!slot.hasItem()) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack stack = slot.getItem();
+		ItemStack copy = stack.copy();
+		boolean moved = false;
+__MOVES__
+		if (!moved) {
+			return ItemStack.EMPTY;
+		}
+		if (stack.isEmpty()) {
+			slot.setByPlayer(ItemStack.EMPTY);
+		} else {
+			slot.setChanged();
+		}
+		return copy;
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__CLASS__", &cls)
+        .replace("__ID__", &machine.id)
+        .replace("__SLOTS__", &machine.slot_count.to_string())
+        .replace("__TOTAL__", &screen.total_slots.to_string())
+        .replace("__FIELD__", &upper_snake(path))
+        .replace("__SLOTS_CODE__", &slots_code)
+        .replace("__PLAYER_LINE__", &player_line)
+        .replace("__MOVES__", moves.trim_end())
+}
+
+fn machine_screen_java(project: &ModProject, machine: &crate::ir::MachineNode) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let path = registry_path(&machine.id).unwrap_or(&machine.id);
+    let cls = pascal_case(path);
+    let screen = crate::machine::machine_screen_model(project, machine);
+    let player_label = if screen.player_inventory {
+        "\t\tgraphics.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 0x404040, false);\n"
+    } else {
+        ""
+    };
+    let template = r#"package __PKG__.client;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Inventory;
+import __PKG__.menu.__CLASS__Menu;
+
+/**
+* Client screen for machine `__ID__`; reuses the bound GUI background.
+*/
+public class __CLASS__Screen extends AbstractContainerScreen<__CLASS__Menu> {
+	private static final Identifier BACKGROUND = Identifier.fromNamespaceAndPath("__MOD__", "textures/gui/__BG__.png");
+
+	public __CLASS__Screen(__CLASS__Menu menu, Inventory inventory, Component title) {
+		super(menu, inventory, title, __WIDTH__, __HEIGHT__);
+		this.titleLabelX = 8;
+		this.titleLabelY = 6;
+		this.inventoryLabelX = 8;
+		this.inventoryLabelY = __LABEL_Y__;
+	}
+
+	@Override
+	public void extractBackground(GuiGraphicsExtractor graphics) {
+		graphics.blit(GuiPipeline.TEXTURED, BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, this.imageHeight, this.imageWidth, this.imageHeight);
+	}
+
+	@Override
+	protected void extractLabels(GuiGraphicsExtractor graphics) {
+		graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0x404040, false);
+__PLAYER_LABEL__	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__CLASS__", &cls)
+        .replace("__ID__", &machine.id)
+        .replace("__MOD__", mod_id)
+        .replace("__BG__", &screen.background_path)
+        .replace("__WIDTH__", &screen.width.to_string())
+        .replace("__HEIGHT__", &screen.height.to_string())
+        .replace("__LABEL_Y__", &screen.player_label_y.to_string())
+        .replace("__PLAYER_LABEL__", player_label)
 }
 
 pub fn gui_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
@@ -4106,6 +4957,39 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             );
         }
         for (path, bytes) in gui_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.machines().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModMachineBlocks.java"),
+            mod_machine_blocks_java(project).into_bytes(),
+        );
+        files.insert(
+            format!("{mod_path}/registry/ModMachines.java"),
+            mod_machines_java(project).into_bytes(),
+        );
+        for machine in project.machines() {
+            let path = registry_path(&machine.id).unwrap_or(&machine.id);
+            let cls = pascal_case(path);
+            files.insert(
+                format!("{mod_path}/block/{cls}Block.java"),
+                machine_block_java(project, machine).into_bytes(),
+            );
+            files.insert(
+                format!("{mod_path}/blockentity/{cls}BlockEntity.java"),
+                machine_block_entity_java(project, machine).into_bytes(),
+            );
+            files.insert(
+                format!("{mod_path}/menu/{cls}Menu.java"),
+                machine_menu_java(project, machine).into_bytes(),
+            );
+            files.insert(
+                format!("{client_path}/{cls}Screen.java"),
+                machine_screen_java(project, machine).into_bytes(),
+            );
+        }
+        for (path, bytes) in machine_files(project)? {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -5798,6 +6682,146 @@ mod tests {
             !plain_files
                 .keys()
                 .any(|k| k.contains("/menu/") || k.contains("ModMenus"))
+        );
+    }
+
+    #[test]
+    fn machine_project_matches_committed_golden_sources() {
+        let project = crate::fixture::machine_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/machine-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing machine golden {path}"));
+            assert_eq!(&actual, bytes, "machine golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn machine_project_generates_block_entity_menu_screen_and_assets() {
+        let project = crate::fixture::machine_project();
+        let files = project_files(&project).expect("machine files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let blocks = get("src/main/java/com/blockia/firecraft/registry/ModMachineBlocks.java");
+        assert!(blocks.contains("public static final EmberFurnaceBlock EMBER_FURNACE"));
+        assert!(blocks.contains(
+            "Registry.register(BuiltInRegistries.BLOCK, FirecraftMod.id(\"ember_furnace\")"
+        ));
+        let machines = get("src/main/java/com/blockia/firecraft/registry/ModMachines.java");
+        assert!(machines.contains(
+            "public static final BlockEntityType<EmberFurnaceBlockEntity> EMBER_FURNACE_BE"
+        ));
+        assert!(machines.contains("new BlockEntityType<>(EmberFurnaceBlockEntity::new, Set.of(ModMachineBlocks.EMBER_FURNACE))"));
+        assert!(
+            machines.contains("public static final MenuType<EmberFurnaceMenu> EMBER_FURNACE_MENU")
+        );
+        assert!(machines.contains("firecraft:ember_furnace|furnace|slots:3|in:0|fuel:1|out:2|processes:1|fuel:minecraft:coal:200|redstone:ignored|comparator:true|persist:true|gui:firecraft:ember_furnace_gui"));
+        assert!(machines.contains("Blockia machines:"));
+        let block = get("src/main/java/com/blockia/firecraft/block/EmberFurnaceBlock.java");
+        assert!(block.contains("public class EmberFurnaceBlock extends BaseEntityBlock"));
+        assert!(block.contains("return new EmberFurnaceBlockEntity(pos, state);"));
+        assert!(
+            block.contains(
+                "EmberFurnaceBlockEntity.serverTick((ServerLevel) lvl, pos, st, machine);"
+            )
+        );
+        assert!(block.contains("player.openMenu(machine);"));
+        assert!(block.contains("return machine.getComparatorOutput();"));
+        let be =
+            get("src/main/java/com/blockia/firecraft/blockentity/EmberFurnaceBlockEntity.java");
+        assert!(be.contains("public class EmberFurnaceBlockEntity extends BlockEntity implements Container, WorldlyContainer, MenuProvider"));
+        assert!(be.contains("public static final int SLOT_COUNT = 3;"));
+        assert!(be.contains("public static final int INPUT_SLOT = 0;"));
+        assert!(be.contains("public static final int FUEL_SLOT = 1;"));
+        assert!(be.contains("public static final int OUTPUT_SLOT = 2;"));
+        assert!(be.contains("NUMBER_OF_PROCESSES = 1;"));
+        assert!(be.contains("PROCESS_INPUT = new String[]{\"minecraft:raw_iron\"};"));
+        assert!(be.contains("PROCESS_OUTPUT = new String[]{\"minecraft:iron_ingot\"};"));
+        assert!(be.contains("PROCESS_TICKS = new int[]{10};"));
+        assert!(be.contains("ContainerHelper.saveAllItems(output, this.items);"));
+        assert!(be.contains("ContainerHelper.loadAllItems(input, this.items);"));
+        assert!(be.contains("this.progress = input.getIntOr(\"BlockiaProgress\", 0);"));
+        assert!(be.contains("AbstractContainerMenu.getRedstoneSignalFromContainer(this)"));
+        assert!(be.contains("return new EmberFurnaceMenu(containerId, playerInventory, this);"));
+        assert!(be.contains("if (side == Direction.DOWN) {"));
+        assert!(be.contains("return slot == INPUT_SLOT || slot == FUEL_SLOT;"));
+        let menu = get("src/main/java/com/blockia/firecraft/menu/EmberFurnaceMenu.java");
+        assert!(menu.contains("public class EmberFurnaceMenu extends AbstractContainerMenu"));
+        assert!(menu.contains("super(ModMachines.EMBER_FURNACE_MENU, containerId);"));
+        assert!(menu.contains("new Slot(container, 0, 8, 18, Slot.Section.CONTAINER)"));
+        assert!(menu.contains("new Slot(container, 2, 44, 18, Slot.Section.CONTAINER)"));
+        assert!(menu.contains("this.addStandardInventorySlots(playerInventory, 8, 48);"));
+        assert!(menu.contains("moved = this.moveItemStackTo(stack, 3, 39, true);"));
+        assert!(menu.contains("moved = this.moveItemStackTo(stack, 0, 3, false);"));
+        let screen = get("src/client/java/com/blockia/firecraft/client/EmberFurnaceScreen.java");
+        assert!(screen.contains(
+            "public class EmberFurnaceScreen extends AbstractContainerScreen<EmberFurnaceMenu>"
+        ));
+        assert!(screen.contains("super(menu, inventory, title, 176, 130);"));
+        assert!(screen.contains("textures/gui/ember_furnace_gui.png"));
+        assert!(screen.contains("GuiPipeline.TEXTURED"));
+        assert!(screen.contains("this.playerInventoryTitle"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("MenuScreens.register(screenRegistry, ModMachines.EMBER_FURNACE_MENU, EmberFurnaceScreen::new);"));
+        let items = get("src/main/java/com/blockia/firecraft/registry/ModItems.java");
+        assert!(items.contains("public static final Item EMBER_FURNACE = register(\"ember_furnace\", new BlockItem(ModMachineBlocks.EMBER_FURNACE"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModMachineBlocks.register();"));
+        assert!(main.contains("ModMachines.register();"));
+        assert!(
+            files.contains_key(
+                "src/main/resources/assets/firecraft/textures/block/ember_furnace.png"
+            )
+        );
+        assert!(
+            files.contains_key(
+                "src/main/resources/assets/firecraft/models/block/ember_furnace.json"
+            )
+        );
+        assert!(
+            files
+                .contains_key("src/main/resources/assets/firecraft/blockstates/ember_furnace.json")
+        );
+        assert!(
+            files
+                .contains_key("src/main/resources/assets/firecraft/models/item/ember_furnace.json")
+        );
+        assert!(files.contains_key(
+            "src/main/resources/data/firecraft/loot_table/blocks/ember_furnace.json"
+        ));
+        assert!(files.contains_key(
+            "src/main/resources/assets/firecraft/textures/gui/ember_furnace_gui.png"
+        ));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("block.firecraft.ember_furnace"));
+        assert!(fa.contains("کورهٔ اخگر"));
+        assert!(fa.contains("container.firecraft.ember_furnace"));
+        assert!(en.contains("Ember Furnace"));
+        let apis = get("BLOCKIA-APIS.md");
+        assert!(apis.contains("BaseEntityBlock"));
+        assert!(apis.contains("WorldlyContainer"));
+        assert!(apis.contains("ContainerHelper.saveAllItems"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Other goldens stay free of machine artifacts.
+        let plain = crate::fixture::slice_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(
+            !plain_files
+                .keys()
+                .any(|k| k.contains("machine") || k.contains("ModMachines"))
         );
     }
 }

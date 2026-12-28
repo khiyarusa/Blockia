@@ -1,0 +1,173 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "blockOk": true,
+    "beOk": true,
+    "menuOk": true,
+    "screenOk": true,
+    "registryOk": true,
+    "clientOk": true,
+    "assetsOk": true,
+    "langOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "redstoneOk": true,
+  "redstoneUndoOk": true,
+  "cmpOffOk": true,
+  "cmpBackOk": true,
+  "persistOffOk": true,
+  "persistBackOk": true,
+  "fuelItemOk": true,
+  "fuelTicksOk": true,
+  "slots4Ok": true,
+  "slotsBackOk": true,
+  "ticksOk": true,
+  "countOk": true,
+  "addOk": true,
+  "removeWarnOk": true,
+  "processUndoOk": true,
+  "titleOk": true,
+  "titleUndoOk": true,
+  "guiUnboundOk": true,
+  "rebindOk": true,
+  "guiUndoOk": true,
+  "chestOk": true,
+  "tankOk": true,
+  "presetUndoOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetMachineField",
+      "field": "slotCount",
+      "ok": true,
+      "gotField": "slotCount",
+      "msg": "تعداد خانه‌های ماشین باید بین 2 تا 27 باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "slotCount",
+      "ok": true,
+      "gotField": "slotCount",
+      "msg": "تعداد خانه‌های ماشین باید بین 2 تا 27 باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "inputSlot",
+      "ok": true,
+      "gotField": "inputSlot",
+      "msg": "شمارهٔ خانهٔ ورودی (9) باید کمتر از تعداد خانه‌ها (3) باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "outputSlot",
+      "ok": true,
+      "gotField": "outputSlot",
+      "msg": "خانهٔ ورودی و خروجی نباید یکی باشن؛ آیتم واردشده همون‌جا گم می‌شه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "fuelSlot",
+      "ok": true,
+      "gotField": "fuelSlot",
+      "msg": "ماشین «کوره (تبدیل با سوخت)» باید یه خانهٔ سوخت داشته باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "fuelSlot",
+      "ok": true,
+      "gotField": "fuelSlot",
+      "msg": "خانهٔ سوخت باید با خانهٔ ورودی و خروجی فرق داشته باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "fuelItem",
+      "ok": true,
+      "gotField": "fuelItem",
+      "msg": "آیتم سوخت باید شناسه‌ای شبیه minecraft:coal باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "fuelBurnTicks",
+      "ok": true,
+      "gotField": "fuelBurnTicks",
+      "msg": "مدت سوختن هر آیتم سوخت باید بین ۱ تا ۲۰۰۰ تیک باشه (۲۰ تیک = یک ثانیه)."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[0].inputItem",
+      "ok": true,
+      "gotField": "processes[0].inputItem",
+      "msg": "آیتم ورودی دستور 1 باید شناسهٔ درستی شبیه minecraft:raw_iron باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[0].processTicks",
+      "ok": true,
+      "gotField": "processes[0].processTicks",
+      "msg": "مدت هر پردازش باید بین ۵ تا ۱۲۰۰ تیک باشه (۲۰ تیک = یک ثانیه)."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[0].inputCount",
+      "ok": true,
+      "gotField": "processes[0].inputCount",
+      "msg": "تعداد آیتم ورودی هر بار پردازش باید بین ۱ تا ۶۴ باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[0].outputCount",
+      "ok": true,
+      "gotField": "processes[0].outputCount",
+      "msg": "تعداد آیتم خروجی هر بار پردازش باید بین ۱ تا ۶۴ باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[0].outputItem",
+      "ok": true,
+      "gotField": "processes[0].outputItem",
+      "msg": "آیتم خروجی نباید با آیتم ورودی یکی باشه؛ وگرنه پردازش بی‌معنیه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "processes[1].inputItem",
+      "ok": true,
+      "gotField": "processes[1].inputItem",
+      "msg": "برای آیتم «minecraft:iron_ore» بیش از یک دستور پردازش گذاشتی؛ هر آیتم ورودی فقط یه دستور می‌تونه داشته باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "guiRef",
+      "ok": true,
+      "gotField": "guiRef",
+      "msg": "صفحهٔ رابط «صندوق اخگر» 27 خانه داره ولی این ماشین 3 خانه داره؛ اندازه‌شون باید یکی باشه."
+    },
+    {
+      "cmd": "SetMachineField",
+      "field": "guiRef",
+      "ok": true,
+      "gotField": "guiRef",
+      "msg": "صفحهٔ رابط انتخاب‌شده پیدا نشد؛ شاید حذف شده. یه صفحهٔ تازه انتخاب کن یا بدون صفحه بذارش."
+    },
+    {
+      "cmd": "CreateMachine",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه شیء دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateMachine",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "شناسهٔ «firecraft:ember_block» از قبل برای یه بلوک یا آیتم توی پروژه استفاده شده؛ یه اسم دیگه برای ماشین انتخاب کن."
+    }
+  ],
+  "deleteGuardOk": true
+}

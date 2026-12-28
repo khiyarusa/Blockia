@@ -343,6 +343,25 @@ pub enum GuiFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum MachineFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Preset(crate::ir::MachinePreset),
+    SlotCount(u8),
+    InputSlot(u8),
+    FuelSlot(Option<u8>),
+    OutputSlot(u8),
+    Processes(Vec<crate::ir::MachineProcess>),
+    FuelItem(String),
+    FuelBurnTicks(u32),
+    RedstoneMode(crate::ir::MachineRedstoneMode),
+    Comparator(bool),
+    Persistence(bool),
+    GuiRef(Option<String>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -614,6 +633,20 @@ pub enum Command {
     /// Internal inverse patch: restore a GUI screen verbatim.
     RestoreGuiState {
         gui: crate::ir::GuiScreenNode,
+    },
+    CreateMachine {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        preset: Option<crate::ir::MachinePreset>,
+    },
+    SetMachineField {
+        uuid: String,
+        update: MachineFieldUpdate,
+    },
+    /// Internal inverse patch: restore a machine verbatim.
+    RestoreMachineState {
+        machine: crate::ir::MachineNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1308,6 +1341,37 @@ impl Command {
                 label_fa: "صفحهٔ رابط برگشت",
                 requires: vec!["gui uuid matches"],
                 ensures: vec!["exact previous gui screen restored"],
+            },
+            Command::CreateMachine { .. } => CommandSpec {
+                name_en: "CreateMachine",
+                label_fa: "ماشین ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique machine id and no block/item id conflict",
+                    "fa or en name",
+                    "preset gives valid slot layout and process defaults",
+                ],
+                ensures: vec![
+                    "machine node exists with container layout and process defaults",
+                    "inverse deletes machine",
+                ],
+            },
+            Command::SetMachineField { .. } => CommandSpec {
+                name_en: "SetMachineField",
+                label_fa: "تنظیم ماشین عوض شد",
+                requires: vec![
+                    "machine exists",
+                    "slot indices in range and distinct",
+                    "process items/counts/ticks valid",
+                    "bound GUI is a gui_screen with matching slot count",
+                ],
+                ensures: vec!["machine field updated", "inverse restores previous machine"],
+            },
+            Command::RestoreMachineState { .. } => CommandSpec {
+                name_en: "RestoreMachineState",
+                label_fa: "ماشین برگشت",
+                requires: vec!["machine uuid matches"],
+                ensures: vec!["exact previous machine restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2097,6 +2161,49 @@ impl Command {
             }
             Command::RestoreGuiState { gui } => {
                 format!("صفحهٔ رابط «{}» برگشت", gui.display_name())
+            }
+            Command::CreateMachine {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("ماشین «{name}» ساخته شد")
+            }
+            Command::SetMachineField { uuid, update } => {
+                let name = project
+                    .machine(uuid)
+                    .map(|m| m.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    MachineFieldUpdate::NameFa(_) => "اسم فارسی",
+                    MachineFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    MachineFieldUpdate::Preset(_) => "نوع ماشین",
+                    MachineFieldUpdate::SlotCount(_) => "تعداد خانه‌ها",
+                    MachineFieldUpdate::InputSlot(_) => "خانهٔ ورودی",
+                    MachineFieldUpdate::FuelSlot(_) => "خانهٔ سوخت",
+                    MachineFieldUpdate::OutputSlot(_) => "خانهٔ خروجی",
+                    MachineFieldUpdate::Processes(_) => "دستورهای پردازش",
+                    MachineFieldUpdate::FuelItem(_) => "آیتم سوخت",
+                    MachineFieldUpdate::FuelBurnTicks(_) => "مدت سوختن",
+                    MachineFieldUpdate::RedstoneMode(_) => "حالت ردستون",
+                    MachineFieldUpdate::Comparator(_) => "سیگنال مقایسه‌گر",
+                    MachineFieldUpdate::Persistence(_) => "ذخیره‌سازی محتویات",
+                    MachineFieldUpdate::GuiRef(_) => "صفحهٔ رابط",
+                };
+                format!("{field} ماشین «{name}» عوض شد")
+            }
+            Command::RestoreMachineState { machine } => {
+                format!("ماشین «{}» برگشت", machine.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

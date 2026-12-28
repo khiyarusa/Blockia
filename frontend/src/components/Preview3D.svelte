@@ -46,6 +46,11 @@
   let guiPlayerSlots = 0;
   let guiCols = 0;
   let guiRows = 0;
+  let machineActive = false;
+  let machineGroup: THREE.Group | null = null;
+  let machinePreset = 'furnace';
+  let machineSlotCount = 0;
+  let machineProcesses = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -232,6 +237,11 @@
     guiPlayerSlots = 0;
     guiCols = 0;
     guiRows = 0;
+    machineActive = false;
+    machineGroup = null;
+    machinePreset = 'furnace';
+    machineSlotCount = 0;
+    machineProcesses = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -520,6 +530,100 @@
     return group;
   }
 
+  function buildMachineVisual(machine: Extract<Node, { kind: 'machine' }>): THREE.Group {
+    const group = new THREE.Group();
+    const preset = machine.preset;
+    const colors: Record<string, number> = {
+      furnace: 0x5a5048,
+      crusher: 0x4a5562,
+      chest: 0x94683a,
+      tank: 0x5f8496
+    };
+    const baseColor = colors[preset] ?? 0x5a5048;
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 0.9, 0.9),
+      new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.55, metalness: 0.42 })
+    );
+    base.position.y = 0.62;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.76, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x1c1712, roughness: 0.6, metalness: 0.25 })
+    );
+    plate.position.set(0, 0.62, 0.47);
+    group.add(plate);
+    if (preset === 'furnace') {
+      const fire = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.24, 0.07),
+        new THREE.MeshStandardMaterial({
+          color: 0xff8a3c,
+          emissive: 0xff7a2a,
+          emissiveIntensity: 0.85,
+          roughness: 0.3
+        })
+      );
+      fire.position.set(0, 0.5, 0.51);
+      group.add(fire);
+      const topBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.07, 0.07),
+        new THREE.MeshStandardMaterial({ color: 0x8b7a68, roughness: 0.5, metalness: 0.5 })
+      );
+      topBar.position.set(0, 0.82, 0.51);
+      group.add(topBar);
+    } else if (preset === 'crusher') {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.055, 8, 24),
+        new THREE.MeshStandardMaterial({ color: 0xd2dce8, roughness: 0.34, metalness: 0.7 })
+      );
+      ring.position.set(0, 0.62, 0.53);
+      ring.userData.spin = true;
+      group.add(ring);
+    } else if (preset === 'chest') {
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(0.94, 0.1, 0.94),
+        new THREE.MeshStandardMaterial({ color: 0x3b2816, roughness: 0.65, metalness: 0.2 })
+      );
+      band.position.y = 0.78;
+      group.add(band);
+      const lock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.2, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xffcc7a, emissive: 0xffb454, emissiveIntensity: 0.25, roughness: 0.35, metalness: 0.6 })
+      );
+      lock.position.set(0, 0.74, 0.49);
+      group.add(lock);
+    } else if (preset === 'tank') {
+      const liquid = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 0.5, 0.1),
+        new THREE.MeshStandardMaterial({
+          color: 0x6ed0ff,
+          emissive: 0x3aa6e0,
+          emissiveIntensity: 0.4,
+          roughness: 0.15,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.85
+        })
+      );
+      liquid.position.set(0, 0.52, 0.47);
+      group.add(liquid);
+    }
+    const top = new THREE.Mesh(
+      new THREE.BoxGeometry(0.94, 0.08, 0.94),
+      new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.5, metalness: 0.45 })
+    );
+    top.position.y = 1.09;
+    group.add(top);
+    machineActive = true;
+    machineGroup = group;
+    machinePreset = preset;
+    machineSlotCount = machine.slotCount;
+    machineProcesses = machine.processes.length;
+    group.position.y = 0.05;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -675,7 +779,9 @@
                           ? `${node.category}:${node.durationMs}:${node.volume}:${node.pitch}:${node.musicDisc}`
                           : node?.kind === 'gui_screen'
                             ? `${node.cols}:${node.rows}:${JSON.stringify(node.slots)}:${node.playerInventory}:${node.backgroundRef}`
-                            : '';
+                            : node?.kind === 'machine'
+                              ? `${node.preset}:${node.slotCount}:${node.inputSlot}:${node.fuelSlot}:${node.outputSlot}:${node.processes.length}:${node.comparator}:${node.guiRef}`
+                              : '';
     const key = `${node?.kind ?? 'none'}:${node?.uuid ?? 'none'}:${texKey}:${extra}`;
 
     // Fast path: same mesh, only pixels changed (paint stroke) -> update texture in place.
@@ -766,6 +872,17 @@
       if (accentLight) {
         accentLight.intensity = 1.2;
         accentLight.color.set(0xffb454);
+      }
+      return;
+    }
+
+    if (node.kind === 'machine') {
+      const visual = buildMachineVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.15;
+        accentLight.color.set(node.preset === 'tank' ? '#6ed0ff' : node.preset === 'chest' ? '#d9a05a' : '#ffb454');
       }
       return;
     }
@@ -1299,6 +1416,12 @@
         containerSlots: guiContainerSlots,
         playerSlots: guiPlayerSlots
       }),
+      getMachineVisual: () => ({
+        active: machineActive,
+        preset: machinePreset,
+        slotCount: machineSlotCount,
+        processes: machineProcesses
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1521,6 +1644,13 @@
           const scale = 0.7 + 0.4 * Math.sin(phase * Math.PI);
           m.scale.setScalar(scale);
           (m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - phase * 0.75);
+        }
+      }
+      if (machineActive && machineGroup) {
+        machineGroup.position.y = 0.05 + Math.sin(elapsed * 1.8) * 0.03;
+        machineGroup.rotation.y = Math.sin(elapsed * 0.6) * 0.14;
+        for (const child of machineGroup.children) {
+          if (child.userData.spin) child.rotation.z = elapsed * 1.4;
         }
       }
       if (guiActive && guiGroup) {

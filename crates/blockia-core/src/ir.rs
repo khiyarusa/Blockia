@@ -1994,6 +1994,111 @@ impl SoundNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MachinePreset {
+    Furnace,
+    Crusher,
+    Chest,
+    Tank,
+}
+
+impl MachinePreset {
+    pub const ALL: [MachinePreset; 4] = [
+        MachinePreset::Furnace,
+        MachinePreset::Crusher,
+        MachinePreset::Chest,
+        MachinePreset::Tank,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            MachinePreset::Furnace => "کوره (تبدیل با سوخت)",
+            MachinePreset::Crusher => "خردکن (آسیاب با سوخت)",
+            MachinePreset::Chest => "صندوق (فقط ذخیره‌سازی)",
+            MachinePreset::Tank => "مخزن (پردازش بدون سوخت)",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            MachinePreset::Furnace => "furnace",
+            MachinePreset::Crusher => "crusher",
+            MachinePreset::Chest => "chest",
+            MachinePreset::Tank => "tank",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MachineRedstoneMode {
+    Ignored,
+    RequiresSignal,
+    Inverted,
+}
+
+impl MachineRedstoneMode {
+    pub const ALL: [MachineRedstoneMode; 3] = [
+        MachineRedstoneMode::Ignored,
+        MachineRedstoneMode::RequiresSignal,
+        MachineRedstoneMode::Inverted,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            MachineRedstoneMode::Ignored => "به سیگنال ردستون کاری نداره",
+            MachineRedstoneMode::RequiresSignal => "فقط با سیگنال ردستون کار کنه",
+            MachineRedstoneMode::Inverted => "فقط وقتی سیگنال ردستون قطعه کار کنه",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            MachineRedstoneMode::Ignored => "ignored",
+            MachineRedstoneMode::RequiresSignal => "requires_signal",
+            MachineRedstoneMode::Inverted => "inverted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineProcess {
+    pub input_item: String,
+    pub input_count: u8,
+    pub output_item: String,
+    pub output_count: u8,
+    pub process_ticks: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub preset: MachinePreset,
+    pub slot_count: u8,
+    pub input_slot: u8,
+    pub fuel_slot: Option<u8>,
+    pub output_slot: u8,
+    pub processes: Vec<MachineProcess>,
+    pub fuel_item: String,
+    pub fuel_burn_ticks: u32,
+    pub redstone_mode: MachineRedstoneMode,
+    pub comparator: bool,
+    pub persistence: bool,
+    pub gui_ref: Option<NodeId>,
+}
+
+impl MachineNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GuiSlot {
@@ -2069,6 +2174,7 @@ pub enum Node {
     Particle(ParticleNode),
     Sound(SoundNode),
     GuiScreen(GuiScreenNode),
+    Machine(MachineNode),
 }
 
 impl Node {
@@ -2095,6 +2201,7 @@ impl Node {
             Node::Particle(n) => &n.uuid,
             Node::Sound(n) => &n.uuid,
             Node::GuiScreen(n) => &n.uuid,
+            Node::Machine(n) => &n.uuid,
         }
     }
 
@@ -2121,6 +2228,7 @@ impl Node {
             Node::Particle(n) => &n.id,
             Node::Sound(n) => &n.id,
             Node::GuiScreen(n) => &n.id,
+            Node::Machine(n) => &n.id,
         }
     }
 
@@ -2147,6 +2255,7 @@ impl Node {
             Node::Particle(_) => "particle",
             Node::Sound(_) => "sound",
             Node::GuiScreen(_) => "gui_screen",
+            Node::Machine(_) => "machine",
         }
     }
 
@@ -2173,6 +2282,7 @@ impl Node {
             Node::Particle(_) => "ذره",
             Node::Sound(_) => "صدا",
             Node::GuiScreen(_) => "صفحهٔ رابط",
+            Node::Machine(_) => "ماشین",
         }
     }
 
@@ -2211,6 +2321,7 @@ impl Node {
             Node::Particle(n) => n.display_name(),
             Node::Sound(n) => n.display_name(),
             Node::GuiScreen(n) => n.display_name(),
+            Node::Machine(n) => n.display_name(),
         }
     }
 }
@@ -2547,6 +2658,30 @@ impl ModProject {
         self.guis().into_iter().find(|g| g.id == id)
     }
 
+    pub fn machine(&self, uuid: &str) -> Option<&MachineNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Machine(m)) => Some(m),
+            _ => None,
+        }
+    }
+
+    pub fn machines(&self) -> Vec<&MachineNode> {
+        let mut out: Vec<&MachineNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Machine(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn machine_by_id(&self, id: &str) -> Option<&MachineNode> {
+        self.machines().into_iter().find(|m| m.id == id)
+    }
+
     /// Block wired to this sound set, if any (view helper for codegen).
     pub fn block_sound_wiring(&self, block_uuid: &str) -> Option<&SoundNode> {
         self.sounds()
@@ -2794,6 +2929,19 @@ impl ModProject {
                         map.insert(
                             format!("container.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (g.name_fa.clone(), g.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Machine(m) => {
+                    if let Some(path) = registry_path(&m.id) {
+                        let dot = path.replace('/', ".");
+                        map.insert(
+                            format!("block.{}.{}", self.meta.mod_id, dot),
+                            (m.name_fa.clone(), m.name_en.clone()),
+                        );
+                        map.insert(
+                            format!("container.{}.{}", self.meta.mod_id, dot),
+                            (m.name_fa.clone(), m.name_en.clone()),
                         );
                     }
                 }

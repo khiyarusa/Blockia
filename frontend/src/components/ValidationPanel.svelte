@@ -60,6 +60,8 @@
         return 'صدا';
       case 'gui_screen':
         return 'صفحهٔ رابط';
+      case 'machine':
+        return 'ماشین';
     }
   }
 
@@ -71,7 +73,7 @@
     if (node.kind === 'tag_set') {
       return node.id;
     }
-    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);
@@ -96,7 +98,7 @@
     return node.id;
   }
 
-  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'guis' | 'block' | 'painter' | 'recipe' | 'objects' {
+  function screenFor(node: Node | null): 'item' | 'armor' | 'model' | 'loot' | 'tags' | 'tabs' | 'mobs' | 'biomes' | 'features' | 'structures' | 'enchantments' | 'effects' | 'particles' | 'sounds' | 'guis' | 'machines' | 'block' | 'painter' | 'recipe' | 'objects' {
     if (!node) return 'objects';
     switch (node.kind) {
       case 'item':
@@ -131,6 +133,8 @@
         return 'sounds';
       case 'gui_screen':
         return 'guis';
+      case 'machine':
+        return 'machines';
       case 'block':
         return 'block';
       case 'texture':
@@ -222,7 +226,19 @@
     shiftClickRules: 'قوانین شیفت‌کلیک',
     slotIndex: 'ایندکس خانه',
     col: 'ستون',
-    row: 'ردیف'
+    row: 'ردیف',
+    slotCount: 'تعداد خانه‌ها',
+    inputSlot: 'خانهٔ ورودی',
+    fuelSlot: 'خانهٔ سوخت',
+    outputSlot: 'خانهٔ خروجی',
+    processes: 'دستورهای پردازش',
+    fuelItem: 'آیتم سوخت',
+    fuelBurnTicks: 'مدت سوختن',
+    redstoneMode: 'حالت ردستون',
+    comparator: 'مقایسه‌گر',
+    persistence: 'ذخیره‌سازی',
+    guiRef: 'صفحهٔ رابط',
+    preset: 'نوع ماشین'
   };
 
   const report = $derived(app.snapshot?.validation ?? { errors: [], warnings: [] });

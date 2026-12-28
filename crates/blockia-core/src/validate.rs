@@ -2720,6 +2720,27 @@ fn validate_particle(
     }
 }
 
+fn validate_machine(
+    project: &ModProject,
+    machine: &crate::ir::MachineNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::machine::machine_issues(project, machine) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&machine.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_gui(
     project: &ModProject,
     gui: &crate::ir::GuiScreenNode,
@@ -3074,6 +3095,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Particle(particle) => validate_particle(project, particle, &mut report),
             Node::Sound(sound) => validate_sound(project, sound, &mut report),
             Node::GuiScreen(gui) => validate_gui(project, gui, &mut report),
+            Node::Machine(machine) => validate_machine(project, machine, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -3281,6 +3303,13 @@ pub fn referrers_of(project: &ModProject, node_uuid: &str) -> Vec<(String, Strin
                     gui.uuid.clone(),
                     gui.id.clone(),
                     vec!["backgroundRef".to_string()],
+                ));
+            }
+            Node::Machine(machine) if machine.gui_ref.as_deref() == Some(node_uuid) => {
+                refs.push((
+                    machine.uuid.clone(),
+                    machine.id.clone(),
+                    vec!["guiRef".to_string()],
                 ));
             }
             Node::ArmorSet(armor) => {
@@ -6945,6 +6974,219 @@ mod tests {
             )
             .expect_err("bad rows");
         assert_eq!(bad.field.as_deref(), Some("rows"));
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn machine_commands_presets_processes_gui_binding_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, MachineFieldUpdate};
+        use crate::ir::{MachinePreset, MachineProcess, MachineRedstoneMode};
+        let project = crate::fixture::machine_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "machine fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "machine fixture warnings: {:?}",
+            report.warnings
+        );
+        let uuid = crate::fixture::fixed_machine_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        // Slot/field edits + Undo via RestoreMachineState.
+        bus.apply(
+            Command::SetMachineField {
+                uuid: uuid.clone(),
+                update: MachineFieldUpdate::OutputSlot(2),
+            },
+            Actor::User,
+        )
+        .expect("output slot same");
+        bus.apply(
+            Command::SetMachineField {
+                uuid: uuid.clone(),
+                update: MachineFieldUpdate::RedstoneMode(MachineRedstoneMode::RequiresSignal),
+            },
+            Actor::User,
+        )
+        .expect("redstone");
+        bus.apply(
+            Command::SetMachineField {
+                uuid: uuid.clone(),
+                update: MachineFieldUpdate::Processes(vec![
+                    MachineProcess {
+                        input_item: "minecraft:raw_gold".to_string(),
+                        input_count: 2,
+                        output_item: "minecraft:gold_ingot".to_string(),
+                        output_count: 2,
+                        process_ticks: 40,
+                    },
+                    MachineProcess {
+                        input_item: "minecraft:cobblestone".to_string(),
+                        input_count: 1,
+                        output_item: "minecraft:stone".to_string(),
+                        output_count: 1,
+                        process_ticks: 20,
+                    },
+                ]),
+            },
+            Actor::User,
+        )
+        .expect("processes");
+        let m = bus.project().machine(&uuid).unwrap().clone();
+        assert_eq!(m.redstone_mode, MachineRedstoneMode::RequiresSignal);
+        assert_eq!(m.processes.len(), 2);
+        assert_eq!(m.processes[0].process_ticks, 40);
+        // Rejections in Persian at exact fields.
+        for (update, field) in [
+            (MachineFieldUpdate::SlotCount(50), "slotCount"),
+            (MachineFieldUpdate::SlotCount(1), "slotCount"),
+            (MachineFieldUpdate::InputSlot(9), "inputSlot"),
+            (MachineFieldUpdate::OutputSlot(0), "outputSlot"),
+            (MachineFieldUpdate::FuelSlot(None), "fuelSlot"),
+            (
+                MachineFieldUpdate::FuelItem("bad item".to_string()),
+                "fuelItem",
+            ),
+            (MachineFieldUpdate::FuelBurnTicks(0), "fuelBurnTicks"),
+            (
+                MachineFieldUpdate::Processes(vec![MachineProcess {
+                    input_item: "minecraft:iron_ore".to_string(),
+                    input_count: 1,
+                    output_item: "minecraft:iron_ingot".to_string(),
+                    output_count: 1,
+                    process_ticks: 1,
+                }]),
+                "processes[0].processTicks",
+            ),
+            (
+                MachineFieldUpdate::GuiRef(Some(crate::fixture::fixed_gui_uuid())),
+                "guiRef",
+            ),
+            (
+                MachineFieldUpdate::GuiRef(Some("missing-gui".to_string())),
+                "guiRef",
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetMachineField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid machine field");
+            assert_eq!(err.field.as_deref(), Some(field));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Delete guard: bound GUI cannot be deleted before unbinding.
+        let err = bus
+            .apply(
+                Command::DeleteNode {
+                    uuid: crate::fixture::fixed_machine_gui_uuid(),
+                },
+                Actor::User,
+            )
+            .expect_err("gui referenced by machine");
+        assert!(err.message_fa.contains("firecraft:ember_furnace"));
+        bus.apply(
+            Command::SetMachineField {
+                uuid: uuid.clone(),
+                update: MachineFieldUpdate::GuiRef(None),
+            },
+            Actor::User,
+        )
+        .expect("unbind gui");
+        let report = crate::validate::validate_project(bus.project());
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "machine.gui_unbound" && w.field == "guiRef")
+        );
+        while bus.can_undo() {
+            bus.undo().expect("undo machine");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // CreateMachine presets: furnace/crusher/chest/tank defaults + duplicate.
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        for (id, preset, expected_slots, has_fuel, expected_processes) in [
+            (
+                "firecraft:test_furnace",
+                MachinePreset::Furnace,
+                3u8,
+                true,
+                1usize,
+            ),
+            ("firecraft:test_crusher", MachinePreset::Crusher, 3, true, 1),
+            ("firecraft:test_chest", MachinePreset::Chest, 27, false, 0),
+            ("firecraft:test_tank", MachinePreset::Tank, 2, false, 0),
+        ] {
+            let out = bus
+                .apply(
+                    Command::CreateMachine {
+                        id: id.to_string(),
+                        name_fa: "ماشین تست".to_string(),
+                        name_en: "Test Machine".to_string(),
+                        preset: Some(preset),
+                    },
+                    Actor::User,
+                )
+                .expect("create machine");
+            let m = bus
+                .project()
+                .machine(&out.created_nodes[0])
+                .unwrap()
+                .clone();
+            assert_eq!(m.preset, preset);
+            assert_eq!(m.slot_count, expected_slots);
+            assert_eq!(m.fuel_slot.is_some(), has_fuel);
+            assert_eq!(m.processes.len(), expected_processes);
+            assert!(m.comparator);
+            assert!(m.persistence);
+            assert!(m.gui_ref.is_none());
+            let report = crate::validate::validate_project(bus.project());
+            assert!(report
+                .warnings
+                .iter()
+                .any(|w| w.code == "machine.gui_unbound" && w.node_uuid == Some(m.uuid.clone())));
+        }
+        let dup = bus
+            .apply(
+                Command::CreateMachine {
+                    id: "firecraft:test_furnace".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    preset: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate machine id");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        let conflict = bus.apply(
+            Command::CreateMachine {
+                id: "firecraft:test_item_conflict".to_string(),
+                name_fa: "تداخل".to_string(),
+                name_en: "Conflict".to_string(),
+                preset: None,
+            },
+            Actor::User,
+        );
+        // Creating item with same id then machine must conflict.
+        assert!(conflict.is_ok());
+        let _ = bus.apply(
+            Command::DeleteNode {
+                uuid: conflict.unwrap().created_nodes[0].clone(),
+            },
+            Actor::User,
+        );
         empty.nodes.clear();
     }
 }

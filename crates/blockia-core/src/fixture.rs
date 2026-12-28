@@ -1523,6 +1523,61 @@ pub fn particle_project() -> ModProject {
     project
 }
 
+pub fn fixed_machine_uuid() -> String {
+    "c3333333-3333-4333-8333-333333333333".to_string()
+}
+pub fn fixed_machine_gui_uuid() -> String {
+    "c2222222-2222-4222-8222-222222222222".to_string()
+}
+
+/// Stage 32 fixture: a bound 3-slot furnace GUI + a furnace machine that
+/// processes raw iron into iron ingots in 10 ticks with coal fuel.
+pub fn machine_project() -> ModProject {
+    let mut project = gui_project();
+    let gui_uuid = fixed_machine_gui_uuid();
+    let gui = crate::ir::GuiScreenNode {
+        uuid: gui_uuid.clone(),
+        id: "firecraft:ember_furnace_gui".to_string(),
+        name_fa: "صفحهٔ کورهٔ اخگر".to_string(),
+        name_en: "Ember Furnace GUI".to_string(),
+        cols: 3,
+        rows: 1,
+        background_ref: None,
+        player_inventory: true,
+        slots: crate::gui::default_slots(3, 1),
+        shift_click_rules: crate::gui::default_rules(3, 1, true),
+    };
+    project.nodes.insert(gui.uuid.clone(), Node::GuiScreen(gui));
+    let machine = crate::ir::MachineNode {
+        uuid: fixed_machine_uuid(),
+        id: "firecraft:ember_furnace".to_string(),
+        name_fa: "کورهٔ اخگر".to_string(),
+        name_en: "Ember Furnace".to_string(),
+        preset: crate::ir::MachinePreset::Furnace,
+        slot_count: 3,
+        input_slot: 0,
+        fuel_slot: Some(1),
+        output_slot: 2,
+        processes: vec![crate::ir::MachineProcess {
+            input_item: "minecraft:raw_iron".to_string(),
+            input_count: 1,
+            output_item: "minecraft:iron_ingot".to_string(),
+            output_count: 1,
+            process_ticks: 10,
+        }],
+        fuel_item: "minecraft:coal".to_string(),
+        fuel_burn_ticks: 200,
+        redstone_mode: crate::ir::MachineRedstoneMode::Ignored,
+        comparator: true,
+        persistence: true,
+        gui_ref: Some(gui_uuid),
+    };
+    project
+        .nodes
+        .insert(machine.uuid.clone(), Node::Machine(machine));
+    project
+}
+
 pub fn fixed_gui_uuid() -> String {
     "c1111111-1111-4111-8111-111111111111".to_string()
 }

@@ -1511,5 +1511,73 @@
       "screen": "صفحه‌های رابط (GUI)"
     },
     "pass": true
+  },
+  {
+    "name": "stage32-machine-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ماشین‌ها و بلوک‌های موجودیت‌دار"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage32-machine-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ماشین‌ها و بلوک‌های موجودیت‌دار"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage32-machine-process-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ماشین‌ها و بلوک‌های موجودیت‌دار"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage32-machine-process-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ماشین‌ها و بلوک‌های موجودیت‌دار"
+    },
+    "pass": true
   }
 ]

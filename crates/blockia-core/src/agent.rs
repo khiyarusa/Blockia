@@ -662,6 +662,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Particle(_) => "particles",
         Node::Sound(_) => "sounds",
         Node::GuiScreen(_) => "guis",
+        Node::Machine(_) => "machines",
     }
 }
 
@@ -688,6 +689,7 @@ fn describe_node(node: &Node) -> String {
         Node::Particle(p) => format!("particle:{}", p.id),
         Node::Sound(s) => format!("sound:{}", s.id),
         Node::GuiScreen(g) => format!("gui:{}", g.id),
+        Node::Machine(m) => format!("machine:{}", m.id),
     }
 }
 
@@ -1659,6 +1661,13 @@ fn project_context(bridge: &Bridge) -> String {
                 "cols": g.cols, "rows": g.rows, "playerInventory": g.player_inventory,
                 "slots": g.slots.len(), "shiftClickRules": g.shift_click_rules.len(),
                 "backgroundRef": g.background_ref
+            }),
+            Node::Machine(m) => json!({
+                "kind": "machine", "uuid": m.uuid, "id": m.id, "nameFa": m.name_fa,
+                "preset": m.preset, "slotCount": m.slot_count,
+                "inputSlot": m.input_slot, "fuelSlot": m.fuel_slot, "outputSlot": m.output_slot,
+                "processes": m.processes.len(), "redstoneMode": m.redstone_mode,
+                "comparator": m.comparator, "persistence": m.persistence, "guiRef": m.gui_ref
             }),
         };
         nodes.push(value);

@@ -1,0 +1,9 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "block.firecraft.ember_furnace": "Ember Furnace",
+  "container.firecraft.ember_chest": "Ember Chest",
+  "container.firecraft.ember_furnace": "Ember Furnace",
+  "container.firecraft.ember_furnace_gui": "Ember Furnace GUI",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!"
+}
