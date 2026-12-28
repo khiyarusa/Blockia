@@ -1,0 +1,62 @@
+{
+  "pools": [
+    {
+      "condition": {
+        "blocks": "firecraft:ember_crop",
+        "state": {
+          "age": "0"
+        },
+        "type": "minecraft:match_block"
+      },
+      "entries": [
+        {
+          "name": "firecraft:ember_seeds",
+          "type": "minecraft:item"
+        }
+      ],
+      "rolls": 1
+    },
+    {
+      "condition": {
+        "blocks": "firecraft:ember_crop",
+        "state": {
+          "age": "3"
+        },
+        "type": "minecraft:match_block"
+      },
+      "entries": [
+        {
+          "modifier": {
+            "count": {
+              "max": 2,
+              "min": 1,
+              "type": "minecraft:uniform"
+            },
+            "type": "minecraft:set_count"
+          },
+          "name": "firecraft:ember_shard",
+          "type": "minecraft:item"
+        }
+      ],
+      "rolls": 1
+    },
+    {
+      "condition": {
+        "blocks": "firecraft:ember_crop",
+        "state": {
+          "age": "3"
+        },
+        "type": "minecraft:match_block"
+      },
+      "entries": [
+        {
+          "name": "firecraft:ember_seeds",
+          "type": "minecraft:item"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "firecraft:blocks/ember_crop",
+  "type": "minecraft:block"
+}

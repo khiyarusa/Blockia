@@ -51,6 +51,18 @@
   let machinePreset = 'furnace';
   let machineSlotCount = 0;
   let machineProcesses = 0;
+  let cropActive = false;
+  let cropGroup: THREE.Group | null = null;
+  let cropStems: THREE.Mesh[] = [];
+  let cropLeaves: THREE.Mesh[] = [];
+  let cropFruits: THREE.Mesh[] = [];
+  let cropStages = 0;
+  let cropMaxAge = 0;
+  let cropAge = 0;
+  let cropGrowthSpeed = 1;
+  let cropLightNeed = 0;
+  let cropBonemeal = false;
+  let cropDrops = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -242,6 +254,18 @@
     machinePreset = 'furnace';
     machineSlotCount = 0;
     machineProcesses = 0;
+    cropActive = false;
+    cropGroup = null;
+    cropStems = [];
+    cropLeaves = [];
+    cropFruits = [];
+    cropStages = 0;
+    cropMaxAge = 0;
+    cropAge = 0;
+    cropGrowthSpeed = 1;
+    cropLightNeed = 0;
+    cropBonemeal = false;
+    cropDrops = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -624,6 +648,89 @@
     return group;
   }
 
+  function buildCropVisual(crop: Extract<Node, { kind: 'crop' }>): THREE.Group {
+    const group = new THREE.Group();
+    const leafColor = /^#[0-9a-fA-F]{6}$/.test(crop.leafColor) ? crop.leafColor : '#4c9a53';
+    const fruitColor = /^#[0-9a-fA-F]{6}$/.test(crop.fruitColor) ? crop.fruitColor : '#ff8a3c';
+    const soil = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.22, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x4a3423, roughness: 0.95, metalness: 0.02 })
+    );
+    soil.position.y = 0.06;
+    soil.castShadow = true;
+    soil.receiveShadow = true;
+    group.add(soil);
+    const furrow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.05, 1.34),
+      new THREE.MeshStandardMaterial({ color: 0x2f2014, roughness: 0.98, metalness: 0.01 })
+    );
+    furrow.position.y = 0.18;
+    group.add(furrow);
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(leafColor),
+      roughness: 0.62,
+      metalness: 0.05,
+      emissive: new THREE.Color(leafColor),
+      emissiveIntensity: 0.12
+    });
+    const fruitMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fruitColor),
+      roughness: 0.35,
+      metalness: 0.12,
+      emissive: new THREE.Color(fruitColor),
+      emissiveIntensity: 0.45
+    });
+    const offsets = [
+      { x: 0, z: 0, h: 1.05 },
+      { x: -0.34, z: 0.16, h: 0.82 },
+      { x: 0.32, z: -0.14, h: 0.88 },
+      { x: 0.12, z: 0.36, h: 0.68 },
+      { x: -0.22, z: -0.34, h: 0.72 }
+    ];
+    const stems: THREE.Mesh[] = [];
+    const leaves: THREE.Mesh[] = [];
+    const fruits: THREE.Mesh[] = [];
+    for (let i = 0; i < offsets.length; i += 1) {
+      const o = offsets[i];
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 0.1), leafMat);
+      stem.position.set(o.x, 0.2 + o.h * 0.5, o.z);
+      stem.userData.baseY = 0.2;
+      stem.userData.fullH = o.h;
+      stem.castShadow = true;
+      group.add(stem);
+      stems.push(stem);
+      if (i < 4) {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.16), leafMat);
+        leaf.position.set(o.x + (i % 2 === 0 ? 0.17 : -0.17), 0.2 + o.h * 0.55, o.z);
+        leaf.rotation.z = i % 2 === 0 ? -0.32 : 0.32;
+        leaf.castShadow = true;
+        leaf.userData.stem = stem;
+        leaf.userData.yFactor = 0.55;
+        group.add(leaf);
+        leaves.push(leaf);
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), fruitMat);
+        fruit.position.set(o.x * 0.82, 0.2 + o.h * 0.94, o.z * 0.82 + 0.05);
+        fruit.castShadow = true;
+        group.add(fruit);
+        fruits.push(fruit);
+      }
+    }
+    cropActive = true;
+    cropGroup = group;
+    cropStems = stems;
+    cropLeaves = leaves;
+    cropFruits = fruits;
+    cropStages = crop.stages;
+    cropMaxAge = Math.max(0, crop.stages - 1);
+    cropAge = 0;
+    cropGrowthSpeed = crop.growthSpeed;
+    cropLightNeed = crop.lightNeed;
+    cropBonemeal = crop.bonemeal;
+    cropDrops = crop.drops.length;
+    group.position.y = -0.12;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -883,6 +990,17 @@
       if (accentLight) {
         accentLight.intensity = 1.15;
         accentLight.color.set(node.preset === 'tank' ? '#6ed0ff' : node.preset === 'chest' ? '#d9a05a' : '#ffb454');
+      }
+      return;
+    }
+
+    if (node.kind === 'crop') {
+      const visual = buildCropVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.25;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.fruitColor) ? node.fruitColor : '#ffb454');
       }
       return;
     }
@@ -1422,6 +1540,17 @@
         slotCount: machineSlotCount,
         processes: machineProcesses
       }),
+      getCropVisual: () => ({
+        active: cropActive,
+        stages: cropStages,
+        age: cropAge,
+        maxAge: cropMaxAge,
+        growthSpeed: cropGrowthSpeed,
+        lightNeed: cropLightNeed,
+        bonemeal: cropBonemeal,
+        drops: cropDrops,
+        mature: cropAge >= cropMaxAge
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1652,6 +1781,41 @@
         for (const child of machineGroup.children) {
           if (child.userData.spin) child.rotation.z = elapsed * 1.4;
         }
+      }
+      if (cropActive && cropGroup) {
+        const cycle = Math.max(1.8, 4.2 - cropGrowthSpeed * 0.28);
+        const pos = (elapsed % cycle) / cycle;
+        const age = Math.min(cropMaxAge, Math.floor(pos * (cropMaxAge + 1)));
+        cropAge = age;
+        const frac = cropMaxAge > 0 ? age / cropMaxAge : 1;
+        const grow = 0.2 + frac * 0.8;
+        for (let i = 0; i < cropStems.length; i += 1) {
+          const stem = cropStems[i];
+          const fullH = (stem.userData.fullH as number) || 0.8;
+          const baseY = (stem.userData.baseY as number) || 0.2;
+          stem.scale.y = Math.max(0.12, grow);
+          stem.position.y = baseY + fullH * stem.scale.y * 0.5;
+        }
+        for (let i = 0; i < cropLeaves.length; i += 1) {
+          const leaf = cropLeaves[i];
+          const stem = leaf.userData.stem as THREE.Mesh;
+          const fullH = (stem.userData.fullH as number) || 0.8;
+          const baseY = (stem.userData.baseY as number) || 0.2;
+          const yFactor = (leaf.userData.yFactor as number) || 0.55;
+          leaf.position.y = baseY + fullH * stem.scale.y * yFactor;
+          leaf.scale.setScalar(Math.max(0.22, grow));
+          leaf.visible = grow > 0.24;
+        }
+        const mature = age >= cropMaxAge;
+        for (let i = 0; i < cropFruits.length; i += 1) {
+          const fruit = cropFruits[i];
+          fruit.visible = mature;
+          if (mature) {
+            const pulse = 1 + Math.sin(elapsed * 3 + i * 1.4) * 0.07;
+            fruit.scale.setScalar(pulse);
+          }
+        }
+        cropGroup.rotation.y = Math.sin(elapsed * 0.5) * 0.18;
       }
       if (guiActive && guiGroup) {
         guiGroup.position.y = 0.66 + Math.sin(elapsed * 1.4) * 0.04;

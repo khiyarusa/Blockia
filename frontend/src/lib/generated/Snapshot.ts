@@ -2,6 +2,7 @@
 import type { AgentView } from "./AgentView";
 import type { BootView } from "./BootView";
 import type { BusError } from "./BusError";
+import type { CropPreview } from "./CropPreview";
 import type { EnchantCostPoint } from "./EnchantCostPoint";
 import type { ExportView } from "./ExportView";
 import type { FocusHint } from "./FocusHint";
@@ -75,4 +76,8 @@ guiPreview: { [key in string]: GuiPreview },
 /**
  * Derived machine slot/process/texture preview per machine uuid (view only).
  */
-machinePreview: { [key in string]: MachinePreview }, lastError: BusError | null, };
+machinePreview: { [key in string]: MachinePreview }, 
+/**
+ * Derived crop stage textures/blockstate/loot preview per crop uuid (view only).
+ */
+cropPreview: { [key in string]: CropPreview }, lastError: BusError | null, };

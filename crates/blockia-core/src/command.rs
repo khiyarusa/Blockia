@@ -343,6 +343,24 @@ pub enum GuiFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum CropFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Stages(u8),
+    GrowthSpeed(u8),
+    LightNeed(u8),
+    FarmlandRequired(bool),
+    FarmlandBlock(String),
+    Bonemeal(bool),
+    BonemealStages(u8),
+    SeedItem(String),
+    LeafColor(String),
+    FruitColor(String),
+    Drops(Vec<crate::ir::CropDrop>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -647,6 +665,20 @@ pub enum Command {
     /// Internal inverse patch: restore a machine verbatim.
     RestoreMachineState {
         machine: crate::ir::MachineNode,
+    },
+    CreateCrop {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        stages: Option<u8>,
+    },
+    SetCropField {
+        uuid: String,
+        update: CropFieldUpdate,
+    },
+    /// Internal inverse patch: restore a crop verbatim.
+    RestoreCropState {
+        crop: crate::ir::CropNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1372,6 +1404,37 @@ impl Command {
                 label_fa: "ماشین برگشت",
                 requires: vec!["machine uuid matches"],
                 ensures: vec!["exact previous machine restored"],
+            },
+            Command::CreateCrop { .. } => CommandSpec {
+                name_en: "CreateCrop",
+                label_fa: "گیاه ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique crop id and no block/item/machine conflict",
+                    "fa or en name",
+                    "stages 2..=8",
+                ],
+                ensures: vec![
+                    "crop node exists with stage textures, seed item and drops defaults",
+                    "inverse deletes crop",
+                ],
+            },
+            Command::SetCropField { .. } => CommandSpec {
+                name_en: "SetCropField",
+                label_fa: "تنظیم گیاه عوض شد",
+                requires: vec![
+                    "crop exists",
+                    "stages 2..=8, growth 1..=10, light 0..=15",
+                    "bonemeal stages 1..=4",
+                    "colors hex, seed item unique, drops per stage valid",
+                ],
+                ensures: vec!["crop field updated", "inverse restores previous crop"],
+            },
+            Command::RestoreCropState { .. } => CommandSpec {
+                name_en: "RestoreCropState",
+                label_fa: "گیاه برگشت",
+                requires: vec!["crop uuid matches"],
+                ensures: vec!["exact previous crop restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2204,6 +2267,48 @@ impl Command {
             }
             Command::RestoreMachineState { machine } => {
                 format!("ماشین «{}» برگشت", machine.display_name())
+            }
+            Command::CreateCrop {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("گیاه «{name}» ساخته شد")
+            }
+            Command::SetCropField { uuid, update } => {
+                let name = project
+                    .crop(uuid)
+                    .map(|c| c.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    CropFieldUpdate::NameFa(_) => "اسم فارسی",
+                    CropFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    CropFieldUpdate::Stages(_) => "تعداد مراحل رشد",
+                    CropFieldUpdate::GrowthSpeed(_) => "سرعت رشد",
+                    CropFieldUpdate::LightNeed(_) => "حداقل نور",
+                    CropFieldUpdate::FarmlandRequired(_) => "نیاز به farmland",
+                    CropFieldUpdate::FarmlandBlock(_) => "بلوک farmland",
+                    CropFieldUpdate::Bonemeal(_) => "کود استخوانی",
+                    CropFieldUpdate::BonemealStages(_) => "مرحله‌های کود استخوانی",
+                    CropFieldUpdate::SeedItem(_) => "آیتم دانه",
+                    CropFieldUpdate::LeafColor(_) => "رنگ برگ",
+                    CropFieldUpdate::FruitColor(_) => "رنگ میوه",
+                    CropFieldUpdate::Drops(_) => "جایزه‌های هر مرحله",
+                };
+                format!("{field} گیاه «{name}» عوض شد")
+            }
+            Command::RestoreCropState { crop } => {
+                format!("گیاه «{}» برگشت", crop.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

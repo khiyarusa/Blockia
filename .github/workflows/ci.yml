@@ -156,6 +156,7 @@ jobs:
           node scripts/sound-boot-test.mjs
           node scripts/gui-boot-test.mjs
           node scripts/machine-boot-test.mjs
+          node scripts/crop-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -210,6 +211,8 @@ jobs:
             boot-logs/stage31-gui-client.json
             boot-logs/stage32-machine-boot.log
             boot-logs/stage32-machine-boot.json
+            boot-logs/stage33-crop-boot.log
+            boot-logs/stage33-crop-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -266,6 +269,7 @@ jobs:
           node scripts/sound-test.mjs
           node scripts/gui-test.mjs
           node scripts/machine-test.mjs
+          node scripts/crop-test.mjs
       - name: Upload visual report
         uses: actions/upload-artifact@v4
         with:

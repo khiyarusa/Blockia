@@ -1523,6 +1523,57 @@ pub fn particle_project() -> ModProject {
     project
 }
 
+pub fn fixed_crop_uuid() -> String {
+    "c4444444-4444-4444-8444-444444444444".to_string()
+}
+
+/// Stage 33 fixture: a 4-stage crop with farmland rule, deterministic
+/// bonemeal (2 stages), procedural stage textures and per-stage drops.
+pub fn crop_project() -> ModProject {
+    let mut project = slice_project();
+    let crop = crate::ir::CropNode {
+        uuid: fixed_crop_uuid(),
+        id: "firecraft:ember_crop".to_string(),
+        name_fa: "گیاه اخگر".to_string(),
+        name_en: "Ember Crop".to_string(),
+        stages: 4,
+        growth_speed: 6,
+        light_need: 9,
+        farmland_required: true,
+        farmland_block: "minecraft:farmland".to_string(),
+        bonemeal: true,
+        bonemeal_stages: 2,
+        seed_item: "firecraft:ember_seeds".to_string(),
+        leaf_color: "#4c9a53".to_string(),
+        fruit_color: "#ff8a3c".to_string(),
+        drops: vec![
+            crate::ir::CropDrop {
+                stage: 0,
+                item: "firecraft:ember_seeds".to_string(),
+                min: 1,
+                max: 1,
+                chance: 1.0,
+            },
+            crate::ir::CropDrop {
+                stage: 3,
+                item: "firecraft:ember_shard".to_string(),
+                min: 1,
+                max: 2,
+                chance: 1.0,
+            },
+            crate::ir::CropDrop {
+                stage: 3,
+                item: "firecraft:ember_seeds".to_string(),
+                min: 1,
+                max: 1,
+                chance: 1.0,
+            },
+        ],
+    };
+    project.nodes.insert(crop.uuid.clone(), Node::Crop(crop));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

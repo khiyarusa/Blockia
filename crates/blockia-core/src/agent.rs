@@ -663,6 +663,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Sound(_) => "sounds",
         Node::GuiScreen(_) => "guis",
         Node::Machine(_) => "machines",
+        Node::Crop(_) => "crops",
     }
 }
 
@@ -690,6 +691,7 @@ fn describe_node(node: &Node) -> String {
         Node::Sound(s) => format!("sound:{}", s.id),
         Node::GuiScreen(g) => format!("gui:{}", g.id),
         Node::Machine(m) => format!("machine:{}", m.id),
+        Node::Crop(c) => format!("crop:{}", c.id),
     }
 }
 
@@ -1668,6 +1670,14 @@ fn project_context(bridge: &Bridge) -> String {
                 "inputSlot": m.input_slot, "fuelSlot": m.fuel_slot, "outputSlot": m.output_slot,
                 "processes": m.processes.len(), "redstoneMode": m.redstone_mode,
                 "comparator": m.comparator, "persistence": m.persistence, "guiRef": m.gui_ref
+            }),
+            Node::Crop(c) => json!({
+                "kind": "crop", "uuid": c.uuid, "id": c.id, "nameFa": c.name_fa,
+                "stages": c.stages, "growthSpeed": c.growth_speed,
+                "lightNeed": c.light_need, "farmlandRequired": c.farmland_required,
+                "farmlandBlock": c.farmland_block, "bonemeal": c.bonemeal,
+                "bonemealStages": c.bonemeal_stages, "seedItem": c.seed_item,
+                "leafColor": c.leaf_color, "fruitColor": c.fruit_color, "drops": c.drops.len()
             }),
         };
         nodes.push(value);

@@ -1153,6 +1153,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_machines {
         calls.push_str("\t\tModMachineBlocks.register();\n\t\tModMachines.register();\n");
     }
+    let has_crops = !project.crops().is_empty();
+    if has_crops {
+        calls.push_str("\t\tModCrops.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1192,6 +1196,9 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_machines {
         imports.push_str(&format!("import {pkg}.registry.ModMachineBlocks;\n"));
         imports.push_str(&format!("import {pkg}.registry.ModMachines;\n"));
+    }
+    if has_crops {
+        imports.push_str(&format!("import {pkg}.registry.ModCrops;\n"));
     }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
@@ -1692,6 +1699,16 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {field} = register(\"{path}\", new BlockItem(ModMachineBlocks.{field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{path}\")))));\n"
         ));
     }
+    let crops = project.crops();
+    for crop in &crops {
+        let seed_path = registry_path(&crop.seed_item).unwrap_or(&crop.seed_item);
+        let seed_field = upper_snake(seed_path);
+        let crop_path = registry_path(&crop.id).unwrap_or(&crop.id);
+        let crop_field = upper_snake(crop_path);
+        body.push_str(&format!(
+            "\tpublic static final Item {seed_field} = register(\"{seed_path}\", new BlockItem(ModCrops.{crop_field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{seed_path}\")))));\n"
+        ));
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -1705,6 +1722,10 @@ fn items_java(project: &ModProject) -> String {
     if !machines.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
         extra_imports.push_str(&format!("import {pkg}.registry.ModMachineBlocks;\n"));
+    }
+    if !crops.is_empty() {
+        extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
+        extra_imports.push_str(&format!("import {pkg}.registry.ModCrops;\n"));
     }
     if !mobs.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.SpawnEggItem;\n");
@@ -2399,6 +2420,17 @@ fn api_notes(project: &ModProject) -> String {
                 .to_string(),
         );
     }
+    if !project.crops().is_empty() {
+        for api in [
+            "`net.minecraft.world.level.block.CropBlock` — age property/random tick/bonemeal/farmland base",
+            "`net.minecraft.world.level.block.BonemealableBlock` + `BonemealSource` — 26.4.1 bonemeal target/success/perform",
+            "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
+            "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
+            "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
     if !project.machines().is_empty() {
         for api in [
             "`net.minecraft.world.level.block.entity.BlockEntity`, `BlockEntityType` — registered machine block entity + ticker",
@@ -3068,6 +3100,245 @@ public final class ModParticles {{\n\
         entries = entries.join(", "),
         fields = fields
     )
+}
+
+pub fn crop_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for crop in project.crops() {
+        let path = registry_path(&crop.id).unwrap_or(&crop.id);
+        files.insert(
+            format!("assets/{mod_id}/blockstates/{path}.json"),
+            pretty_json(&crate::crop::crop_blockstate_json(crop)),
+        );
+        for age in 0..crop.stages {
+            files.insert(
+                format!("assets/{mod_id}/models/block/{path}_stage{age}.json"),
+                pretty_json(&crate::crop::crop_stage_model_json(crop, age)),
+            );
+            files.insert(
+                format!("assets/{mod_id}/textures/block/{path}_stage{age}.png"),
+                crate::texture::encode_png_rgba(
+                    16,
+                    16,
+                    &crate::crop::crop_stage_pixels(crop, age),
+                )?,
+            );
+        }
+        let seed_path = registry_path(&crop.seed_item).unwrap_or(&crop.seed_item);
+        files.insert(
+            format!("assets/{mod_id}/models/item/{seed_path}.json"),
+            pretty_json(&serde_json::json!({
+                "parent": "minecraft:item/generated",
+                "textures": { "layer0": format!("{mod_id}:item/{seed_path}") }
+            })),
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/item/{seed_path}.png"),
+            crate::texture::encode_png_rgba(16, 16, &crate::crop::seed_texture_pixels(crop))?,
+        );
+        files.insert(
+            format!("data/{mod_id}/loot_table/blocks/{path}.json"),
+            pretty_json(&crate::crop::crop_loot_json(crop)),
+        );
+    }
+    Ok(files)
+}
+
+fn mod_crops_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let crops = project.crops();
+    let entries: Vec<String> = crops
+        .iter()
+        .map(|c| format!("\"{}\"", crate::crop::crop_summary(c)))
+        .collect();
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for crop in &crops {
+        let path = registry_path(&crop.id).unwrap_or(&crop.id);
+        let cls = pascal_case(path);
+        let field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.block.{cls}Block;\n"));
+        fields.push_str(&format!(
+            "\tpublic static final {cls}Block {field} = Registry.register(BuiltInRegistries.BLOCK, {main}.id(\"{path}\"), new {cls}Block(BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).noCollision().randomTicks().instabreak().sound(BlockSoundSets.CROP).setId(ResourceKey.create(Registries.BLOCK, {main}.id(\"{path}\")))));\n"
+        ));
+    }
+    r#"package __PKG__.registry;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+__IMPORTS__import __PKG__.__MAIN__;
+
+/**
+* Crop blocks generated by Blockia. Seed items are registered in ModItems.
+*/
+public final class ModCrops {
+	private ModCrops() {}
+	public static final String[] ENTRIES = {__ENTRIES__};
+__FIELDS__
+	public static void register() {
+		__MAIN__.LOGGER.info("Blockia crops: {}", ENTRIES.length == 0 ? "(none)" : String.join(";", ENTRIES));
+	}
+}
+"#
+        .replace("__PKG__", &pkg)
+        .replace("__MAIN__", &main)
+        .replace("__IMPORTS__", &imports)
+        .replace("__ENTRIES__", &entries.join(", "))
+        .replace("__FIELDS__", &fields)
+}
+
+fn crop_block_java(project: &ModProject, crop: &crate::ir::CropNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&crop.id).unwrap_or(&crop.id);
+    let cls = pascal_case(path);
+    let seed_path = registry_path(&crop.seed_item).unwrap_or(&crop.seed_item);
+    let seed_field = upper_snake(seed_path);
+    let farm_ns = crop
+        .farmland_block
+        .split_once(':')
+        .map(|(n, _)| n)
+        .unwrap_or("minecraft");
+    let farm_path = crop
+        .farmland_block
+        .split_once(':')
+        .map(|(_, p)| p)
+        .unwrap_or(&crop.farmland_block);
+    let template = r#"package __PKG__.block;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BonemealSource;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import __PKG__.registry.ModItems;
+
+/**
+* Crop `__ID__` generated by Blockia: __STAGES__ stages (age 0..__MAX_AGE__),
+* configurable growth speed/light/farmland/bonemeal, shared seed item and
+* per-stage loot tables.
+*/
+public class __CLASS__Block extends CropBlock {
+	public static final IntegerProperty AGE = IntegerProperty.create("age", 0, __MAX_AGE__);
+	private static final int GROWTH_SPEED = __GROWTH__;
+	private static final int LIGHT_NEED = __LIGHT__;
+	private static final boolean FARMLAND_REQUIRED = __FARM__;
+	private static final Identifier FARMLAND_ID = Identifier.fromNamespaceAndPath("__FARM_NS__", "__FARM_PATH__");
+	private static final boolean BONEMEAL_ENABLED = __BONE__;
+	private static final int BONEMEAL_STAGES = __BONE_STAGES__;
+
+	public __CLASS__Block(Properties properties) {
+		super(properties);
+		this.registerDefaultState(this.stateDefinition.any().setValue(AGE, 0));
+	}
+
+	@Override
+	protected IntegerProperty getAgeProperty() {
+		return AGE;
+	}
+
+	@Override
+	public int getMaxAge() {
+		return __MAX_AGE__;
+	}
+
+	@Override
+	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(AGE);
+	}
+
+	@Override
+	protected ItemLike getBaseSeedId() {
+		return ModItems.__SEED_FIELD__;
+	}
+
+	@Override
+	protected boolean mayPlaceOn(BlockState state, BlockGetter level, BlockPos pos) {
+		if (!FARMLAND_REQUIRED) {
+			return true;
+		}
+		Block farmland = BuiltInRegistries.BLOCK.getValue(FARMLAND_ID);
+		return farmland != null && state.is(farmland);
+	}
+
+	@Override
+	protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+		if (level.getRawBrightness(pos, 0) < LIGHT_NEED) {
+			return;
+		}
+		int age = this.getAge(state);
+		if (age >= this.getMaxAge()) {
+			return;
+		}
+		int modulus = Math.max(1, (int) (25.0F / GROWTH_SPEED) + 1);
+		if (random.nextInt(modulus) == 0) {
+			level.setBlock(pos, state.setValue(AGE, Math.min(this.getMaxAge(), age + 1)), 2);
+		}
+	}
+
+	@Override
+	public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state, BonemealSource source) {
+		return BONEMEAL_ENABLED && !this.isMaxAge(state);
+	}
+
+	@Override
+	public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
+		return BONEMEAL_ENABLED;
+	}
+
+	@Override
+	public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
+		if (!BONEMEAL_ENABLED) {
+			return;
+		}
+		int next = Math.min(this.getMaxAge(), this.getAge(state) + BONEMEAL_STAGES);
+		level.setBlock(pos, state.setValue(AGE, next), 2);
+	}
+
+	@Override
+	protected int getBonemealAgeIncrease(Level level) {
+		return BONEMEAL_STAGES;
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__CLASS__", &cls)
+        .replace("__ID__", &crop.id)
+        .replace("__STAGES__", &crop.stages.to_string())
+        .replace("__MAX_AGE__", &crate::crop::max_age(crop).to_string())
+        .replace("__GROWTH__", &crop.growth_speed.to_string())
+        .replace("__LIGHT__", &crop.light_need.to_string())
+        .replace(
+            "__FARM__",
+            if crop.farmland_required {
+                "true"
+            } else {
+                "false"
+            },
+        )
+        .replace("__FARM_NS__", farm_ns)
+        .replace("__FARM_PATH__", farm_path)
+        .replace("__BONE__", if crop.bonemeal { "true" } else { "false" })
+        .replace("__BONE_STAGES__", &crop.bonemeal_stages.to_string())
+        .replace("__SEED_FIELD__", &seed_field)
 }
 
 pub fn machine_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
@@ -4993,6 +5264,23 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
+    if !project.crops().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModCrops.java"),
+            mod_crops_java(project).into_bytes(),
+        );
+        for crop in project.crops() {
+            let path = registry_path(&crop.id).unwrap_or(&crop.id);
+            let cls = pascal_case(path);
+            files.insert(
+                format!("{mod_path}/block/{cls}Block.java"),
+                crop_block_java(project, crop).into_bytes(),
+            );
+        }
+        for (path, bytes) in crop_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -6822,6 +7110,131 @@ mod tests {
             !plain_files
                 .keys()
                 .any(|k| k.contains("machine") || k.contains("ModMachines"))
+        );
+    }
+
+    #[test]
+    fn crop_project_matches_committed_golden_sources() {
+        let project = crate::fixture::crop_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/crop-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing crop golden {path}"));
+            assert_eq!(&actual, bytes, "crop golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn crop_project_generates_stages_seed_item_loot_and_java() {
+        let project = crate::fixture::crop_project();
+        let files = project_files(&project).expect("crop files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let crops = get("src/main/java/com/blockia/firecraft/registry/ModCrops.java");
+        assert!(crops.contains("public final class ModCrops"));
+        assert!(crops.contains("public static final EmberCropBlock EMBER_CROP"));
+        assert!(crops.contains("firecraft:ember_crop|stages:4|growth:6|light:9|farmland:true:minecraft:farmland|bonemeal:true:2|seed:firecraft:ember_seeds|leaf:#4c9a53|fruit:#ff8a3c|drops:3"));
+        assert!(crops.contains("Blockia crops:"));
+        let block = get("src/main/java/com/blockia/firecraft/block/EmberCropBlock.java");
+        assert!(block.contains("public class EmberCropBlock extends CropBlock"));
+        assert!(block.contains("IntegerProperty.create(\"age\", 0, 3)"));
+        assert!(block.contains("private static final int GROWTH_SPEED = 6;"));
+        assert!(block.contains("private static final int LIGHT_NEED = 9;"));
+        assert!(block.contains("private static final boolean FARMLAND_REQUIRED = true;"));
+        assert!(block.contains("Identifier.fromNamespaceAndPath(\"minecraft\", \"farmland\")"));
+        assert!(block.contains("private static final boolean BONEMEAL_ENABLED = true;"));
+        assert!(block.contains("private static final int BONEMEAL_STAGES = 2;"));
+        assert!(block.contains("return ModItems.EMBER_SEEDS;"));
+        assert!(block.contains("public int getMaxAge() {"));
+        assert!(block.contains("return 3;"));
+        assert!(block.contains("level.getRawBrightness(pos, 0) < LIGHT_NEED"));
+        assert!(block.contains("public void performBonemeal(ServerLevel level"));
+        let items = get("src/main/java/com/blockia/firecraft/registry/ModItems.java");
+        assert!(items.contains("public static final Item EMBER_SEEDS = register(\"ember_seeds\", new BlockItem(ModCrops.EMBER_CROP"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModCrops.register();"));
+        let bs: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/assets/firecraft/blockstates/ember_crop.json",
+        ))
+        .unwrap();
+        assert_eq!(bs["variants"].as_object().unwrap().len(), 4);
+        assert_eq!(
+            bs["variants"]["age=0"]["model"],
+            "firecraft:block/ember_crop_stage0"
+        );
+        assert_eq!(
+            bs["variants"]["age=3"]["model"],
+            "firecraft:block/ember_crop_stage3"
+        );
+        for age in 0..4 {
+            let model = get(&format!(
+                "src/main/resources/assets/firecraft/models/block/ember_crop_stage{age}.json"
+            ));
+            assert!(model.contains("\"parent\": \"minecraft:block/crop\""));
+            assert!(model.contains(&format!("firecraft:block/ember_crop_stage{age}")));
+            let png = files
+                .get(&format!(
+                    "src/main/resources/assets/firecraft/textures/block/ember_crop_stage{age}.png"
+                ))
+                .expect("stage png");
+            assert_eq!(&png[1..4], b"PNG");
+            assert_eq!(u32::from_be_bytes([png[16], png[17], png[18], png[19]]), 16);
+            assert_eq!(u32::from_be_bytes([png[20], png[21], png[22], png[23]]), 16);
+        }
+        let loot: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/data/firecraft/loot_table/blocks/ember_crop.json",
+        ))
+        .unwrap();
+        assert_eq!(loot["pools"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            loot["pools"][1]["condition"]["type"],
+            "minecraft:match_block"
+        );
+        assert_eq!(loot["pools"][1]["condition"]["state"]["age"], "3");
+        assert_eq!(
+            loot["pools"][1]["entries"][0]["name"],
+            "firecraft:ember_shard"
+        );
+        assert_eq!(
+            loot["pools"][1]["entries"][0]["modifier"]["type"],
+            "minecraft:set_count"
+        );
+        assert!(
+            files.contains_key("src/main/resources/assets/firecraft/models/item/ember_seeds.json")
+        );
+        assert!(
+            files.contains_key("src/main/resources/assets/firecraft/textures/item/ember_seeds.png")
+        );
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("block.firecraft.ember_crop"));
+        assert!(fa.contains("گیاه اخگر"));
+        assert!(fa.contains("item.firecraft.ember_seeds"));
+        assert!(fa.contains("دانهٔ گیاه اخگر"));
+        assert!(en.contains("Ember Crop Seeds"));
+        let apis = get("BLOCKIA-APIS.md");
+        assert!(apis.contains("CropBlock"));
+        assert!(apis.contains("BonemealableBlock"));
+        assert_eq!(project_files(&project).unwrap(), files);
+        // Other goldens stay free of crop artifacts.
+        let plain = crate::fixture::slice_project();
+        let plain_files = project_files(&plain).unwrap();
+        assert!(
+            !plain_files
+                .keys()
+                .any(|k| k.contains("crop") || k.contains("ModCrops"))
         );
     }
 }

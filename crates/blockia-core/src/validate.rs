@@ -2720,6 +2720,23 @@ fn validate_particle(
     }
 }
 
+fn validate_crop(project: &ModProject, crop: &crate::ir::CropNode, report: &mut ValidationReport) {
+    for problem in crate::crop::crop_issues(project, crop) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&crop.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_machine(
     project: &ModProject,
     machine: &crate::ir::MachineNode,
@@ -3096,6 +3113,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Sound(sound) => validate_sound(project, sound, &mut report),
             Node::GuiScreen(gui) => validate_gui(project, gui, &mut report),
             Node::Machine(machine) => validate_machine(project, machine, &mut report),
+            Node::Crop(crop) => validate_crop(project, crop, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -7187,6 +7205,209 @@ mod tests {
             },
             Actor::User,
         );
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn crop_commands_validate_stages_drops_seed_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, CropFieldUpdate};
+        use crate::ir::CropDrop;
+        let project = crate::fixture::crop_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "crop fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "crop fixture warnings: {:?}",
+            report.warnings
+        );
+        let uuid = crate::fixture::fixed_crop_uuid();
+        let before = crate::ir::canonical_json(&project);
+        let mut bus = CommandBus::new(project);
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::Stages(6),
+            },
+            Actor::User,
+        )
+        .expect("stages");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::GrowthSpeed(9),
+            },
+            Actor::User,
+        )
+        .expect("growth");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::LightNeed(4),
+            },
+            Actor::User,
+        )
+        .expect("light");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::FarmlandRequired(false),
+            },
+            Actor::User,
+        )
+        .expect("farmland off");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::BonemealStages(4),
+            },
+            Actor::User,
+        )
+        .expect("bonemeal stages");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::LeafColor("#22aa66".to_string()),
+            },
+            Actor::User,
+        )
+        .expect("leaf color");
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::Drops(vec![CropDrop {
+                    stage: 5,
+                    item: "minecraft:apple".to_string(),
+                    min: 1,
+                    max: 3,
+                    chance: 0.5,
+                }]),
+            },
+            Actor::User,
+        )
+        .expect("drops");
+        let crop = bus.project().crop(&uuid).unwrap().clone();
+        assert_eq!(crop.stages, 6);
+        assert_eq!(crop.growth_speed, 9);
+        assert_eq!(crop.light_need, 4);
+        assert!(!crop.farmland_required);
+        assert_eq!(crop.bonemeal_stages, 4);
+        assert_eq!(crop.leaf_color, "#22aa66");
+        assert_eq!(crop.drops.len(), 1);
+        assert_eq!(crop.drops[0].stage, 5);
+        // Rejections at exact fields in Persian.
+        for (update, field) in [
+            (CropFieldUpdate::Stages(1), "stages"),
+            (CropFieldUpdate::GrowthSpeed(0), "growthSpeed"),
+            (CropFieldUpdate::LightNeed(20), "lightNeed"),
+            (
+                CropFieldUpdate::FarmlandBlock("bad".to_string()),
+                "farmlandBlock",
+            ),
+            (CropFieldUpdate::BonemealStages(9), "bonemealStages"),
+            (
+                CropFieldUpdate::SeedItem("firecraft:ember_shard".to_string()),
+                "seedItem",
+            ),
+            (CropFieldUpdate::LeafColor("green".to_string()), "leafColor"),
+            (
+                CropFieldUpdate::FruitColor("orange".to_string()),
+                "fruitColor",
+            ),
+            (
+                CropFieldUpdate::Drops(vec![CropDrop {
+                    stage: 9,
+                    item: "bad".to_string(),
+                    min: 0,
+                    max: 99,
+                    chance: 2.0,
+                }]),
+                "drops[0].stage",
+            ),
+        ] {
+            let err = bus
+                .apply(
+                    Command::SetCropField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid crop field");
+            assert_eq!(err.field.as_deref(), Some(field));
+            assert!(!err.message_fa.is_empty());
+        }
+        // Empty drops warning when mature stage has no drop.
+        bus.apply(
+            Command::SetCropField {
+                uuid: uuid.clone(),
+                update: CropFieldUpdate::Drops(vec![]),
+            },
+            Actor::User,
+        )
+        .expect("clear drops");
+        let report = crate::validate::validate_project(bus.project());
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "crop.no_mature_drop" && w.field == "drops")
+        );
+        while bus.can_undo() {
+            bus.undo().expect("undo crop");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        // CreateCrop defaults + duplicate + seed conflict.
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        let out = bus
+            .apply(
+                Command::CreateCrop {
+                    id: "firecraft:test_crop".to_string(),
+                    name_fa: "گیاه تست".to_string(),
+                    name_en: "Test Crop".to_string(),
+                    stages: Some(5),
+                },
+                Actor::User,
+            )
+            .expect("create crop");
+        let crop_uuid = out.created_nodes[0].clone();
+        let crop = bus.project().crop(&crop_uuid).unwrap().clone();
+        assert_eq!(crop.stages, 5);
+        assert_eq!(crop.seed_item, "firecraft:test_crop_seeds");
+        assert_eq!(crop.farmland_block, "minecraft:farmland");
+        assert_eq!(crop.drops.len(), 2);
+        let dup = bus
+            .apply(
+                Command::CreateCrop {
+                    id: "firecraft:test_crop".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    stages: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate crop id");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        let bad_stages = bus
+            .apply(
+                Command::CreateCrop {
+                    id: "firecraft:bad_crop".to_string(),
+                    name_fa: "بد".to_string(),
+                    name_en: "Bad".to_string(),
+                    stages: Some(9),
+                },
+                Actor::User,
+            )
+            .expect_err("bad stages");
+        assert_eq!(bad_stages.field.as_deref(), Some("stages"));
+        // Crop id conflict with existing block id (create item first? use item id).
+        bus.undo().expect("undo create");
         empty.nodes.clear();
     }
 }

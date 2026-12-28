@@ -9,14 +9,14 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate, GuiFieldUpdate,
-    ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate,
-    ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate,
-    TagFieldUpdate, ToolFieldUpdate,
+    CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate,
+    GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate,
+    ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate,
+    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
+    CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
     FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool,
     LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
     ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
@@ -975,6 +975,38 @@ fn validate_particle_core(project: &ModProject, particle: &ParticleNode) -> Resu
         ));
     }
     Ok(())
+}
+
+fn validate_crop_core(project: &ModProject, crop: &CropNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::crop::crop_issues(project, crop)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_crop_update(crop: &mut CropNode, update: &CropFieldUpdate) {
+    match update {
+        CropFieldUpdate::NameFa(v) => crop.name_fa = v.trim().to_string(),
+        CropFieldUpdate::NameEn(v) => crop.name_en = v.trim().to_string(),
+        CropFieldUpdate::Stages(v) => crop.stages = *v,
+        CropFieldUpdate::GrowthSpeed(v) => crop.growth_speed = *v,
+        CropFieldUpdate::LightNeed(v) => crop.light_need = *v,
+        CropFieldUpdate::FarmlandRequired(v) => crop.farmland_required = *v,
+        CropFieldUpdate::FarmlandBlock(v) => crop.farmland_block = v.trim().to_string(),
+        CropFieldUpdate::Bonemeal(v) => crop.bonemeal = *v,
+        CropFieldUpdate::BonemealStages(v) => crop.bonemeal_stages = *v,
+        CropFieldUpdate::SeedItem(v) => crop.seed_item = v.trim().to_string(),
+        CropFieldUpdate::LeafColor(v) => crop.leaf_color = v.trim().to_string(),
+        CropFieldUpdate::FruitColor(v) => crop.fruit_color = v.trim().to_string(),
+        CropFieldUpdate::Drops(v) => crop.drops = v.clone(),
+    }
 }
 
 fn validate_machine_core(project: &ModProject, machine: &MachineNode) -> Result<(), BusError> {
@@ -3570,6 +3602,75 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateCrop {
+            id,
+            name_fa,
+            name_en,
+            stages,
+        } => {
+            unique_registry_id(project, "crop", &id, None)?;
+            require_mod_namespace(project, &id, "crop")?;
+            let node = crate::crop::default_crop(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                stages.unwrap_or(4),
+            );
+            validate_crop_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Crop(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetCropField { uuid, update } => {
+            let Some(existing) = project.crop(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این گیاه پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("crop {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_crop_update(&mut next, &update);
+            validate_crop_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Crop(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreCropState { crop: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreCropState { crop } => {
+            let existing = project.crop(&crop.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreCropState { crop: old },
+                None => Command::DeleteNode {
+                    uuid: crop.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(crop.uuid.clone(), Node::Crop(crop.clone()));
+            let label_fa = format!("گیاه «{}» برگشت", crop.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3866,6 +3967,7 @@ fn apply_step_inner(
                 Node::Sound(_) => "sound",
                 Node::GuiScreen(_) => "menu",
                 Node::Machine(_) => "block",
+                Node::Crop(_) => "block",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -3899,6 +4001,7 @@ fn apply_step_inner(
                 Node::Sound(n) => n.id = new_id.clone(),
                 Node::GuiScreen(n) => n.id = new_id.clone(),
                 Node::Machine(n) => n.id = new_id.clone(),
+                Node::Crop(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

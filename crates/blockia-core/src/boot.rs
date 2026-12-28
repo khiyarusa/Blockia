@@ -707,6 +707,7 @@ pub fn run_boot_test(
         let mut effects_ok = true;
         let mut sounds_ok = true;
         let mut machines_ok = true;
+        let mut crops_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -1567,6 +1568,354 @@ pub fn run_boot_test(
                 machine_reload_spec = Some((x, y, z, process.output_item.clone()));
             }
         }
+        // Crop harness: farmland placement, dispenser-applied bonemeal with
+        // configured stage jump, natural random-tick growth under high random
+        // tick speed, per-stage loot drops via /loot insert, and survival rules.
+        let crop_list: Vec<&crate::ir::CropNode> = project.crops();
+        if !crop_list.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "gamerule random_tick_speed 0",
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 4 101 2 14 116 14 minecraft:air",
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "time set day",
+                Duration::from_secs(30),
+            );
+        }
+        for (ci, crop) in crop_list.iter().enumerate() {
+            let x = 8 + ((ci % 2) as i32) * 4;
+            let z = 8 + ((ci / 2) as i32) * 4;
+            let y = 100;
+            let max_age = crop.max_age() as i32;
+            let placed_farm = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} {} {z} minecraft:farmland[moisture=7]", y - 1),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let placed_crop = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} {y} {z} {}[age=0]", crop.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !(placed_farm.contains("Changed") || placed_farm.contains("Successfully"))
+                || !(placed_crop.contains("Changed") || placed_crop.contains("Successfully"))
+            {
+                crops_ok = false;
+                failures.push(format!(
+                    "{}: crop/farmland not placed ({} | {})",
+                    crop.id,
+                    placed_farm.trim(),
+                    placed_crop.trim()
+                ));
+                continue;
+            }
+            // Bonemeal through a dispenser directly above the crop.
+            let mut bonemeal_ok = true;
+            if crop.bonemeal {
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "setblock {x} {} {z} minecraft:dispenser[facing=down]",
+                        y + 1
+                    ),
+                    Duration::from_secs(30),
+                );
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "item replace block {x} {} {z} container.0 with minecraft:bone_meal 4",
+                        y + 1
+                    ),
+                    Duration::from_secs(30),
+                );
+                let cycles = ((max_age + crop.bonemeal_stages as i32 - 1)
+                    / crop.bonemeal_stages.max(1) as i32)
+                    .clamp(1, 4);
+                for cycle in 0..cycles {
+                    let rb = format!("setblock {} {} {z} minecraft:redstone_block", x + 1, y + 1);
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &rb,
+                        Duration::from_secs(30),
+                    );
+                    thread::sleep(Duration::from_millis(650));
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("setblock {} {} {z} minecraft:air", x + 1, y + 1),
+                        Duration::from_secs(30),
+                    );
+                    let expected = ((cycle + 1) * crop.bonemeal_stages as i32).min(max_age);
+                    let mut matched = false;
+                    for _ in 0..8u32 {
+                        let check = send_command(
+                            &mut stdin,
+                            &rx,
+                            &mut log_lines,
+                            &format!("execute if block {x} {y} {z} {}[age={expected}]", crop.id),
+                            Duration::from_secs(30),
+                        )
+                        .unwrap_or_default();
+                        if check.contains("Test passed") {
+                            matched = true;
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(150));
+                    }
+                    if !matched {
+                        bonemeal_ok = false;
+                        failures.push(format!(
+                            "{}: bonemeal cycle {cycle} did not reach age {expected}",
+                            crop.id
+                        ));
+                        break;
+                    }
+                }
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("setblock {x} {} {z} minecraft:air", y + 1),
+                    Duration::from_secs(30),
+                );
+            }
+            // Natural growth on a fresh crop with high random tick speed.
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "gamerule random_tick_speed 1000",
+                Duration::from_secs(30),
+            );
+            let gx = x + 2;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {gx} {} {z} minecraft:farmland[moisture=7]", y - 1),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {gx} {y} {z} {}[age=0]", crop.id),
+                Duration::from_secs(30),
+            );
+            let mut growth_ok = false;
+            let growth_deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < growth_deadline {
+                for age in 1..=max_age {
+                    let check = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("execute if block {gx} {y} {z} {}[age={age}]", crop.id),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if check.contains("Test passed") {
+                        growth_ok = true;
+                        break;
+                    }
+                }
+                if growth_ok {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(300));
+            }
+            // Per-stage drops via /loot insert into two chests.
+            let chest_pos = (x + 4, y, z + 2);
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {} {} {} minecraft:stone",
+                    chest_pos.0,
+                    y - 1,
+                    chest_pos.2
+                ),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {} {} {} minecraft:chest",
+                    chest_pos.0, chest_pos.1, chest_pos.2
+                ),
+                Duration::from_secs(30),
+            );
+            let chest_pos2 = (x + 4, y, z - 1);
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {} {} {} minecraft:stone",
+                    chest_pos2.0,
+                    y - 1,
+                    chest_pos2.2
+                ),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {} {} {} minecraft:chest",
+                    chest_pos2.0, chest_pos2.1, chest_pos2.2
+                ),
+                Duration::from_secs(30),
+            );
+            // Fresh age-0 crop at (x, y, z+2) and mature crop at (gx, y, z+2).
+            let young_z = z + 2;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {x} {} {young_z} minecraft:farmland[moisture=7]",
+                    y - 1
+                ),
+                Duration::from_secs(30),
+            );
+            let young_resp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {x} {y} {young_z} {}[age=0]", crop.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let mature_resp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {gx} {y} {young_z} {}[age={max_age}]", crop.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let loot_young = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "loot insert {} {} {} mine {x} {y} {young_z} minecraft:stick",
+                    chest_pos.0, chest_pos.1, chest_pos.2
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let loot_mature = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "loot insert {} {} {} mine {gx} {y} {young_z} minecraft:stick",
+                    chest_pos2.0, chest_pos2.1, chest_pos2.2
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let chest_young = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "data get block {} {} {}",
+                    chest_pos.0, chest_pos.1, chest_pos.2
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let chest_mature = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "data get block {} {} {}",
+                    chest_pos2.0, chest_pos2.1, chest_pos2.2
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let mature_drops: Vec<&crate::ir::CropDrop> = crop
+                .drops
+                .iter()
+                .filter(|d| d.stage == max_age as u8 && d.chance >= 0.999)
+                .collect();
+            let young_drops: Vec<&crate::ir::CropDrop> = crop
+                .drops
+                .iter()
+                .filter(|d| d.stage == 0 && d.chance >= 0.999)
+                .collect();
+            let mature_ok = !mature_drops.is_empty()
+                && mature_drops.iter().all(|d| chest_mature.contains(&d.item));
+            let mature_only: Vec<&crate::ir::CropDrop> = mature_drops
+                .iter()
+                .copied()
+                .filter(|m| !young_drops.iter().any(|y| y.item == m.item))
+                .collect();
+            let young_ok = young_drops.iter().all(|d| chest_young.contains(&d.item))
+                && !mature_only.is_empty()
+                && mature_only.iter().all(|d| !chest_young.contains(&d.item));
+            let drops_ok = mature_ok
+                && young_ok
+                && young_resp.contains("Changed")
+                && mature_resp.contains("Changed")
+                && !loot_young.contains("error")
+                && !loot_mature.contains("error");
+            if !(bonemeal_ok && growth_ok && drops_ok) {
+                crops_ok = false;
+                failures.push(format!(
+                    "{}: crop failed (bonemeal={bonemeal_ok} growth={growth_ok} drops={drops_ok} matureChest={} youngChest={} lootY={:?} lootM={:?})",
+                    crop.id,
+                    chest_mature.trim(),
+                    chest_young.trim(),
+                    loot_young.trim(),
+                    loot_mature.trim()
+                ));
+            }
+        }
+        if !crop_list.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "gamerule random_tick_speed 3",
+                Duration::from_secs(30),
+            );
+        }
         if !machine_list.is_empty() {
             let _ = send_command(
                 &mut stdin,
@@ -1689,6 +2038,7 @@ pub fn run_boot_test(
             && sounds_ok
             && guis_ok
             && machines_ok
+            && crops_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -1761,6 +2111,7 @@ pub fn run_boot_test(
             sounds_ok,
             guis_ok,
             machines_ok,
+            crops_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

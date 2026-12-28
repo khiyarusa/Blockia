@@ -1139,3 +1139,47 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `stage32-machine-1280x800.png`, `stage32-machine-1024x640.png`,
   `stage32-machine-process-1280x800.png`, `stage32-machine-process-1024x640.png`
   in `screenshots/visual-report.json`.
+
+## Stage 33 — crops and plants
+
+- `CropNode` IR (id/names, stages 2–8, growth speed 1–10, light need 0–15,
+  farmland required flag + farmland block id, bonemeal flag + stage jump
+  1–4, seed item id, leaf/fruit hex colors, per-stage `CropDrop[]` with
+  stage/item/min/max/chance) with `CreateCrop`, `SetCropField`
+  (`CropFieldUpdate`) and `RestoreCropState` commands (requires/ensures/
+  inverse, Persian labels); `crop.rs` shared exact-field Persian validation
+  (`numeric.crop_stages/growth/light/bonemeal/crop_color/drop_stage/
+  drop_count/drop_chance`, `crop.bad_id/id_conflict/farmland_block/
+  seed_item/seed_conflict/drop_item`, `identity.name_missing`,
+  `crop.no_mature_drop` warning), deterministic 16×16 RGBA stage textures
+  driven by leaf/fruit colors and growth progress, original seed texture,
+  blockstate/model/loot builders, and `Snapshot.cropPreview` stage strip +
+  drop labels + JSON previews.
+- Codegen emits `block/<Name>Block.java` (`CropBlock` subclass with custom
+  `AGE` IntegerProperty 0..stages-1, `getMaxAge`, `createBlockStateDefinition`,
+  `getBaseSeedId`, `mayPlaceOn` farmland check, light-gated `randomTick`
+  growth, `isValidBonemealTarget`/`isBonemealSuccess`/`performBonemeal`
+  stage jump, `getBonemealAgeIncrease`), `registry/ModCrops.java` (crop
+  block registration + `Blockia crops:` summary log + initializer call),
+  seed `BlockItem` in `ModItems.java`, per-stage block models with
+  `minecraft:block/crop` parent + 16×16 stage textures, blockstate variants
+  `age=0..max`, seed item model/texture, per-stage `match_block` loot table
+  pools, lang `block.*`/`item.*`; golden `golden/crop-mod`.
+- `CropPanel.svelte`: stage texture strip with seed swatch and mature badge,
+  growth/light/farmland/bonemeal/seed/color editors with Persian field
+  errors, per-stage drop rows with add/remove, server/client split note,
+  export file list, create/duplicate/delete/undo, live preview pills;
+  `Preview3D` lit crop diorama growing through stages with leaf/fruit
+  animation and `getCropVisual()`; `scripts/crop-test.mjs` covers fixture,
+  export files/Java/blockstate/stage models/textures/seed/loot/lang, 3D
+  telemetry, all field edits + undo, remove-all drops warning, Persian UI/API
+  rejects, create/delete/undo; boot harness adds real crop checks: place
+  farmland + crop, dispenser bonemeal cycles reaching configured stage jump,
+  natural random-tick growth under high tick speed, `/loot insert` per-stage
+  young/mature drops into chests, exposed as `BootView.cropsOk`;
+  `scripts/crop-boot-test.mjs` builds the exported mod and boots real
+  headless Fabric 26.4.1 asserting jar classes/assets/loot/lang, `cropsOk`,
+  `cropLogLine` and clean shutdown (`boot-logs/stage33-crop-boot.json`/`.log`);
+  screenshots `stage33-crop-1280x800.png`, `stage33-crop-1024x640.png`,
+  `stage33-crop-stages-1280x800.png`, `stage33-crop-stages-1024x640.png` in
+  `screenshots/visual-report.json`.

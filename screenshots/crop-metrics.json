@@ -1,0 +1,182 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "blockOk": true,
+    "registryOk": true,
+    "bsOk": true,
+    "stagesOk": true,
+    "seedOk": true,
+    "lootOk": true,
+    "langOk": true,
+    "existsOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "growthOk": true,
+  "growthUndoOk": true,
+  "lightOk": true,
+  "lightUndoOk": true,
+  "stagesOk": true,
+  "stagesUndoOk": true,
+  "noFarmOk": true,
+  "farmUndoOk": true,
+  "farmBlockOk": true,
+  "noBoneOk": true,
+  "boneUndoOk": true,
+  "boneStagesOk": true,
+  "leafOk": true,
+  "leafUndoOk": true,
+  "fruitOk": true,
+  "fruitUndoOk": true,
+  "titleOk": true,
+  "titleUndoOk": true,
+  "seedOk2": true,
+  "seedUndoOk": true,
+  "dropMinOk": true,
+  "dropMaxOk": true,
+  "dropChanceOk": true,
+  "dropItemOk": true,
+  "addOk": true,
+  "removeOk": true,
+  "removeUndoOk": true,
+  "emptyWarningOk": true,
+  "dropsBackOk": true,
+  "badStageOk": true,
+  "clearedOk": true,
+  "badSeedOk": true,
+  "uiStageRejectOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetCropField",
+      "field": "stages",
+      "ok": true,
+      "gotField": "stages",
+      "msg": "تعداد مراحل رشد باید بین ۲ تا ۸ مرحله باشه (مرحلهٔ صفر تا آخر)."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "stages",
+      "ok": true,
+      "gotField": "stages",
+      "msg": "تعداد مراحل رشد باید بین ۲ تا ۸ مرحله باشه (مرحلهٔ صفر تا آخر)."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "growthSpeed",
+      "ok": true,
+      "gotField": "growthSpeed",
+      "msg": "سرعت رشد باید بین ۱ تا ۱۰ باشه؛ عدد بیشتر یعنی رشد سریع‌تر."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "growthSpeed",
+      "ok": true,
+      "gotField": "growthSpeed",
+      "msg": "سرعت رشد باید بین ۱ تا ۱۰ باشه؛ عدد بیشتر یعنی رشد سریع‌تر."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "lightNeed",
+      "ok": true,
+      "gotField": "lightNeed",
+      "msg": "حداقل نور لازم باید بین ۰ تا ۱۵ باشه (۹ پیش‌فرض بقیهٔ گیاه‌هاست)."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "farmlandBlock",
+      "ok": true,
+      "gotField": "farmlandBlock",
+      "msg": "بلوکی که گیاه روش می‌شینه باید شناسهٔ درستی شبیه minecraft:farmland باشه."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "bonemealStages",
+      "ok": true,
+      "gotField": "bonemealStages",
+      "msg": "هر بار کود استخوانی بین ۱ تا ۴ مرحله رشد می‌ده."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "seedItem",
+      "ok": true,
+      "gotField": "seedItem",
+      "msg": "شناسهٔ دانه باید با اسم مود تو شروع بشه: «firecraft:…»."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "seedItem",
+      "ok": true,
+      "gotField": "seedItem",
+      "msg": "آیتمی با شناسهٔ «firecraft:ember_shard» از قبل وجود داره؛ یه اسم دیگه برای دانه انتخاب کن."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "leafColor",
+      "ok": true,
+      "gotField": "leafColor",
+      "msg": "رنگ برگ باید شبیه #3f8f4a باشه (هفت رقم: # و شش رقم hex)."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "fruitColor",
+      "ok": true,
+      "gotField": "fruitColor",
+      "msg": "رنگ میوه/محصول باید شبیه #ff8a3c باشه (هفت رقم: # و شش رقم hex)."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "drops[0].stage",
+      "ok": true,
+      "gotField": "drops[0].stage",
+      "msg": "مرحلهٔ این جایزه (5) از تعداد مراحل گیاه (4) بیشتره؛ مرحله‌ها از ۰ تا 3 هستن."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "drops[0].item",
+      "ok": true,
+      "gotField": "drops[0].item",
+      "msg": "آیتم جایزهٔ 1 باید شناسهٔ درستی شبیه minecraft:wheat باشه."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "drops[0].min",
+      "ok": true,
+      "gotField": "drops[0].min",
+      "msg": "تعداد آیتم جایزه باید بین ۱ تا ۶۴ باشه و کمترین از بیشترین بیشتر نباشه."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "drops[0].min",
+      "ok": true,
+      "gotField": "drops[0].min",
+      "msg": "تعداد آیتم جایزه باید بین ۱ تا ۶۴ باشه و کمترین از بیشترین بیشتر نباشه."
+    },
+    {
+      "cmd": "SetCropField",
+      "field": "drops[0].chance",
+      "ok": true,
+      "gotField": "drops[0].chance",
+      "msg": "شانس ریختن جایزه باید بین ۰٫۰۵ تا ۱ باشه (۱ یعنی همیشه)."
+    },
+    {
+      "cmd": "CreateCrop",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه شیء دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateCrop",
+      "field": "stages",
+      "ok": true,
+      "gotField": "stages",
+      "msg": "تعداد مراحل رشد باید بین ۲ تا ۸ مرحله باشه (مرحلهٔ صفر تا آخر)."
+    }
+  ]
+}

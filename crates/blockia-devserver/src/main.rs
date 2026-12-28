@@ -72,6 +72,7 @@ fn main() {
     let mut sound_demo = false;
     let mut gui_demo = false;
     let mut machine_demo = false;
+    let mut crop_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -149,6 +150,9 @@ fn main() {
             "--machine-demo" => {
                 machine_demo = true;
             }
+            "--crop-demo" => {
+                crop_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -161,7 +165,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if machine_demo {
+    let mut bridge = if crop_demo {
+        Bridge::new_crop_demo()
+    } else if machine_demo {
         Bridge::new_machine_demo()
     } else if gui_demo {
         Bridge::new_gui_demo()

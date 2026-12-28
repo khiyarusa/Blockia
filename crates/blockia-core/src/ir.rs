@@ -1994,6 +1994,49 @@ impl SoundNode {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CropDrop {
+    pub stage: u8,
+    pub item: String,
+    pub min: u8,
+    pub max: u8,
+    pub chance: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CropNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub stages: u8,
+    pub growth_speed: u8,
+    pub light_need: u8,
+    pub farmland_required: bool,
+    pub farmland_block: String,
+    pub bonemeal: bool,
+    pub bonemeal_stages: u8,
+    pub seed_item: String,
+    pub leaf_color: String,
+    pub fruit_color: String,
+    pub drops: Vec<CropDrop>,
+}
+
+impl CropNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+    pub fn max_age(&self) -> u8 {
+        self.stages.saturating_sub(1)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
@@ -2175,6 +2218,7 @@ pub enum Node {
     Sound(SoundNode),
     GuiScreen(GuiScreenNode),
     Machine(MachineNode),
+    Crop(CropNode),
 }
 
 impl Node {
@@ -2202,6 +2246,7 @@ impl Node {
             Node::Sound(n) => &n.uuid,
             Node::GuiScreen(n) => &n.uuid,
             Node::Machine(n) => &n.uuid,
+            Node::Crop(n) => &n.uuid,
         }
     }
 
@@ -2229,6 +2274,7 @@ impl Node {
             Node::Sound(n) => &n.id,
             Node::GuiScreen(n) => &n.id,
             Node::Machine(n) => &n.id,
+            Node::Crop(n) => &n.id,
         }
     }
 
@@ -2256,6 +2302,7 @@ impl Node {
             Node::Sound(_) => "sound",
             Node::GuiScreen(_) => "gui_screen",
             Node::Machine(_) => "machine",
+            Node::Crop(_) => "crop",
         }
     }
 
@@ -2283,6 +2330,7 @@ impl Node {
             Node::Sound(_) => "صدا",
             Node::GuiScreen(_) => "صفحهٔ رابط",
             Node::Machine(_) => "ماشین",
+            Node::Crop(_) => "گیاه",
         }
     }
 
@@ -2322,6 +2370,7 @@ impl Node {
             Node::Sound(n) => n.display_name(),
             Node::GuiScreen(n) => n.display_name(),
             Node::Machine(n) => n.display_name(),
+            Node::Crop(n) => n.display_name(),
         }
     }
 }
@@ -2682,6 +2731,30 @@ impl ModProject {
         self.machines().into_iter().find(|m| m.id == id)
     }
 
+    pub fn crop(&self, uuid: &str) -> Option<&CropNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Crop(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn crops(&self) -> Vec<&CropNode> {
+        let mut out: Vec<&CropNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Crop(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn crop_by_id(&self, id: &str) -> Option<&CropNode> {
+        self.crops().into_iter().find(|c| c.id == id)
+    }
+
     /// Block wired to this sound set, if any (view helper for codegen).
     pub fn block_sound_wiring(&self, block_uuid: &str) -> Option<&SoundNode> {
         self.sounds()
@@ -2942,6 +3015,23 @@ impl ModProject {
                         map.insert(
                             format!("container.{}.{}", self.meta.mod_id, dot),
                             (m.name_fa.clone(), m.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Crop(c) => {
+                    if let Some(path) = registry_path(&c.id) {
+                        map.insert(
+                            format!("block.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (c.name_fa.clone(), c.name_en.clone()),
+                        );
+                    }
+                    if let Some(seed_path) = registry_path(&c.seed_item) {
+                        map.insert(
+                            format!("item.{}.{}", self.meta.mod_id, seed_path.replace('/', ".")),
+                            (
+                                format!("دانهٔ {}", c.name_fa),
+                                format!("{} Seeds", c.name_en),
+                            ),
                         );
                     }
                 }
