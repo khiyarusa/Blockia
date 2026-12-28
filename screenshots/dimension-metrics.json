@@ -1,0 +1,141 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "jsonOk": true,
+    "codeOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "titleOk": true,
+  "titleUndoOk": true,
+  "titleEnOk": true,
+  "skyOk": true,
+  "skyUndoOk": true,
+  "fogOk": true,
+  "fogUndoOk": true,
+  "ambientColorOk": true,
+  "ambientColorUndoOk": true,
+  "ceilingOk": true,
+  "ceilingUndoOk": true,
+  "fixedOk": true,
+  "fixedUndoOk": true,
+  "skylightOk": true,
+  "skylightUndoOk": true,
+  "ambientLightOk": true,
+  "ambientLightUndoOk": true,
+  "scaleOk": true,
+  "scaleUndoOk": true,
+  "minYOk": true,
+  "minYUndoOk": true,
+  "heightOk": true,
+  "heightUndoOk": true,
+  "noiseOk": true,
+  "noiseUndoOk": true,
+  "topBlockOk": true,
+  "topBlockUndoOk": true,
+  "noPortalOk": true,
+  "portalUndoOk": true,
+  "uiSkyOk": true,
+  "uiHeightOk": true,
+  "uiLogicalOk": true,
+  "uiTopOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetDimensionField",
+      "field": "skyColor",
+      "ok": true,
+      "gotField": "skyColor",
+      "msg": "رنگ آسمان باید کد رنگ شش‌رقمی مثل #6a8cff باشه (الان «blue»)."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "fogColor",
+      "ok": true,
+      "gotField": "fogColor",
+      "msg": "رنگ مه باید کد رنگ شش‌رقمی مثل #b0c8ff باشه (الان «#xyz»)."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "ambientColor",
+      "ok": true,
+      "gotField": "ambientColor",
+      "msg": "رنگ نور محیطی باید کد رنگ شش‌رقمی مثل #101018 باشه (الان «#12»)."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "ambientLight",
+      "ok": true,
+      "gotField": "ambientLight",
+      "msg": "نور محیطی باید بین ۰ تا ۱ باشه (۰ تاریک، ۱ روشن)."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "coordinateScale",
+      "ok": true,
+      "gotField": "coordinateScale",
+      "msg": "مقیاس مختصات باید بین ۰.۱ تا ۱۶ باشه (دنیای معمولی ۱، دوزخ ۸)."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "minY",
+      "ok": true,
+      "gotField": "minY",
+      "msg": "کمترین ارتفاع بعد باید بین ۱-۶۴ تا ۰ باشه."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "height",
+      "ok": true,
+      "gotField": "height",
+      "msg": "ارتفاع بعد باید مضربی از ۱۶ و بین ۱۶ تا ۳۸۴ باشه."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "logicalHeight",
+      "ok": true,
+      "gotField": "logicalHeight",
+      "msg": "ارتفاع منطقی بعد باید بیشتر از صفر و از ارتفاع کل بیشتر نباشه."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "topBlock",
+      "ok": true,
+      "gotField": "topBlock",
+      "msg": "بلوک «firecraft:nope» توی این پروژه ساخته نشده؛ یا از بلوک‌های خود پروژه انتخاب کن یا از minecraft: استفاده کن."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "topBlock",
+      "ok": true,
+      "gotField": "topBlock",
+      "msg": "بلوک رویی «not valid» شناسهٔ درستی نیست؛ مثل minecraft:grass_block بنویس."
+    },
+    {
+      "cmd": "SetDimensionField",
+      "field": "portalBlock",
+      "ok": true,
+      "gotField": "portalBlock",
+      "msg": "بلوک پورتال «firecraft:nope» توی پروژه پیدا نشد؛ اول یه بلوک بساز یا گزینهٔ «بدون پورتال» رو بذار."
+    },
+    {
+      "cmd": "CreateDimension",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه بعد دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateDimension",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "شناسه باید با اسم مود تو شروع بشه: «firecraft:…»."
+    }
+  ]
+}

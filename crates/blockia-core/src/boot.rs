@@ -1463,18 +1463,32 @@ pub fn run_boot_test(
         // Dimension harness: execute a real command inside each custom
         // dimension to prove the dimension JSON loaded and the level exists.
         for dimension in project.dimensions() {
-            let y = dimension.min_y + (dimension.height / 2).clamp(1, dimension.height.max(1) - 1);
-            let placed = send_command(
+            let _ = send_command(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
-                &format!(
-                    "execute in {} run setblock 0 {} 0 minecraft:stone",
-                    dimension.id, y
-                ),
+                &format!("execute in {} run forceload add 0 0", dimension.id),
                 Duration::from_secs(30),
-            )
-            .unwrap_or_default();
+            );
+            let y = dimension.min_y + (dimension.height / 2).clamp(1, dimension.height.max(1) - 1);
+            let mut placed = String::new();
+            for _ in 0..12 {
+                placed = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "execute in {} run setblock 0 {} 0 minecraft:stone",
+                        dimension.id, y
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if placed.contains("Changed") {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(300));
+            }
             let checked = send_command(
                 &mut stdin,
                 &rx,

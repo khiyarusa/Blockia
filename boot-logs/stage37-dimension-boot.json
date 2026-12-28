@@ -1,0 +1,38 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cropsOk": true,
+  "fluidsOk": true,
+  "commandsOk": true,
+  "advancementsOk": true,
+  "dimensionsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 62197,
+  "modDimensionsClass": true,
+  "modItemsClass": true,
+  "dimensionInJar": true,
+  "typeInJar": true,
+  "sourceOk": true,
+  "entriesOk": true,
+  "cleanDimensionLog": true,
+  "dimensionCommandLog": true,
+  "dimensionEntries": [
+    "firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "dimensionLogLine": "[18:54:58] [main/INFO]: Blockia dimensions: firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block"
+}

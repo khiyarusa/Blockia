@@ -2517,7 +2517,7 @@ fn api_notes(project: &ModProject) -> String {
         for api in [
             "`data/<mod>/dimension/<id>.json` — 26.4.1 LevelStem (dimension type link + flat/noise chunk generator)",
             "`data/<mod>/dimension_type/<id>_type.json` — 26.4.1 DimensionType with sky/fog colors, skylight, ceiling, time, height and coordinate scale",
-            "`data/<mod>/dimension_portal/<id>.json` — data-only portal block link metadata; automatic portal teleport or custom portal logic is not promised",
+            "`data/<mod>/dimension_portal/<id>.json` — portal block link is generated as data-only metadata; automatic portal teleport or custom portal logic is not promised",
         ] {
             apis.push(api.to_string());
         }

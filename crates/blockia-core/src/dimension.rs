@@ -169,7 +169,7 @@ pub fn dimension_issues(project: &ModProject, node: &DimensionNode) -> Vec<Dimen
             "numeric.dimension_sky_color",
             "skyColor",
             format!(
-                "رنگ آسمان باید کد رنگ شش‌رقمی مثل #78a7ff باشه (الان «{}»).",
+                "رنگ آسمان باید کد رنگ شش‌رقمی مثل #6a8cff باشه (الان «{}»).",
                 node.sky_color.trim()
             ),
             format!("invalid sky color {:?}", node.sky_color),
@@ -180,7 +180,7 @@ pub fn dimension_issues(project: &ModProject, node: &DimensionNode) -> Vec<Dimen
             "numeric.dimension_fog_color",
             "fogColor",
             format!(
-                "رنگ مه باید کد رنگ شش‌رقمی مثل #c0d8ff باشه (الان «{}»).",
+                "رنگ مه باید کد رنگ شش‌رقمی مثل #b0c8ff باشه (الان «{}»).",
                 node.fog_color.trim()
             ),
             format!("invalid fog color {:?}", node.fog_color),
@@ -191,7 +191,7 @@ pub fn dimension_issues(project: &ModProject, node: &DimensionNode) -> Vec<Dimen
             "numeric.dimension_ambient_color",
             "ambientColor",
             format!(
-                "رنگ نور محیطی باید کد رنگ شش‌رقمی مثل #0a0a0a باشه (الان «{}»).",
+                "رنگ نور محیطی باید کد رنگ شش‌رقمی مثل #101018 باشه (الان «{}»).",
                 node.ambient_color.trim()
             ),
             format!("invalid ambient color {:?}", node.ambient_color),
@@ -337,7 +337,7 @@ pub fn dimension_summary(node: &DimensionNode) -> String {
     )
 }
 
-fn trim_float(v: f32) -> String {
+fn trim_float(v: f64) -> String {
     if (v - v.round()).abs() < 1e-4 {
         format!("{}", v.round() as i64)
     } else {

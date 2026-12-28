@@ -87,8 +87,8 @@ async function main() {
       pv0.dimensionJsonPreview.includes('"type": "minecraft:flat"') &&
       pv0.dimensionJsonPreview.includes('"block": "minecraft:grass_block"') &&
       pv0.typeJsonPreview.includes('"has_skylight": true') &&
-      pv0.typeJsonPreview.includes('"sky_color": "#6a8cff"') &&
-      pv0.typeJsonPreview.includes('"fog_color": "#b0c8ff"') &&
+      pv0.typeJsonPreview.includes('"minecraft:visual/sky_color": "#6a8cff"') &&
+      pv0.typeJsonPreview.includes('"minecraft:visual/fog_color": "#b0c8ff"') &&
       pv0.summary.includes('firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block');
 
     const exp = await api('/export', { dir: exportDir, build: false, confirmOverwrite: true });
@@ -124,7 +124,8 @@ async function main() {
           modDim.includes('firecraft:ember_realm|type:firecraft:ember_realm_type|skylight:true|ceiling:false|fixedtime:false|scale:1|minY:0|height:256|logical:256|sky:#6a8cff|fog:#b0c8ff|ambient:#101018|ambientLight:0.20|gen:flat|top:minecraft:grass_block|portal:firecraft:ember_block') &&
           main.includes('ModDimensions.log();') &&
           apis.includes('dimension_type/<id>_type.json') &&
-          apis.includes('portal block link is generated as data-only metadata');
+          apis.includes('dimension_portal/<id>.json') &&
+          apis.includes('data-only metadata');
         exportFilesOk = jsonOk && codeOk;
         metrics.exportDetail = { jsonOk, codeOk };
       } catch (e) {
@@ -228,7 +229,7 @@ async function main() {
       exportText.includes('data/firecraft/dimension_type/ember_realm_type.json') &&
       exportText.includes('ModDimensions.java') &&
       dimJsonText.includes('"type": "minecraft:flat"') &&
-      typeJsonText.includes('"sky_color": "#6a8cff"') &&
+      typeJsonText.includes('"minecraft:visual/sky_color": "#6a8cff"') &&
       !sectionText.includes('undefined');
     const previewDomOk =
       (await page.locator('[data-testid="dimension-json-preview"]').count()) === 1 &&
@@ -245,11 +246,11 @@ async function main() {
     const titleEnOk = (await node()).nameEn === 'Test Realm';
     await undoOne();
     await fillChange('dimension-sky-color', '#123456');
-    const skyOk = (await node()).skyColor === '#123456' && (await snapshot()).dimensionPreview[DIM].typeJsonPreview.includes('"sky_color": "#123456"');
+    const skyOk = (await node()).skyColor === '#123456' && (await snapshot()).dimensionPreview[DIM].typeJsonPreview.includes('"minecraft:visual/sky_color": "#123456"');
     await undoOne();
     const skyUndoOk = (await node()).skyColor === '#6a8cff';
     await fillChange('dimension-fog-color', '#223344');
-    const fogOk = (await node()).fogColor === '#223344' && (await snapshot()).dimensionPreview[DIM].typeJsonPreview.includes('"fog_color": "#223344"');
+    const fogOk = (await node()).fogColor === '#223344' && (await snapshot()).dimensionPreview[DIM].typeJsonPreview.includes('"minecraft:visual/fog_color": "#223344"');
     await undoOne();
     const fogUndoOk = (await node()).fogColor === '#b0c8ff';
     await fillChange('dimension-ambient-color', '#050505');
