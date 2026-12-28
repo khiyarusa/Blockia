@@ -41,7 +41,9 @@ async function main() {
   const cmd = (command) => api('/command', { command, actor: 'user', labels: null });
   const modelNode = async (uuid = MODEL) => (await snapshot()).project.nodes[uuid];
 
-  const browser = await chromium.launch({ args: ['--disable-background-timer-throttling'] });
+  const browser = await chromium.launch({
+    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'fa-IR' });
     page.on('pageerror', (e) => console.error('pageerror', e.message));
@@ -86,19 +88,28 @@ async function main() {
       visual0.model?.entityModel === true &&
       visual0.block?.lightIntensity > 0 &&
       visual0.stats?.calls >= 1;
-    await page.waitForFunction(
-      (start) => {
+    // Sample the live idle animation over a bounded window instead of a
+    // single before/after pair (a rebuild frame can briefly reset the pose).
+    const idleSample = await page.evaluate(async () => {
+      const samples = [];
+      for (let i = 0; i < 24; i += 1) {
         const v = window.__blockiaPreview?.getModelVisual?.();
-        if (!v) return false;
-        return Math.abs(v.idleOffset - start.idleOffset) > 0.002 || Math.abs(v.headYaw - start.headYaw) > 0.002;
-      },
-      { idleOffset: visual0.model.idleOffset, headYaw: visual0.model.headYaw },
-      { timeout: 6000, polling: 80 }
-    );
-    const visual1 = await page.evaluate(() => window.__blockiaPreview.getModelVisual());
+        if (v) samples.push({ idleOffset: v.idleOffset, headYaw: v.headYaw });
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      const offsets = samples.map((s) => s.idleOffset);
+      const yaws = samples.map((s) => s.headYaw);
+      return {
+        count: samples.length,
+        initial: offsets[0] ?? 0,
+        later: offsets[offsets.length - 1] ?? 0,
+        offsetRange: offsets.length ? Math.max(...offsets) - Math.min(...offsets) : 0,
+        yawRange: yaws.length ? Math.max(...yaws) - Math.min(...yaws) : 0
+      };
+    });
     const idleOk =
-      Math.abs(visual1.idleOffset - visual0.model.idleOffset) > 0.002 ||
-      Math.abs(visual1.headYaw - visual0.model.headYaw) > 0.002;
+      idleSample.count >= 10 &&
+      (idleSample.offsetRange > 0.002 || idleSample.yawRange > 0.002);
 
     // Open the entity model editor.
     await page.evaluate(() => {
@@ -347,7 +358,7 @@ async function main() {
       importUndoOk,
       badImportOk,
       rejectsOk,
-      idleSample: { initial: visual0.model.idleOffset, later: visual1.idleOffset }
+      idleSample
     };
     mkdirSync(resolve(root, 'screenshots'), { recursive: true });
     writeFileSync(resolve(root, 'screenshots/mob-model-metrics.json'), JSON.stringify(metrics, null, 2) + '\n');
