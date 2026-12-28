@@ -1044,6 +1044,9 @@ pub fn run_boot_test(
                 "fill 0 0 0 15 60 15 minecraft:stone",
                 Duration::from_secs(30),
             );
+            // Let the server tick once so the OCEAN_FLOOR_WG heightmap used by
+            // OreFeature::place sees the filled stone box.
+            thread::sleep(Duration::from_millis(500));
             for feature in ore_features {
                 let mut placed = String::new();
                 for attempt in 0..8u32 {
@@ -1061,11 +1064,11 @@ pub fn run_boot_test(
                         &mut stdin,
                         &rx,
                         &mut log_lines,
-                        "execute if block 6 37 6 minecraft:stone if block 10 37 10 minecraft:stone if block 6 43 10 minecraft:stone if block 10 43 6 minecraft:stone if block 8 40 8 minecraft:stone run say boxready",
+                        "execute if block 6 37 6 minecraft:stone if block 10 37 10 minecraft:stone if block 6 43 10 minecraft:stone if block 10 43 6 minecraft:stone if block 8 40 8 minecraft:stone",
                         Duration::from_secs(30),
                     )
                     .unwrap_or_default();
-                    if !ready.contains("boxready") {
+                    if !ready.contains("Test passed") {
                         thread::sleep(Duration::from_millis(250));
                         continue;
                     }
