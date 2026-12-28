@@ -1,0 +1,48 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 14067,
+  "modSoundsClass": true,
+  "modItemsClass": true,
+  "soundsJsonInJar": true,
+  "oggChimeInJar": true,
+  "oggWhooshInJar": true,
+  "jukeboxInJar": true,
+  "blockSetInJar": true,
+  "noChimeBlockSet": true,
+  "discModelInJar": true,
+  "discPngInJar": true,
+  "langFaInJar": true,
+  "langEnInJar": true,
+  "jarDataOk": true,
+  "jarDetail": {
+    "soundsJsonOk": true,
+    "songOk": true,
+    "bssOk": true,
+    "oggEqual": true,
+    "pngOk": true,
+    "langOk": true
+  },
+  "entriesOk": true,
+  "cleanSoundLog": true,
+  "soundEntries": [
+    "firecraft:ember_chime|category:record|ogg:ember_chime/ember_chime.ogg|rate:44100|ch:1|dur:600ms|trim:0-600|fade:0/0|vol:1.00|pitch:1.00|subtitle:firecraft/ember_chime/false|disc:firecraft:music_disc_ember_chime(cmp:11)|block:none|mobs:none",
+    "firecraft:ember_whoosh|category:block|ogg:ember_whoosh/ember_whoosh.ogg|rate:44100|ch:1|dur:450ms|trim:40-420|fade:20/30|vol:0.85|pitch:0.90|subtitle:firecraft/ember_whoosh/false|disc:none|block:firecraft:ember_block|mobs:firecraft:ember_golem"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_chime|category:record|ogg:ember_chime/ember_chime.ogg|rate:44100|ch:1|dur:600ms|trim:0-600|fade:0/0|vol:1.00|pitch:1.00|subtitle:firecraft/ember_chime/false|disc:firecraft:music_disc_ember_chime(cmp:11)|block:none|mobs:none",
+    "firecraft:ember_whoosh|category:block|ogg:ember_whoosh/ember_whoosh.ogg|rate:44100|ch:1|dur:450ms|trim:40-420|fade:20/30|vol:0.85|pitch:0.90|subtitle:firecraft/ember_whoosh/false|disc:none|block:firecraft:ember_block|mobs:firecraft:ember_golem"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۲ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "soundLogLine": "[02:44:50] [main/INFO]: Blockia sounds: firecraft:ember_chime|category:record|ogg:ember_chime/ember_chime.ogg|rate:44100|ch:1|dur:600ms|trim:0-600|fade:0/0|vol:1.00|pitch:1.00|subtitle:firecraft/ember_chime/false|disc:firecraft:music_disc_ember_chime(cmp:11)|block:none|mobs:none;firecraft:ember_whoosh|category:block|ogg:ember_whoosh/ember_whoosh.ogg|rate:44100|ch:1|dur:450ms|trim:40-420|fade:20/30|vol:0.85|pitch:0.90|subtitle:firecraft/ember_whoosh/false|disc:none|block:firecraft:ember_block|mobs:firecraft:ember_golem"
+}
