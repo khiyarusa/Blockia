@@ -18,6 +18,7 @@
   let armorEn = $state('');
   let armorId = $state('');
   let armorIdTouched = $state(false);
+  let armorAutoId = $state('');
   let armorError = $state<string | null>(null);
   let armorSuggestSeq = 0;
   let creatingMob = $state(false);
@@ -292,7 +293,10 @@
     if (!name || armorIdTouched) return;
     try {
       const res = await api.suggestId(name, 'armor');
-      if (seq === armorSuggestSeq && !armorIdTouched) armorId = res.suggestion;
+      if (seq === armorSuggestSeq && !armorIdTouched && (armorId === '' || armorId === armorAutoId)) {
+        armorId = res.suggestion;
+        armorAutoId = res.suggestion;
+      }
     } catch {
       // optional helper
     }
@@ -322,6 +326,7 @@
     armorEn = '';
     armorId = '';
     armorIdTouched = false;
+    armorAutoId = '';
     if (uuid) {
       app.select(uuid);
       app.open('armor');
@@ -459,7 +464,7 @@
           <input id="armor-new-id" class="input ltr mono" bind:value={armorId} oninput={() => (armorIdTouched = true)} data-testid="new-armor-id" />
         </div>
         {#if armorError}
-          <div class="field-error"><Icon name="warning" size={12} /> {armorError}</div>
+          <div class="field-error" data-testid="armor-create-error"><Icon name="warning" size={12} /> {armorError}</div>
         {/if}
         <div class="row wrap">
           <button class="btn primary small" onclick={createArmor} disabled={app.busy} data-testid="create-armor-submit">

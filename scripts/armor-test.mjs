@@ -221,11 +221,31 @@ async function main() {
     await page.locator('[data-testid="new-armor"]').click();
     await page.locator('[data-testid="new-armor-fa"]').fill('زرهٔ یخی');
     await page.locator('[data-testid="new-armor-en"]').fill('Ice Armor');
+    await page.waitForFunction(
+      () => (document.querySelector('[data-testid="new-armor-id"]')?.value ?? '').trim().length > 0,
+      null,
+      { timeout: 6000, polling: 80 }
+    );
     await page.locator('[data-testid="new-armor-id"]').fill('fireguard:ice_armor');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="new-armor-id"]')?.value === 'fireguard:ice_armor',
+      null,
+      { timeout: 3000, polling: 50 }
+    );
     await page.waitForTimeout(150);
     before = await rev();
     await page.locator('[data-testid="create-armor-submit"]').click();
-    await waitRev(before);
+    await page.waitForFunction(
+      (r) =>
+        window.__blockiaApp.getSnapshot().revision > r ||
+        !!document.querySelector('[data-testid="armor-create-error"]'),
+      before,
+      { timeout: 10000, polling: 80 }
+    );
+    const armorCreateErr = await page.locator('[data-testid="armor-create-error"]').count();
+    if (armorCreateErr > 0) {
+      throw new Error('armor create failed: ' + (await page.locator('[data-testid="armor-create-error"]').innerText()));
+    }
     const createdArmor = await page.evaluate(() =>
       Object.values(window.__blockiaApp.getSnapshot().project.nodes).find(
         (n) => n.kind === 'armor_set' && n.id === 'fireguard:ice_armor'
