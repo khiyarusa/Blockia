@@ -543,7 +543,7 @@ impl Bridge {
         for advancement in project.advancements() {
             advancement_preview.insert(
                 advancement.uuid.clone(),
-                crate::advancement::advancement_preview(&project, advancement),
+                crate::advancement::advancement_preview(project, advancement),
             );
         }
         Snapshot {
