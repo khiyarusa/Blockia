@@ -1026,7 +1026,7 @@ pub fn run_boot_test(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
-                "fill 0 10 0 15 60 15 minecraft:stone",
+                "fill 0 0 0 15 60 15 minecraft:stone",
                 Duration::from_secs(30),
             );
             for feature in ore_features {
@@ -1035,7 +1035,7 @@ pub fn run_boot_test(
                     &rx,
                     &mut log_lines,
                     &format!(
-                        "fill 0 10 0 15 60 15 minecraft:stone replace {}",
+                        "fill 0 0 0 15 60 15 minecraft:stone replace {}",
                         feature.replace.trim()
                     ),
                     Duration::from_secs(30),
@@ -1053,7 +1053,7 @@ pub fn run_boot_test(
                     &rx,
                     &mut log_lines,
                     &format!(
-                        "fill 0 10 0 15 60 15 minecraft:air replace {}",
+                        "fill 0 0 0 15 60 15 minecraft:air replace {}",
                         feature.block.trim()
                     ),
                     Duration::from_secs(30),
@@ -1073,7 +1073,7 @@ pub fn run_boot_test(
                 &mut stdin,
                 &rx,
                 &mut log_lines,
-                "fill 0 10 0 15 60 15 minecraft:air",
+                "fill 0 0 0 15 60 15 minecraft:air",
                 Duration::from_secs(30),
             );
         }
