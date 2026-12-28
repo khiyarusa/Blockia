@@ -120,6 +120,7 @@ pub struct BootView {
     pub guis_ok: bool,
     pub machines_ok: bool,
     pub crops_ok: bool,
+    pub fluids_ok: bool,
     pub clean_shutdown: bool,
     pub log_lines: Vec<String>,
     pub log_path: Option<String>,
@@ -233,6 +234,8 @@ pub struct Snapshot {
     pub machine_preview: std::collections::BTreeMap<String, crate::machine::MachinePreview>,
     /// Derived crop stage textures/blockstate/loot preview per crop uuid (view only).
     pub crop_preview: std::collections::BTreeMap<String, crate::crop::CropPreview>,
+    /// Derived fluid animation frames/bucket/limits preview per fluid uuid (view only).
+    pub fluid_preview: std::collections::BTreeMap<String, crate::fluid::FluidPreview>,
     pub last_error: Option<BusError>,
 }
 

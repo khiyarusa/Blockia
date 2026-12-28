@@ -1157,6 +1157,15 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_crops {
         calls.push_str("\t\tModCrops.register();\n");
     }
+    let fluids = project.fluids();
+    let has_fluids = !fluids.is_empty();
+    let has_fluid_blocks = fluids.iter().any(|f| f.block_form);
+    if has_fluids {
+        calls.push_str("\t\tModFluids.register();\n");
+    }
+    if has_fluid_blocks {
+        calls.push_str("\t\tModFluidBlocks.register();\n");
+    }
     let has_tabs = !project.creative_tabs().is_empty();
     if has_tabs {
         calls.push_str("\t\tModCreativeTabs.register();\n");
@@ -1200,6 +1209,12 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_crops {
         imports.push_str(&format!("import {pkg}.registry.ModCrops;\n"));
     }
+    if has_fluids {
+        imports.push_str(&format!("import {pkg}.registry.ModFluids;\n"));
+    }
+    if has_fluid_blocks {
+        imports.push_str(&format!("import {pkg}.registry.ModFluidBlocks;\n"));
+    }
     if has_tabs {
         imports.push_str(&format!("import {pkg}.registry.ModCreativeTabs;\n"));
     }
@@ -1238,7 +1253,13 @@ fn client_java(project: &ModProject) -> String {
     let particles = project.particles();
     let guis = project.guis();
     let machines = project.machines();
-    if mobs.is_empty() && particles.is_empty() && guis.is_empty() && machines.is_empty() {
+    let fluids = project.fluids();
+    if mobs.is_empty()
+        && particles.is_empty()
+        && guis.is_empty()
+        && machines.is_empty()
+        && fluids.is_empty()
+    {
         return format!(
             "package {pkg}.client;\n\n\
 import net.fabricmc.api.ClientModInitializer;\n\n\
@@ -1274,6 +1295,10 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
     if !machines.is_empty() {
         imports.push_str(&format!("import {pkg}.registry.ModMachines;\n"));
     }
+    if !fluids.is_empty() {
+        imports.push_str(&format!("import {pkg}.registry.ModFluids;\n"));
+        imports.push_str("import net.minecraft.client.renderer.block.FluidModel;\nimport net.minecraft.client.resources.model.sprite.Material;\nimport net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;\n");
+    }
     let mut body = String::new();
     for mob in &mobs {
         let path = registry_path(&mob.id).unwrap_or(&mob.id);
@@ -1294,6 +1319,13 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
         body.push_str(&format!(
             "\t\tParticleProvider<SimpleParticleType> {field}Provider = (type, level, x, y, z, xd, yd, zd, random) -> new {cls}(level, x, y, z, xd, yd, zd);\n\
 \t\tRegistry.register(BuiltInClientRegistries.PARTICLE_PROVIDER, ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, {main}.id(\"{path}\")), {field}Provider);\n"
+        ));
+    }
+    for fluid in &fluids {
+        let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+        let field = upper_snake(path);
+        body.push_str(&format!(
+            "\t\tFluidRenderingRegistry.register(ModFluids.{field}, new FluidModel.Unbaked(new Material({main}.id(\"block/{path}_still\")).withForceTranslucent(true), new Material({main}.id(\"block/{path}_flow\")).withForceTranslucent(true), null, null));\n"
         ));
     }
     if !guis.is_empty() || !machines.is_empty() {
@@ -1709,6 +1741,16 @@ fn items_java(project: &ModProject) -> String {
             "\tpublic static final Item {seed_field} = register(\"{seed_path}\", new BlockItem(ModCrops.{crop_field}, new Item.Properties().setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{seed_path}\")))));\n"
         ));
     }
+    let fluids = project.fluids();
+    for fluid in &fluids {
+        let bucket_path = crate::fluid::bucket_item_path(fluid);
+        let bucket_field = upper_snake(&bucket_path);
+        let fluid_path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+        let fluid_field = upper_snake(fluid_path);
+        body.push_str(&format!(
+            "\tpublic static final Item {bucket_field} = register(\"{bucket_path}\", new BucketItem(ModFluids.{fluid_field}, new Item.Properties().stacksTo(1).dispensed(DispenseBehaviorIds.FILLED_BUCKET).setId(ResourceKey.create(Registries.ITEM, {main}.id(\"{bucket_path}\")))));\n"
+        ));
+    }
     let full_body = if material_defs.is_empty() {
         body
     } else {
@@ -1726,6 +1768,11 @@ fn items_java(project: &ModProject) -> String {
     if !crops.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.BlockItem;\n");
         extra_imports.push_str(&format!("import {pkg}.registry.ModCrops;\n"));
+    }
+    if !fluids.is_empty() {
+        extra_imports.push_str("import net.minecraft.core.dispenser.DispenseBehaviorIds;\n");
+        extra_imports.push_str("import net.minecraft.world.item.BucketItem;\n");
+        extra_imports.push_str(&format!("import {pkg}.registry.ModFluids;\n"));
     }
     if !mobs.is_empty() {
         extra_imports.push_str("import net.minecraft.world.item.SpawnEggItem;\n");
@@ -2427,6 +2474,17 @@ fn api_notes(project: &ModProject) -> String {
             "`net.minecraft.world.level.block.state.properties.IntegerProperty` — per-crop age 0..stages-1 property matching blockstate models",
             "`net.minecraft.world.item.BlockItem` — seed item placing the crop block on farmland",
             "`data/<mod>/loot_table/blocks/<id>.json` + `minecraft:match_block` age condition — per-stage drops",
+        ] {
+            apis.push(api.to_string());
+        }
+    }
+    if !project.fluids().is_empty() {
+        for api in [
+            "`net.minecraft.world.level.material.FlowingFluid` / `Fluid.Properties` — custom source+flowing fluid, drag, fog, bucket key",
+            "`net.minecraft.world.level.block.LiquidBlock` + `BuiltInRegistries.FLUID` — registered fluid and placeable liquid block",
+            "`net.minecraft.world.item.BucketItem` — bucket item bound to the custom fluid for pickup and placement",
+            "`net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry` + `FluidModel.Unbaked` — client still/flow sprites, translucent render layer and animation",
+            "`assets/<mod>/textures/block/<id>_still.png.mcmeta` — animated still/flow sprite frame timing (frametime)",
         ] {
             apis.push(api.to_string());
         }
@@ -5281,6 +5339,35 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
+    if !project.fluids().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModFluids.java"),
+            mod_fluids_java(project).into_bytes(),
+        );
+        if project.fluids().iter().any(|f| f.block_form) {
+            files.insert(
+                format!("{mod_path}/registry/ModFluidBlocks.java"),
+                mod_fluid_blocks_java(project).into_bytes(),
+            );
+        }
+        for fluid in project.fluids() {
+            let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+            let cls = fluid_class_name(path);
+            files.insert(
+                format!("{mod_path}/block/{cls}.java"),
+                fluid_class_java(project, fluid).into_bytes(),
+            );
+            if fluid.block_form {
+                files.insert(
+                    format!("{mod_path}/block/{cls}Block.java"),
+                    fluid_block_java(project, fluid).into_bytes(),
+                );
+            }
+        }
+        for (path, bytes) in fluid_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
     for block in sorted_blocks(project) {
         let path = block_path(block);
         let class = pascal_case(&path);
@@ -5335,6 +5422,283 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
 
     for (path, bytes) in lang_files(project) {
         files.insert(resource(path), bytes);
+    }
+    Ok(files)
+}
+
+fn fluid_class_name(path: &str) -> String {
+    let pascal = pascal_case(path);
+    if pascal.ends_with("Fluid") {
+        pascal
+    } else {
+        format!("{pascal}Fluid")
+    }
+}
+
+fn mod_fluids_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let fluids = project.fluids();
+    let entries: Vec<String> = fluids
+        .iter()
+        .map(|f| format!("\"{}\"", crate::fluid::fluid_summary(f)))
+        .collect();
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for fluid in &fluids {
+        let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+        let cls = fluid_class_name(path);
+        let field = upper_snake(path);
+        let bucket_path = crate::fluid::bucket_item_path(fluid);
+        let delay = crate::fluid::flow_delay_ticks(fluid.viscosity);
+        let dropoff = crate::fluid::flow_drop_off(fluid.viscosity);
+        let slope = crate::fluid::flow_slope_find_distance(fluid.viscosity);
+        let drag = crate::fluid::fluid_drag(fluid.viscosity);
+        imports.push_str(&format!("import {pkg}.block.{cls};\n"));
+        fields.push_str(&format!(
+            "\tpublic static final {cls} {field} = Registry.register(BuiltInRegistries.FLUID, {main}.id(\"{path}\"), new {cls}(Fluid.Properties.of().bucketItem(ResourceKey.create(Registries.ITEM, {main}.id(\"{bucket_path}\"))).soundEvent(SoundEvents.BUCKET_FILL).dripParticle(ParticleTypes.DRIPPING_WATER).explosionResistance(100.0F).drag({drag:.2}F).fogType(FogType.WATER).useCameraPositionForFogDetection().fallDistanceMultiplier(0.0F).pathfindable()));\n"
+        ));
+        let _ = (delay, dropoff, slope);
+    }
+    r#"package __PKG__.registry;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FogType;
+__IMPORTS__import __PKG__.__MAIN__;
+
+/**
+* Fluid registrations generated by Blockia.
+*/
+public final class ModFluids {
+	private ModFluids() {}
+	public static final String[] ENTRIES = {__ENTRIES__};
+__FIELDS__
+	public static void register() {
+		__MAIN__.LOGGER.info("Blockia fluids: {}", ENTRIES.length == 0 ? "(none)" : String.join(";", ENTRIES));
+	}
+}
+"#
+        .replace("__PKG__", &pkg)
+        .replace("__MAIN__", &main)
+        .replace("__IMPORTS__", &imports)
+        .replace("__ENTRIES__", &entries.join(", "))
+        .replace("__FIELDS__", &fields)
+}
+
+fn mod_fluid_blocks_java(project: &ModProject) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let main = main_class(&project.meta.mod_id);
+    let mut imports = String::new();
+    let mut fields = String::new();
+    for fluid in project.fluids().into_iter().filter(|f| f.block_form) {
+        let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+        let cls = format!("{}Block", fluid_class_name(path));
+        let field = format!("{}_BLOCK", upper_snake(path));
+        let fluid_field = upper_snake(path);
+        imports.push_str(&format!("import {pkg}.block.{cls};\n"));
+        fields.push_str(&format!(
+            "\tpublic static final {cls} {field} = Registry.register(BuiltInRegistries.BLOCK, {main}.id(\"{path}\"), new {cls}(ModFluids.{fluid_field}, BlockBehaviour.Properties.of().mapColor(MapColor.WATER).replaceable().noCollision().strength(100.0F).pushReaction(PushReaction.IGNORE_ENTITY).noLootTable().liquid().sound(BlockSoundSets.STONE).setId(ResourceKey.create(Registries.BLOCK, {main}.id(\"{path}\")))));\n"
+        ));
+    }
+    r#"package __PKG__.registry;
+
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+__IMPORTS__import __PKG__.__MAIN__;
+
+/**
+* Fluid LiquidBlock registrations generated by Blockia.
+*/
+public final class ModFluidBlocks {
+	private ModFluidBlocks() {}
+__FIELDS__
+	public static void register() {
+	}
+}
+"#
+    .replace("__PKG__", &pkg)
+    .replace("__MAIN__", &main)
+    .replace("__IMPORTS__", &imports)
+    .replace("__FIELDS__", &fields)
+}
+
+fn fluid_block_java(project: &ModProject, fluid: &crate::ir::FluidNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+    let cls = format!("{}Block", fluid_class_name(path));
+    r#"package __PKG__.block;
+
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.FlowingFluid;
+
+/**
+* Placeable liquid block generated by Blockia for `__ID__`.
+*/
+public class __CLASS__ extends LiquidBlock {
+	public __CLASS__(FlowingFluid fluid, BlockBehaviour.Properties properties) {
+		super(fluid, properties);
+	}
+}
+"#
+    .replace("__PKG__", &pkg)
+    .replace("__CLASS__", &cls)
+    .replace("__ID__", &fluid.id)
+}
+
+fn fluid_class_java(project: &ModProject, fluid: &crate::ir::FluidNode) -> String {
+    let pkg = java_package(&project.meta.mod_id);
+    let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+    let cls = fluid_class_name(path);
+    let delay = crate::fluid::flow_delay_ticks(fluid.viscosity);
+    let dropoff = crate::fluid::flow_drop_off(fluid.viscosity);
+    let slope = crate::fluid::flow_slope_find_distance(fluid.viscosity);
+    let block_imports = if fluid.block_form {
+        "import net.minecraft.world.level.block.LiquidBlock;\nimport ".to_string()
+            + &pkg
+            + ".registry.ModFluidBlocks;\n"
+    } else {
+        "import net.minecraft.world.level.block.Blocks;\n".to_string()
+    };
+    let legacy_body = if fluid.block_form {
+        format!(
+            "\t\treturn ModFluidBlocks.{}_BLOCK.defaultBlockState().setValue(LiquidBlock.LEVEL, getLegacyLevel(state));",
+            upper_snake(path)
+        )
+    } else {
+        "\t\treturn Blocks.AIR.defaultBlockState();".to_string()
+    };
+    r#"package __PKG__.block;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+__BLOCK_IMPORTS__
+/**
+* Fluid `__ID__` generated by Blockia: source + flowing via FlowingFluid,
+* viscosity mapped to delay/drop-off/slope-search, no infinite source.
+*/
+public class __CLASS__ extends FlowingFluid {
+	public static final int FLOW_DELAY = __DELAY__;
+	public static final int DROP_OFF = __DROPOFF__;
+	public static final int SLOPE_FIND_DISTANCE = __SLOPE__;
+	public static final boolean HAS_BLOCK_FORM = __HAS_BLOCK__;
+
+	public __CLASS__(Fluid.Properties properties) {
+		super(properties);
+	}
+
+	@Override
+	protected boolean canConvertToSource(ServerLevel level) {
+		return false;
+	}
+
+	@Override
+	protected int getSlopeFindDistance(LevelReader level) {
+		return SLOPE_FIND_DISTANCE;
+	}
+
+	@Override
+	protected int getDropOff(LevelReader level) {
+		return DROP_OFF;
+	}
+
+	@Override
+	public int getTickDelay(LevelReader level) {
+		return FLOW_DELAY;
+	}
+
+	@Override
+	protected boolean canBeReplacedWith(FluidState state, BlockGetter level, BlockPos pos, FluidState other, Direction direction) {
+		return direction == Direction.DOWN && !other.is(FluidTags.WATER);
+	}
+
+	@Override
+	protected BlockState createLegacyBlock(FluidState state) {
+__LEGACY_BODY__
+	}
+}
+"#
+    .replace("__PKG__", &pkg)
+    .replace("__CLASS__", &cls)
+    .replace("__ID__", &fluid.id)
+    .replace("__BLOCK_IMPORTS__", &block_imports)
+    .replace("__LEGACY_BODY__", &legacy_body)
+    .replace("__DELAY__", &delay.to_string())
+    .replace("__DROPOFF__", &dropoff.to_string())
+    .replace("__SLOPE__", &slope.to_string())
+    .replace("__HAS_BLOCK__", if fluid.block_form { "true" } else { "false" })
+}
+
+pub fn fluid_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    for fluid in project.fluids() {
+        let path = registry_path(&fluid.id).unwrap_or(&fluid.id);
+        let frames = fluid.frames.max(1) as u32;
+        let mut still = Vec::with_capacity((16 * 16 * frames * 4) as usize);
+        for frame in 0..frames as u8 {
+            still.extend_from_slice(&crate::fluid::fluid_still_frame(fluid, frame));
+        }
+        files.insert(
+            format!("assets/{mod_id}/textures/block/{path}_still.png"),
+            crate::texture::encode_png_rgba(16, 16 * frames, &still)?,
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/block/{path}_still.png.mcmeta"),
+            pretty_json(&crate::fluid::fluid_mcmeta_json(fluid)),
+        );
+        let mut flow = Vec::with_capacity((32 * 32 * frames * 4) as usize);
+        for frame in 0..frames as u8 {
+            flow.extend_from_slice(&crate::fluid::fluid_flow_frame(fluid, frame));
+        }
+        files.insert(
+            format!("assets/{mod_id}/textures/block/{path}_flow.png"),
+            crate::texture::encode_png_rgba(32, 32 * frames, &flow)?,
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/block/{path}_flow.png.mcmeta"),
+            pretty_json(&crate::fluid::fluid_mcmeta_json(fluid)),
+        );
+        let bucket_path = crate::fluid::bucket_item_path(fluid);
+        files.insert(
+            format!("assets/{mod_id}/models/item/{bucket_path}.json"),
+            pretty_json(&crate::fluid::bucket_model_json(fluid)),
+        );
+        files.insert(
+            format!("assets/{mod_id}/textures/item/{bucket_path}.png"),
+            crate::texture::encode_png_rgba(16, 16, &crate::fluid::bucket_texture_pixels(fluid))?,
+        );
+        if fluid.block_form {
+            files.insert(
+                format!("assets/{mod_id}/blockstates/{path}.json"),
+                pretty_json(&crate::fluid::fluid_blockstate_json(fluid)),
+            );
+            files.insert(
+                format!("assets/{mod_id}/models/block/{path}.json"),
+                pretty_json(&crate::fluid::fluid_block_model_json(fluid)),
+            );
+        }
     }
     Ok(files)
 }
@@ -7236,5 +7600,179 @@ mod tests {
                 .keys()
                 .any(|k| k.contains("crop") || k.contains("ModCrops"))
         );
+    }
+
+    #[test]
+    fn fluid_project_matches_committed_golden_sources() {
+        let project = crate::fixture::fluid_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/fluid-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual =
+                std::fs::read(&target).unwrap_or_else(|_| panic!("missing fluid golden {path}"));
+            assert_eq!(&actual, bytes, "fluid golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn fluid_project_generates_animated_assets_bucket_and_java() {
+        let project = crate::fixture::fluid_project();
+        let files = project_files(&project).expect("fluid files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let fluids = get("src/main/java/com/blockia/firecraft/registry/ModFluids.java");
+        assert!(fluids.contains("public final class ModFluids"));
+        assert!(fluids.contains("public static final EmberFluid EMBER_FLUID"));
+        assert!(fluids.contains("Blockia fluids:"));
+        assert!(
+            fluids
+                .contains("ResourceKey.create(Registries.ITEM, FirecraftMod.id(\"ember_bucket\"))")
+        );
+        assert!(fluids.contains(".drag(0.80F)"));
+        assert!(fluids.contains("firecraft:ember_fluid|color:#3aa6e0|viscosity:4|frames:8|ticks:2|bucket:firecraft:ember_bucket|block:true|delay:8|dropoff:1|slope:3"));
+        let blocks = get("src/main/java/com/blockia/firecraft/registry/ModFluidBlocks.java");
+        assert!(blocks.contains("public static final EmberFluidBlock EMBER_FLUID_BLOCK"));
+        assert!(blocks.contains("BlockSoundSets.STONE"));
+        let fluid_java = get("src/main/java/com/blockia/firecraft/block/EmberFluid.java");
+        assert!(fluid_java.contains("public class EmberFluid extends FlowingFluid"));
+        assert!(fluid_java.contains("FLOW_DELAY = 8;"));
+        assert!(fluid_java.contains("DROP_OFF = 1;"));
+        assert!(fluid_java.contains("SLOPE_FIND_DISTANCE = 3;"));
+        assert!(fluid_java.contains("canConvertToSource"));
+        assert!(fluid_java.contains("FluidTags.WATER"));
+        assert!(fluid_java.contains("ModFluidBlocks.EMBER_FLUID_BLOCK.defaultBlockState().setValue(LiquidBlock.LEVEL, getLegacyLevel(state))"));
+        let block_java = get("src/main/java/com/blockia/firecraft/block/EmberFluidBlock.java");
+        assert!(block_java.contains("public class EmberFluidBlock extends LiquidBlock"));
+        let client = get("src/client/java/com/blockia/firecraft/client/FirecraftClient.java");
+        assert!(client.contains("FluidRenderingRegistry.register(ModFluids.EMBER_FLUID, new FluidModel.Unbaked(new Material(FirecraftMod.id(\"block/ember_fluid_still\")).withForceTranslucent(true), new Material(FirecraftMod.id(\"block/ember_fluid_flow\")).withForceTranslucent(true), null, null));"));
+        let items = get("src/main/java/com/blockia/firecraft/registry/ModItems.java");
+        assert!(items.contains("public static final Item EMBER_BUCKET = register(\"ember_bucket\", new BucketItem(ModFluids.EMBER_FLUID, new Item.Properties().stacksTo(1).dispensed(DispenseBehaviorIds.FILLED_BUCKET)"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModFluids.register();"));
+        assert!(main.contains("ModFluidBlocks.register();"));
+        let still = files
+            .get("src/main/resources/assets/firecraft/textures/block/ember_fluid_still.png")
+            .unwrap();
+        assert_eq!(still[0], 0x89);
+        assert_eq!(
+            u32::from_be_bytes([still[16], still[17], still[18], still[19]]),
+            16
+        );
+        assert_eq!(
+            u32::from_be_bytes([still[20], still[21], still[22], still[23]]),
+            128
+        );
+        let flow = files
+            .get("src/main/resources/assets/firecraft/textures/block/ember_fluid_flow.png")
+            .unwrap();
+        assert_eq!(
+            u32::from_be_bytes([flow[16], flow[17], flow[18], flow[19]]),
+            32
+        );
+        assert_eq!(
+            u32::from_be_bytes([flow[20], flow[21], flow[22], flow[23]]),
+            256
+        );
+        let mcmeta: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/assets/firecraft/textures/block/ember_fluid_still.png.mcmeta",
+        ))
+        .unwrap();
+        assert_eq!(mcmeta["animation"]["frametime"], 2);
+        let bs: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/assets/firecraft/blockstates/ember_fluid.json",
+        ))
+        .unwrap();
+        assert_eq!(bs["variants"].as_object().unwrap().len(), 16);
+        assert_eq!(
+            bs["variants"]["level=0"]["model"],
+            "firecraft:block/ember_fluid"
+        );
+        let model: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/assets/firecraft/models/block/ember_fluid.json",
+        ))
+        .unwrap();
+        assert_eq!(
+            model["textures"]["all"],
+            "firecraft:block/ember_fluid_still"
+        );
+        let bucket_model: serde_json::Value = serde_json::from_str(&get(
+            "src/main/resources/assets/firecraft/models/item/ember_bucket.json",
+        ))
+        .unwrap();
+        assert_eq!(
+            bucket_model["textures"]["layer0"],
+            "firecraft:item/ember_bucket"
+        );
+        let bucket_png = files
+            .get("src/main/resources/assets/firecraft/textures/item/ember_bucket.png")
+            .unwrap();
+        assert_eq!(
+            u32::from_be_bytes([
+                bucket_png[16],
+                bucket_png[17],
+                bucket_png[18],
+                bucket_png[19]
+            ]),
+            16
+        );
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        let en = get("src/main/resources/assets/firecraft/lang/en_us.json");
+        assert!(fa.contains("block.firecraft.ember_fluid"));
+        assert!(fa.contains("fluid_type.firecraft.ember_fluid"));
+        assert!(fa.contains("item.firecraft.ember_bucket"));
+        assert!(fa.contains("سطل آب اخگر"));
+        assert!(en.contains("Ember Fluid Bucket"));
+        let apis = get("BLOCKIA-APIS.md");
+        assert!(apis.contains("FlowingFluid"));
+        assert!(apis.contains("FluidRenderingRegistry"));
+        assert_eq!(project_files(&project).unwrap(), files);
+
+        // block_form off omits block assets/classes and redirects legacy block to air.
+        let mut no_block = project.clone();
+        if let Some(Node::Fluid(f)) = no_block.nodes.get_mut(&crate::fixture::fixed_fluid_uuid()) {
+            f.block_form = false;
+        }
+        let report = crate::validate::validate_project(&no_block);
+        assert!(
+            report.errors.is_empty(),
+            "fluid no_block errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.code == "fluid.block_form_off")
+        );
+        let nb = project_files(&no_block).unwrap();
+        assert!(!nb.keys().any(|k| k.contains("ModFluidBlocks")
+            || k.contains("EmberFluidBlock")
+            || k.contains("ember_fluid.json")));
+        let nb_fluid = String::from_utf8(
+            nb.get("src/main/java/com/blockia/firecraft/block/EmberFluid.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(nb_fluid.contains("return Blocks.AIR.defaultBlockState();"));
+        let nb_main = String::from_utf8(
+            nb.get("src/main/java/com/blockia/firecraft/FirecraftMod.java")
+                .unwrap()
+                .clone(),
+        )
+        .unwrap();
+        assert!(nb_main.contains("ModFluids.register();"));
+        assert!(!nb_main.contains("ModFluidBlocks.register();"));
     }
 }

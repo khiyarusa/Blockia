@@ -962,6 +962,58 @@ const scenarios = [
       const el = document.querySelector('[data-testid="crop-drops-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage34-fluid-1280x800',
+    width: 1280,
+    height: 800,
+    fluid: true,
+    screen: 'fluids',
+    select: 'firecraft:ember_fluid',
+    actions: [{ wait: 550 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="fluid-preview-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage34-fluid-1024x640',
+    width: 1024,
+    height: 640,
+    fluid: true,
+    screen: 'fluids',
+    select: 'firecraft:ember_fluid',
+    actions: [{ wait: 550 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="fluid-preview-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage34-fluid-flow-1280x800',
+    width: 1280,
+    height: 800,
+    fluid: true,
+    screen: 'fluids',
+    select: 'firecraft:ember_fluid',
+    actions: [{ wait: 550 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="fluid-limits"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage34-fluid-flow-1024x640',
+    width: 1024,
+    height: 640,
+    fluid: true,
+    screen: 'fluids',
+    select: 'firecraft:ember_fluid',
+    actions: [{ wait: 550 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="fluid-limits"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -989,6 +1041,7 @@ async function startServer(mode, port) {
   if (mode === 'gui') args.push('--gui-demo');
   if (mode === 'machine') args.push('--machine-demo');
   if (mode === 'crop') args.push('--crop-demo');
+  if (mode === 'fluid') args.push('--fluid-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -1064,7 +1117,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;

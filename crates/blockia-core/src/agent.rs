@@ -664,6 +664,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::GuiScreen(_) => "guis",
         Node::Machine(_) => "machines",
         Node::Crop(_) => "crops",
+        Node::Fluid(_) => "fluids",
     }
 }
 
@@ -692,6 +693,7 @@ fn describe_node(node: &Node) -> String {
         Node::GuiScreen(g) => format!("gui:{}", g.id),
         Node::Machine(m) => format!("machine:{}", m.id),
         Node::Crop(c) => format!("crop:{}", c.id),
+        Node::Fluid(f) => format!("fluid:{}", f.id),
     }
 }
 
@@ -1678,6 +1680,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "farmlandBlock": c.farmland_block, "bonemeal": c.bonemeal,
                 "bonemealStages": c.bonemeal_stages, "seedItem": c.seed_item,
                 "leafColor": c.leaf_color, "fruitColor": c.fruit_color, "drops": c.drops.len()
+            }),
+            Node::Fluid(f) => json!({
+                "kind": "fluid", "uuid": f.uuid, "id": f.id, "nameFa": f.name_fa,
+                "color": f.color, "viscosity": f.viscosity,
+                "frames": f.frames, "frameTicks": f.frame_ticks,
+                "bucketItem": f.bucket_item, "blockForm": f.block_form
             }),
         };
         nodes.push(value);

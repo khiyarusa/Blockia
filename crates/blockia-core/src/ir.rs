@@ -2037,6 +2037,31 @@ impl CropNode {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FluidNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub color: String,
+    pub viscosity: u8,
+    pub frames: u8,
+    pub frame_ticks: u8,
+    pub bucket_item: String,
+    pub block_form: bool,
+}
+
+impl FluidNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum MachinePreset {
@@ -2219,6 +2244,7 @@ pub enum Node {
     GuiScreen(GuiScreenNode),
     Machine(MachineNode),
     Crop(CropNode),
+    Fluid(FluidNode),
 }
 
 impl Node {
@@ -2247,6 +2273,7 @@ impl Node {
             Node::GuiScreen(n) => &n.uuid,
             Node::Machine(n) => &n.uuid,
             Node::Crop(n) => &n.uuid,
+            Node::Fluid(n) => &n.uuid,
         }
     }
 
@@ -2275,6 +2302,7 @@ impl Node {
             Node::GuiScreen(n) => &n.id,
             Node::Machine(n) => &n.id,
             Node::Crop(n) => &n.id,
+            Node::Fluid(n) => &n.id,
         }
     }
 
@@ -2303,6 +2331,7 @@ impl Node {
             Node::GuiScreen(_) => "gui_screen",
             Node::Machine(_) => "machine",
             Node::Crop(_) => "crop",
+            Node::Fluid(_) => "fluid",
         }
     }
 
@@ -2331,6 +2360,7 @@ impl Node {
             Node::GuiScreen(_) => "صفحهٔ رابط",
             Node::Machine(_) => "ماشین",
             Node::Crop(_) => "گیاه",
+            Node::Fluid(_) => "مایع",
         }
     }
 
@@ -2371,6 +2401,7 @@ impl Node {
             Node::GuiScreen(n) => n.display_name(),
             Node::Machine(n) => n.display_name(),
             Node::Crop(n) => n.display_name(),
+            Node::Fluid(n) => n.display_name(),
         }
     }
 }
@@ -2755,6 +2786,30 @@ impl ModProject {
         self.crops().into_iter().find(|c| c.id == id)
     }
 
+    pub fn fluid(&self, uuid: &str) -> Option<&FluidNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Fluid(f)) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn fluids(&self) -> Vec<&FluidNode> {
+        let mut out: Vec<&FluidNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Fluid(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    pub fn fluid_by_id(&self, id: &str) -> Option<&FluidNode> {
+        self.fluids().into_iter().find(|f| f.id == id)
+    }
+
     /// Block wired to this sound set, if any (view helper for codegen).
     pub fn block_sound_wiring(&self, block_uuid: &str) -> Option<&SoundNode> {
         self.sounds()
@@ -3031,6 +3086,32 @@ impl ModProject {
                             (
                                 format!("دانهٔ {}", c.name_fa),
                                 format!("{} Seeds", c.name_en),
+                            ),
+                        );
+                    }
+                }
+                Node::Fluid(f) => {
+                    if let Some(path) = registry_path(&f.id) {
+                        let dot = path.replace('/', ".");
+                        map.insert(
+                            format!("block.{}.{}", self.meta.mod_id, dot),
+                            (f.name_fa.clone(), f.name_en.clone()),
+                        );
+                        map.insert(
+                            format!("fluid_type.{}.{}", self.meta.mod_id, dot),
+                            (f.name_fa.clone(), f.name_en.clone()),
+                        );
+                    }
+                    if let Some(bucket_path) = registry_path(&f.bucket_item) {
+                        map.insert(
+                            format!(
+                                "item.{}.{}",
+                                self.meta.mod_id,
+                                bucket_path.replace('/', ".")
+                            ),
+                            (
+                                format!("سطل {}", f.name_fa),
+                                format!("{} Bucket", f.name_en),
                             ),
                         );
                     }

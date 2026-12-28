@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "level=0": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=1": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=10": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=11": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=12": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=13": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=14": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=15": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=2": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=3": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=4": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=5": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=6": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=7": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=8": {
+      "model": "firecraft:block/ember_fluid"
+    },
+    "level=9": {
+      "model": "firecraft:block/ember_fluid"
+    }
+  }
+}

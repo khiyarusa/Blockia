@@ -1,0 +1,126 @@
+{
+  "ok": true,
+  "exportDetail": {
+    "fluidOk": true,
+    "blockOk": true,
+    "registryOk": true,
+    "clientOk": true,
+    "assetsOk": true,
+    "langOk": true
+  },
+  "fixtureOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "humanCopy": true,
+  "previewDomOk": true,
+  "viscosityOk": true,
+  "viscosityUndoOk": true,
+  "presetOk": true,
+  "presetUndoOk": true,
+  "colorOk": true,
+  "colorUndoOk": true,
+  "framesOk": true,
+  "framesUndoOk": true,
+  "ticksOk": true,
+  "ticksUndoOk": true,
+  "titleOk": true,
+  "titleUndoOk": true,
+  "titleEnOk": true,
+  "bucketOk": true,
+  "bucketUndoOk": true,
+  "blockFormOk": true,
+  "blockFormUndoOk": true,
+  "uiViscOk": true,
+  "uiFramesOk": true,
+  "uiColorOk": true,
+  "uiBucketOk": true,
+  "createFlowOk": true,
+  "rejectsOk": true,
+  "rejects": [
+    {
+      "cmd": "SetFluidField",
+      "field": "viscosity",
+      "ok": true,
+      "gotField": "viscosity",
+      "msg": "ویسکوزیته باید بین ۱ تا ۱۰ باشه؛ عدد بیشتر یعنی پخش آروم‌تر و کشش بیشتر."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "viscosity",
+      "ok": true,
+      "gotField": "viscosity",
+      "msg": "ویسکوزیته باید بین ۱ تا ۱۰ باشه؛ عدد بیشتر یعنی پخش آروم‌تر و کشش بیشتر."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "frames",
+      "ok": true,
+      "gotField": "frames",
+      "msg": "تعداد فریم‌های انیمیشن باید بین ۲ تا ۱۶ فریم باشه."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "frames",
+      "ok": true,
+      "gotField": "frames",
+      "msg": "تعداد فریم‌های انیمیشن باید بین ۲ تا ۱۶ فریم باشه."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "frameTicks",
+      "ok": true,
+      "gotField": "frameTicks",
+      "msg": "مدت هر فریم باید بین ۱ تا ۱۰ تیک باشه."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "frameTicks",
+      "ok": true,
+      "gotField": "frameTicks",
+      "msg": "مدت هر فریم باید بین ۱ تا ۱۰ تیک باشه."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "color",
+      "ok": true,
+      "gotField": "color",
+      "msg": "رنگ مایع باید شبیه #3aa6e0 باشه (هفت رقم: # و شش رقم hex)."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "bucketItem",
+      "ok": true,
+      "gotField": "bucketItem",
+      "msg": "شناسهٔ سطل باید با اسم مود تو شروع بشه: «firecraft:…»."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "bucketItem",
+      "ok": true,
+      "gotField": "bucketItem",
+      "msg": "آیتمی با شناسهٔ «firecraft:ember_shard» از قبل وجود داره؛ یه اسم دیگه برای سطل انتخاب کن."
+    },
+    {
+      "cmd": "SetFluidField",
+      "field": "bucketItem",
+      "ok": true,
+      "gotField": "bucketItem",
+      "msg": "شناسهٔ سطل نباید با شناسهٔ خود مایع یکی باشه."
+    },
+    {
+      "cmd": "CreateFluid",
+      "field": "id",
+      "ok": true,
+      "gotField": "id",
+      "msg": "این شناسه قبلاً برای یه مایع دیگه استفاده شده. یه اسم دیگه انتخاب کن."
+    },
+    {
+      "cmd": "CreateFluid",
+      "field": "viscosity",
+      "ok": true,
+      "gotField": "viscosity",
+      "msg": "ویسکوزیته باید بین ۱ تا ۱۰ باشه؛ عدد بیشتر یعنی پخش آروم‌تر و کشش بیشتر."
+    }
+  ]
+}

@@ -35,7 +35,7 @@ catalogue, the form, validation, codegen, and golden tests in one commit.
 | Command | literal tree, arguments (player/item/number/...), permission, action sentences | sentence builder | `CreateCommand` |
 | Advancement | trigger kind+params, parent, display (icon/title fa/en), rewards | tree view | `CreateAdvancement` |
 | Dimension | type params, sky/fog, time, portal block link, generation | advanced form | `CreateDimension` |
-| Fluid | still/flow textures, color, viscosity, bucket item, block form | form + preview | `CreateFluid` |
+| Fluid | still/flow animation frames + frame ticks, color, viscosity, bucket item, block form | form + animated preview | `CreateFluid, SetFluidField, RestoreFluidState` |
 | Crop | stages, growth speed, light need, drops per stage, seed item | form + stage preview | `CreateCrop` |
 | Machine | preset furnace/crusher/chest/tank, slots, process recipes, fuel/redstone mode, GUI ref, comparator, persistence | preset form | `CreateMachine, SetMachineField` |
 | TagSet | registry kind (block/item/entity_type), members[], replace flag; merges into 26.x singular tag files with replace=true warning + fix; file preview | visual picker + datapack preview | `CreateTagSet, ToggleTagMember, SetTagField` |
@@ -1182,4 +1182,54 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `cropLogLine` and clean shutdown (`boot-logs/stage33-crop-boot.json`/`.log`);
   screenshots `stage33-crop-1280x800.png`, `stage33-crop-1024x640.png`,
   `stage33-crop-stages-1280x800.png`, `stage33-crop-stages-1024x640.png` in
+  `screenshots/visual-report.json`.
+
+## Stage 34 — fluids
+
+- `FluidNode` IR (color hex, viscosity 1–10, frames 2–16, frame ticks 1–10,
+  bucket item id, block form flag) with `CreateFluid`, `SetFluidField`
+  (`FluidFieldUpdate`) and `RestoreFluidState` commands (requires/ensures/
+  inverse, Persian labels); `fluid.rs` shared exact-field Persian validation
+  (`numeric.fluid_viscosity/frames/frame_ticks/fluid_color`,
+  `fluid.bad_id/id_conflict/bucket_item/bucket_conflict`,
+  `identity.name_missing`, `fluid.block_form_off` warning), viscosity mapping
+  (flow delay = 2×, drop-off 1 vs 2, slope find distance 4/3/2, entity drag
+  0.95→0.50), deterministic animated 16×16 still + 32×32 flow RGBA frame
+  generators with vertical animation strips and `.png.mcmeta` frametime,
+  original 16×16 bucket icon, `Snapshot.fluidPreview` frames/labels/honest
+  limits, and 26.4.1 blockstate/model/bucket model builders.
+- Codegen emits `block/<Name>Fluid.java` (`FlowingFluid` subclass with
+  explicit constructor, `FLOW_DELAY`/`DROP_OFF`/`SLOPE_FIND_DISTANCE`
+  constants, `canConvertToSource` false, light checks, `canBeReplacedWith`
+  water tag guard, `createLegacyBlock` wiring `LiquidBlock.LEVEL`),
+  `block/<Name>FluidBlock.java` (`LiquidBlock` subclass when block form is
+  on), `registry/ModFluids.java` (`BuiltInRegistries.FLUID` registration with
+  `Fluid.Properties` bucket key/sound/drip/drag/fog, `Blockia fluids:` summary
+  log, initializer call), `registry/ModFluidBlocks.java` (block registration,
+  `BlockSoundSets.STONE`, replaceable/liquid/noLootTable), bucket `BucketItem`
+  in `ModItems.java`, client `FluidRenderingRegistry.register(...)` with
+  `FluidModel.Unbaked` + `Material(...).withForceTranslucent(true)` render
+  layer wiring, animated `_still.png`/`_flow.png` strips + `.mcmeta`, bucket
+  model/texture, 16-level blockstate + block model, lang `block.*`/
+  `fluid_type.*`/`item.*`; golden `golden/fluid-mod`.
+- `FluidPanel.svelte`: live animated still/flow frame canvas + bucket swatch,
+  color/viscosity (number + رقیق/معمولی/غلیظ presets), animation frames/ticks,
+  bucket id/block form editors with Persian field errors, honest limits card
+  (FlowingFluid limits, no custom physics, no infinite source, water tag
+  limits, four viscosity knobs), server/client + translucent/mcmeta note,
+  export file list, create/duplicate/delete/undo; `Preview3D` lit fluid pool
+  diorama with animated concentric waves + bucket and `getFluidVisual()`;
+  `scripts/fluid-test.mjs` covers fixture/export files+Java+PNG/mcmeta/lang,
+  3D telemetry, frame animation advance, viscosity/preset/color/frames/ticks/
+  title/bucket/block-form edits+undo, block-form warning/export omission,
+  Persian UI/API rejects, create/delete/undo; boot harness adds real fluid
+  checks: place source LiquidBlock and assert `level=0`, wait for horizontal
+  flow spread, dispenser empty-bucket pickup into the mod bucket item, bucket
+  dispenser placement back into fluid source, exposed as `BootView.fluidsOk`;
+  `scripts/fluid-boot-test.mjs` builds exported mod and boots real headless
+  Fabric 26.4.1 asserting jar classes/client source/blockstate/model/animated
+  PNG+mcmeta/bucket/lang, `fluidsOk`, `fluidLogLine` and clean shutdown
+  (`boot-logs/stage34-fluid-boot.json`/`.log`); screenshots
+  `stage34-fluid-1280x800.png`, `stage34-fluid-1024x640.png`,
+  `stage34-fluid-flow-1280x800.png`, `stage34-fluid-flow-1024x640.png` in
   `screenshots/visual-report.json`.

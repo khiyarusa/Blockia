@@ -1,0 +1,8 @@
+{
+  "block.firecraft.ember_block": "Ember Block",
+  "block.firecraft.ember_fluid": "Ember Fluid",
+  "fluid_type.firecraft.ember_fluid": "Ember Fluid",
+  "item.firecraft.ember_bucket": "Ember Fluid Bucket",
+  "item.firecraft.ember_shard": "Ember Shard",
+  "item.firecraft.ember_shard.tooltip": "Won't warm your hands, but it looks great!"
+}

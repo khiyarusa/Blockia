@@ -23,6 +23,7 @@ pub mod enchant;
 pub mod export;
 pub mod family;
 pub mod fixture;
+pub mod fluid;
 pub mod gui;
 pub mod ir;
 pub mod language;

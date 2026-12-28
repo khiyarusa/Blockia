@@ -708,6 +708,7 @@ pub fn run_boot_test(
         let mut sounds_ok = true;
         let mut machines_ok = true;
         let mut crops_ok = true;
+        let mut fluids_ok = true;
         let mut machine_reload_spec: Option<(i32, i32, i32, String)> = None;
         let mut failures: Vec<String> = Vec::new();
         let mut coord = 0i32;
@@ -1916,6 +1917,201 @@ pub fn run_boot_test(
                 Duration::from_secs(30),
             );
         }
+        // Fluid harness: place source via LiquidBlock, verify level 0, wait
+        // for horizontal flow spread, verify dispenser bucket pickup and
+        // bucket placement back into a fluid source.
+        let fluid_list: Vec<&crate::ir::FluidNode> = project.fluids();
+        if !fluid_list.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 18 101 18 34 112 34 minecraft:air",
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 18 99 18 34 99 34 minecraft:stone",
+                Duration::from_secs(30),
+            );
+        }
+        for (fi, fluid) in fluid_list.iter().enumerate() {
+            let base_x = 20 + (fi as i32) * 2;
+            let base_z = 20 + (fi as i32) * 2;
+            let y = 100;
+            let sx = base_x + 4;
+            let sz = base_z + 4;
+            let source = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {sx} {y} {sz} {}", fluid.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let placed_ok = source.contains("Changed") || source.contains("Successfully");
+            let mut source_ok = false;
+            for _ in 0..8u32 {
+                let check = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {sx} {y} {sz} {}[level=0]", fluid.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if check.contains("Test passed") {
+                    source_ok = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(150));
+            }
+            let mut flow_ok = false;
+            let flow_deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < flow_deadline {
+                let check_x = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {} {y} {sz} {}", sx + 1, fluid.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let check_z = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {sx} {y} {} {}", sz + 1, fluid.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if check_x.contains("Test passed") || check_z.contains("Test passed") {
+                    flow_ok = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            // Dispenser with empty bucket picks up the source into the mod bucket.
+            let dx = sx - 1;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {dx} {y} {sz} minecraft:dispenser[facing=east]"),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("item replace block {dx} {y} {sz} container.0 with minecraft:bucket"),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {y} {sz} minecraft:redstone_block", dx - 1),
+                Duration::from_secs(30),
+            );
+            let mut pickup_ok = false;
+            for _ in 0..16u32 {
+                let data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get block {dx} {y} {sz}"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if data.contains(&fluid.bucket_item) {
+                    pickup_ok = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {y} {sz} minecraft:air", dx - 1),
+                Duration::from_secs(30),
+            );
+            // Dispenser with the mod bucket places a fluid source in front.
+            // Clear residual flowing fluid from the first test first.
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("fill 18 {y} 18 34 {} 34 minecraft:air", y + 3),
+                Duration::from_secs(30),
+            );
+            let px = base_x + 8;
+            let pz = base_z + 4;
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {px} {y} {pz} minecraft:dispenser[facing=east]"),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {y} {pz} minecraft:air", px + 1),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "item replace block {px} {y} {pz} container.0 with {}",
+                    fluid.bucket_item
+                ),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {y} {pz} minecraft:redstone_block", px - 1),
+                Duration::from_secs(30),
+            );
+            let mut place_ok = false;
+            for _ in 0..16u32 {
+                let check = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {} {y} {pz} {}", px + 1, fluid.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if check.contains("Test passed") {
+                    place_ok = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {y} {pz} minecraft:air", px - 1),
+                Duration::from_secs(30),
+            );
+            if !(placed_ok && source_ok && flow_ok && pickup_ok && place_ok) {
+                fluids_ok = false;
+                failures.push(format!(
+                    "{}: fluid failed (placed={placed_ok} source={source_ok} flow={flow_ok} pickup={pickup_ok} place={place_ok})",
+                    fluid.id
+                ));
+            }
+        }
         if !machine_list.is_empty() {
             let _ = send_command(
                 &mut stdin,
@@ -2039,6 +2235,7 @@ pub fn run_boot_test(
             && guis_ok
             && machines_ok
             && crops_ok
+            && fluids_ok
             && clean_shutdown;
         let mut message_fa = if passed {
             format!(
@@ -2084,6 +2281,9 @@ pub fn run_boot_test(
                     "ماشین‌ها پردازش، مقایسه‌گر، ذخیره‌سازی یا هاپر رو درست انجام ندادن".to_string(),
                 );
             }
+            if !fluids_ok {
+                problems.push("مایع ثبت نشد، جاری نشد یا سطل و بلوکش درست کار نکردن".to_string());
+            }
             if !clean_shutdown {
                 problems.push("سرور تمیز خاموش نشد".to_string());
             }
@@ -2112,6 +2312,7 @@ pub fn run_boot_test(
             guis_ok,
             machines_ok,
             crops_ok,
+            fluids_ok,
             clean_shutdown,
             log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
             log_path: Some(log_path_string.clone()),

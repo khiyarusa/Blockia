@@ -5,6 +5,7 @@ import type { BusError } from "./BusError";
 import type { CropPreview } from "./CropPreview";
 import type { EnchantCostPoint } from "./EnchantCostPoint";
 import type { ExportView } from "./ExportView";
+import type { FluidPreview } from "./FluidPreview";
 import type { FocusHint } from "./FocusHint";
 import type { GuiPreview } from "./GuiPreview";
 import type { HistoryItem } from "./HistoryItem";
@@ -80,4 +81,8 @@ machinePreview: { [key in string]: MachinePreview },
 /**
  * Derived crop stage textures/blockstate/loot preview per crop uuid (view only).
  */
-cropPreview: { [key in string]: CropPreview }, lastError: BusError | null, };
+cropPreview: { [key in string]: CropPreview }, 
+/**
+ * Derived fluid animation frames/bucket/limits preview per fluid uuid (view only).
+ */
+fluidPreview: { [key in string]: FluidPreview }, lastError: BusError | null, };

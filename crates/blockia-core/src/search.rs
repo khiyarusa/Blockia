@@ -52,6 +52,7 @@ pub fn search_project(project: &ModProject, query: &str, kind: Option<&str>) -> 
             Node::GuiScreen(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Machine(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
             Node::Crop(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
+            Node::Fluid(n) => (n.id.clone(), n.name_fa.clone(), n.name_en.clone()),
         };
         let score = if needle.is_empty() {
             1

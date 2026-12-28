@@ -9,16 +9,16 @@ use uuid::Uuid;
 
 use crate::command::{
     Actor, ArmorFieldUpdate, BiomeFieldUpdate, BlockFieldUpdate, Command, CreativeTabFieldUpdate,
-    CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FoodFieldUpdate,
-    GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate, MobFieldUpdate,
-    ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate, SoundFieldUpdate,
-    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    CropFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate, FluidFieldUpdate,
+    FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate, MachineFieldUpdate,
+    MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch, ProjectMetaUpdate,
+    SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape, BlockTool,
-    CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FoodEffect,
-    FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry, LootPool,
-    LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
+    CreativeTabNode, CropNode, EffectNode, EnchantSlot, EnchantmentNode, FeatureNode, FluidNode,
+    FoodEffect, FoodProfileNode, GuiScreenNode, ItemNode, LangEntryNode, LootContext, LootEntry,
+    LootPool, LootTableNode, MachineNode, MobBehavior, MobNode, MobSpawn, ModProject, ModelElement,
     ModelNode, Node, ParticleNode, Rarity, RecipeNode, RecipeType, SoundCategory, SoundNode,
     SpawnGroup, StructureBlock, StructureNode, TagRegistry, TagSetNode, TextureNode,
     ToolProfileNode, ToolTier, canonical_json, registry_path, validate_registry_id,
@@ -447,6 +447,9 @@ fn kind_fa(kind: &str) -> &'static str {
         "tag_set" => "تگ",
         "creative_tab" => "تب کریتیو",
         "mob" => "موجود",
+        "machine" => "ماشین",
+        "crop" => "گیاه",
+        "fluid" => "مایع",
         _ => "شیء",
     }
 }
@@ -1006,6 +1009,33 @@ fn apply_crop_update(crop: &mut CropNode, update: &CropFieldUpdate) {
         CropFieldUpdate::LeafColor(v) => crop.leaf_color = v.trim().to_string(),
         CropFieldUpdate::FruitColor(v) => crop.fruit_color = v.trim().to_string(),
         CropFieldUpdate::Drops(v) => crop.drops = v.clone(),
+    }
+}
+
+fn validate_fluid_core(project: &ModProject, fluid: &FluidNode) -> Result<(), BusError> {
+    if let Some(issue) = crate::fluid::fluid_issues(project, fluid)
+        .into_iter()
+        .find(|i| i.severity == "error")
+    {
+        return Err(BusError::requires(
+            issue.message_fa,
+            Some(issue.field.as_str()),
+            issue.technical,
+        ));
+    }
+    Ok(())
+}
+
+fn apply_fluid_update(fluid: &mut FluidNode, update: &FluidFieldUpdate) {
+    match update {
+        FluidFieldUpdate::NameFa(v) => fluid.name_fa = v.trim().to_string(),
+        FluidFieldUpdate::NameEn(v) => fluid.name_en = v.trim().to_string(),
+        FluidFieldUpdate::Color(v) => fluid.color = v.trim().to_string(),
+        FluidFieldUpdate::Viscosity(v) => fluid.viscosity = *v,
+        FluidFieldUpdate::Frames(v) => fluid.frames = *v,
+        FluidFieldUpdate::FrameTicks(v) => fluid.frame_ticks = *v,
+        FluidFieldUpdate::BucketItem(v) => fluid.bucket_item = v.trim().to_string(),
+        FluidFieldUpdate::BlockForm(v) => fluid.block_form = *v,
     }
 }
 
@@ -3671,6 +3701,79 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateFluid {
+            id,
+            name_fa,
+            name_en,
+            color,
+            viscosity,
+        } => {
+            unique_registry_id(project, "fluid", &id, None)?;
+            require_mod_namespace(project, &id, "مایع")?;
+            let mut node = crate::fluid::default_fluid(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+            );
+            if let Some(value) = color {
+                node.color = value.trim().to_string();
+            }
+            if let Some(value) = viscosity {
+                node.viscosity = value;
+            }
+            validate_fluid_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Fluid(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode { uuid: node.uuid },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetFluidField { uuid, update } => {
+            let Some(existing) = project.fluid(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این مایع پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("fluid {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_fluid_update(&mut next, &update);
+            validate_fluid_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Fluid(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreFluidState { fluid: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreFluidState { fluid } => {
+            let existing = project.fluid(&fluid.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreFluidState { fluid: old },
+                None => Command::DeleteNode {
+                    uuid: fluid.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(fluid.uuid.clone(), Node::Fluid(fluid.clone()));
+            let label_fa = format!("مایع «{}» برگشت", fluid.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,
@@ -3968,6 +4071,7 @@ fn apply_step_inner(
                 Node::GuiScreen(_) => "menu",
                 Node::Machine(_) => "block",
                 Node::Crop(_) => "block",
+                Node::Fluid(_) => "fluid",
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             };
             let old_prefix = format!(
@@ -4002,6 +4106,7 @@ fn apply_step_inner(
                 Node::GuiScreen(n) => n.id = new_id.clone(),
                 Node::Machine(n) => n.id = new_id.clone(),
                 Node::Crop(n) => n.id = new_id.clone(),
+                Node::Fluid(n) => n.id = new_id.clone(),
                 Node::LangEntry(_) | Node::FoodProfile(_) | Node::ToolProfile(_) => unreachable!(),
             }
             project.nodes.insert(uuid.clone(), renamed);

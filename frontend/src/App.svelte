@@ -34,6 +34,7 @@
   import GuiPanel from './components/GuiPanel.svelte';
   import MachinePanel from './components/MachinePanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
+  import FluidPanel from './components/FluidPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
@@ -56,6 +57,7 @@
     { id: 'guis', icon: 'gui', label: 'صفحه‌های رابط' },
     { id: 'machines', icon: 'machine', label: 'ماشین‌ها' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
+    { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
     { id: 'history', icon: 'history', label: 'تاریخچه' },
     { id: 'agent', icon: 'agent', label: 'دستیار' },
@@ -83,6 +85,7 @@
     guis: { title: 'صفحه‌های رابط (GUI)', icon: 'gui' },
     machines: { title: 'ماشین‌ها و بلوک‌های موجودیت‌دار', icon: 'machine' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
+    fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     block: { title: 'ساخت بلوک', icon: 'block' },
     painter: { title: 'قلم‌موی بافت', icon: 'texture' },
     recipe: { title: 'دستور ساخت', icon: 'recipe' },
@@ -115,6 +118,7 @@
     { label: 'صفحه‌های رابط', hint: 'ساخت GUI با خانه‌ها، پس‌زمینه و قانون شیفت‌کلیک', icon: 'gui', run: () => app.open('guis') },
     { label: 'ماشین‌ها', hint: 'کوره، خردکن، صندوق و مخزن با پردازش و ذخیره‌سازی', icon: 'machine', run: () => app.open('machines') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
+    { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'خروجی گرفتن', hint: 'ساختن فایل jar', icon: 'export', run: () => app.open('export') },
     { label: 'باز کردن دستیار', hint: 'تغییر زنده با مرور', icon: 'agent', run: () => app.open('agent') },
     { label: 'ذخیرهٔ پروژه', hint: 'Ctrl + S', icon: 'save', run: () => app.save() },
@@ -151,7 +155,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop') return node.nameFa || node.nameEn || node.id;
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid') return node.nameFa || node.nameEn || node.id;
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'lang_entry') return node.key;
     if (node.kind === 'food_profile') return 'غذا';
@@ -207,6 +211,8 @@
         return 'ماشین';
       case 'crop':
         return 'گیاه';
+      case 'fluid':
+        return 'مایع';
     }
   }
 
@@ -370,7 +376,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'crops' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -570,6 +576,8 @@
             <MachinePanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
+          {:else if app.screen === 'fluids'}
+            <FluidPanel />
           {:else if app.screen === 'block'}
             <BlockPanel />
           {:else if app.screen === 'painter'}

@@ -2737,6 +2737,27 @@ fn validate_crop(project: &ModProject, crop: &crate::ir::CropNode, report: &mut 
     }
 }
 
+fn validate_fluid(
+    project: &ModProject,
+    fluid: &crate::ir::FluidNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::fluid::fluid_issues(project, fluid) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&fluid.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_machine(
     project: &ModProject,
     machine: &crate::ir::MachineNode,
@@ -3114,6 +3135,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::GuiScreen(gui) => validate_gui(project, gui, &mut report),
             Node::Machine(machine) => validate_machine(project, machine, &mut report),
             Node::Crop(crop) => validate_crop(project, crop, &mut report),
+            Node::Fluid(fluid) => validate_fluid(project, fluid, &mut report),
             Node::LangEntry(entry) => {
                 if entry.key.trim().is_empty() {
                     report.push(issue(
@@ -7408,6 +7430,140 @@ mod tests {
         assert_eq!(bad_stages.field.as_deref(), Some("stages"));
         // Crop id conflict with existing block id (create item first? use item id).
         bus.undo().expect("undo create");
+        empty.nodes.clear();
+    }
+
+    #[test]
+    fn fluid_commands_validate_fields_bucket_and_undo() {
+        use crate::bus::CommandBus;
+        use crate::command::{Actor, Command, FluidFieldUpdate};
+        let project = crate::fixture::fluid_project();
+        let report = crate::validate::validate_project(&project);
+        assert!(
+            report.errors.is_empty(),
+            "fluid fixture errors: {:?}",
+            report.errors
+        );
+        assert!(
+            report.warnings.is_empty(),
+            "fluid fixture warnings: {:?}",
+            report.warnings
+        );
+        let before = crate::ir::canonical_json(&project);
+        let uuid = crate::fixture::fixed_fluid_uuid();
+        let mut bus = CommandBus::new(project.clone());
+        for update in [
+            FluidFieldUpdate::Color("#22aa66".to_string()),
+            FluidFieldUpdate::Viscosity(9),
+            FluidFieldUpdate::Frames(12),
+            FluidFieldUpdate::FrameTicks(4),
+            FluidFieldUpdate::BucketItem("firecraft:ember_bucket_2".to_string()),
+            FluidFieldUpdate::BlockForm(false),
+        ] {
+            bus.apply(
+                Command::SetFluidField {
+                    uuid: uuid.clone(),
+                    update,
+                },
+                Actor::User,
+            )
+            .expect("set fluid field");
+        }
+        let fluid = bus.project().fluid(&uuid).unwrap().clone();
+        assert_eq!(fluid.color, "#22aa66");
+        assert_eq!(fluid.viscosity, 9);
+        assert_eq!(fluid.frames, 12);
+        assert_eq!(fluid.frame_ticks, 4);
+        assert_eq!(fluid.bucket_item, "firecraft:ember_bucket_2");
+        assert!(!fluid.block_form);
+        let invalid = [
+            (FluidFieldUpdate::Viscosity(0), "viscosity"),
+            (FluidFieldUpdate::Viscosity(11), "viscosity"),
+            (FluidFieldUpdate::Frames(1), "frames"),
+            (FluidFieldUpdate::Frames(17), "frames"),
+            (FluidFieldUpdate::FrameTicks(0), "frameTicks"),
+            (FluidFieldUpdate::FrameTicks(11), "frameTicks"),
+            (FluidFieldUpdate::Color("blue".to_string()), "color"),
+            (
+                FluidFieldUpdate::BucketItem("other:bucket".to_string()),
+                "bucketItem",
+            ),
+            (
+                FluidFieldUpdate::BucketItem("firecraft:ember_shard".to_string()),
+                "bucketItem",
+            ),
+            (
+                FluidFieldUpdate::BucketItem("firecraft:ember_fluid".to_string()),
+                "bucketItem",
+            ),
+        ];
+        for (update, field) in invalid {
+            let err = bus
+                .apply(
+                    Command::SetFluidField {
+                        uuid: uuid.clone(),
+                        update,
+                    },
+                    Actor::User,
+                )
+                .expect_err("invalid fluid field");
+            assert_eq!(err.field.as_deref(), Some(field));
+        }
+        while bus.can_undo() {
+            bus.undo().expect("undo fluid");
+        }
+        assert_eq!(crate::ir::canonical_json(bus.project()), before);
+
+        let mut empty = crate::ir::ModProject::empty_slice();
+        let mut bus = CommandBus::new(empty.clone());
+        let out = bus
+            .apply(
+                Command::CreateFluid {
+                    id: "firecraft:test_fluid".to_string(),
+                    name_fa: "مایع تست".to_string(),
+                    name_en: "Test Fluid".to_string(),
+                    color: Some("#44ccaa".to_string()),
+                    viscosity: Some(3),
+                },
+                Actor::User,
+            )
+            .expect("create fluid");
+        let fluid_uuid = out.created_nodes[0].clone();
+        let fluid = bus.project().fluid(&fluid_uuid).unwrap().clone();
+        assert_eq!(fluid.bucket_item, "firecraft:test_bucket");
+        assert_eq!(fluid.viscosity, 3);
+        assert_eq!(fluid.color, "#44ccaa");
+        assert_eq!(fluid.frames, 8);
+        assert_eq!(fluid.frame_ticks, 2);
+        assert!(fluid.block_form);
+        let dup = bus
+            .apply(
+                Command::CreateFluid {
+                    id: "firecraft:test_fluid".to_string(),
+                    name_fa: "تکراری".to_string(),
+                    name_en: "Dup".to_string(),
+                    color: None,
+                    viscosity: None,
+                },
+                Actor::User,
+            )
+            .expect_err("duplicate fluid id");
+        assert_eq!(dup.field.as_deref(), Some("id"));
+        let bad = bus
+            .apply(
+                Command::CreateFluid {
+                    id: "firecraft:bad_fluid".to_string(),
+                    name_fa: "بد".to_string(),
+                    name_en: "Bad".to_string(),
+                    color: None,
+                    viscosity: Some(20),
+                },
+                Actor::User,
+            )
+            .expect_err("bad viscosity");
+        assert_eq!(bad.field.as_deref(), Some("viscosity"));
+        bus.undo().expect("undo create fluid");
+        assert!(bus.project().fluids().is_empty());
         empty.nodes.clear();
     }
 }

@@ -1574,6 +1574,30 @@ pub fn crop_project() -> ModProject {
     project
 }
 
+pub fn fixed_fluid_uuid() -> String {
+    "c5555555-5555-4555-8555-555555555555".to_string()
+}
+
+/// Stage 34 fixture: an animated translucent fluid with bucket item and
+/// LiquidBlock form, viscosity 4 (delay 8, drop-off 1, slope 3, drag 0.80).
+pub fn fluid_project() -> ModProject {
+    let mut project = slice_project();
+    let fluid = crate::ir::FluidNode {
+        uuid: fixed_fluid_uuid(),
+        id: "firecraft:ember_fluid".to_string(),
+        name_fa: "آب اخگر".to_string(),
+        name_en: "Ember Fluid".to_string(),
+        color: "#3aa6e0".to_string(),
+        viscosity: 4,
+        frames: 8,
+        frame_ticks: 2,
+        bucket_item: "firecraft:ember_bucket".to_string(),
+        block_form: true,
+    };
+    project.nodes.insert(fluid.uuid.clone(), Node::Fluid(fluid));
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

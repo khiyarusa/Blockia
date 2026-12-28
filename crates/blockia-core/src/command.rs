@@ -361,6 +361,19 @@ pub enum CropFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum FluidFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Color(String),
+    Viscosity(u8),
+    Frames(u8),
+    FrameTicks(u8),
+    BucketItem(String),
+    BlockForm(bool),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum MachineFieldUpdate {
     NameFa(String),
     NameEn(String),
@@ -679,6 +692,21 @@ pub enum Command {
     /// Internal inverse patch: restore a crop verbatim.
     RestoreCropState {
         crop: crate::ir::CropNode,
+    },
+    CreateFluid {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        color: Option<String>,
+        viscosity: Option<u8>,
+    },
+    SetFluidField {
+        uuid: String,
+        update: FluidFieldUpdate,
+    },
+    /// Internal inverse patch: restore a fluid verbatim.
+    RestoreFluidState {
+        fluid: crate::ir::FluidNode,
     },
     CreateCreativeTab {
         id: String,
@@ -1435,6 +1463,36 @@ impl Command {
                 label_fa: "گیاه برگشت",
                 requires: vec!["crop uuid matches"],
                 ensures: vec!["exact previous crop restored"],
+            },
+            Command::CreateFluid { .. } => CommandSpec {
+                name_en: "CreateFluid",
+                label_fa: "مایع ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique fluid id and no block/item/machine/crop conflict",
+                    "fa or en name",
+                    "viscosity 1..=10 and hex color",
+                ],
+                ensures: vec![
+                    "fluid node exists with animated still/flow textures and bucket defaults",
+                    "inverse deletes fluid",
+                ],
+            },
+            Command::SetFluidField { .. } => CommandSpec {
+                name_en: "SetFluidField",
+                label_fa: "تنظیم مایع عوض شد",
+                requires: vec![
+                    "fluid exists",
+                    "viscosity 1..=10, frames 2..=16, frame ticks 1..=10",
+                    "hex color and unique bucket item id",
+                ],
+                ensures: vec!["fluid field updated", "inverse restores previous fluid"],
+            },
+            Command::RestoreFluidState { .. } => CommandSpec {
+                name_en: "RestoreFluidState",
+                label_fa: "مایع برگشت",
+                requires: vec!["fluid uuid matches"],
+                ensures: vec!["exact previous fluid restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2309,6 +2367,43 @@ impl Command {
             }
             Command::RestoreCropState { crop } => {
                 format!("گیاه «{}» برگشت", crop.display_name())
+            }
+            Command::CreateFluid {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("مایع «{name}» ساخته شد")
+            }
+            Command::SetFluidField { uuid, update } => {
+                let name = project
+                    .fluid(uuid)
+                    .map(|f| f.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    FluidFieldUpdate::NameFa(_) => "اسم فارسی",
+                    FluidFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    FluidFieldUpdate::Color(_) => "رنگ مایع",
+                    FluidFieldUpdate::Viscosity(_) => "ویسکوزیته",
+                    FluidFieldUpdate::Frames(_) => "تعداد فریم‌ها",
+                    FluidFieldUpdate::FrameTicks(_) => "مدت هر فریم",
+                    FluidFieldUpdate::BucketItem(_) => "آیتم سطل",
+                    FluidFieldUpdate::BlockForm(_) => "حالت بلوک",
+                };
+                format!("{field} مایع «{name}» عوض شد")
+            }
+            Command::RestoreFluidState { fluid } => {
+                format!("مایع «{}» برگشت", fluid.display_name())
             }
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {

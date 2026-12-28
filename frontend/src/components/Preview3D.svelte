@@ -63,6 +63,16 @@
   let cropLightNeed = 0;
   let cropBonemeal = false;
   let cropDrops = 0;
+  let fluidActive = false;
+  let fluidGroup: THREE.Group | null = null;
+  let fluidWaves: THREE.Mesh[] = [];
+  let fluidColor = '#3aa6e0';
+  let fluidViscosity = 4;
+  let fluidFrames = 8;
+  let fluidFrameTicks = 2;
+  let fluidBlockForm = true;
+  let fluidBucket = '';
+  let fluidWaveOffset = 0;
   let currentArmorTextures: THREE.DataTexture[] = [];
   let entityIdleRoot: THREE.Group | null = null;
   let entityIdleHead: THREE.Group | null = null;
@@ -266,6 +276,16 @@
     cropLightNeed = 0;
     cropBonemeal = false;
     cropDrops = 0;
+    fluidActive = false;
+    fluidGroup = null;
+    fluidWaves = [];
+    fluidColor = '#3aa6e0';
+    fluidViscosity = 4;
+    fluidFrames = 8;
+    fluidFrameTicks = 2;
+    fluidBlockForm = true;
+    fluidBucket = '';
+    fluidWaveOffset = 0;
   }
 
   function buildBiomeDiorama(biome: Extract<Node, { kind: 'biome' }>): THREE.Group {
@@ -731,6 +751,93 @@
     return group;
   }
 
+  function buildFluidVisual(fluid: Extract<Node, { kind: 'fluid' }>): THREE.Group {
+    const group = new THREE.Group();
+    const baseColor = /^#[0-9a-fA-F]{6}$/.test(fluid.color) ? fluid.color : '#3aa6e0';
+    const base = new THREE.Color(baseColor);
+    const stone = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.38, 1.48, 0.16, 36),
+      new THREE.MeshStandardMaterial({ color: 0x3f4650, roughness: 0.9, metalness: 0.06 })
+    );
+    stone.position.y = 0.2;
+    stone.receiveShadow = true;
+    group.add(stone);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(1.16, 0.07, 12, 40),
+      new THREE.MeshStandardMaterial({ color: 0x8f98a4, roughness: 0.5, metalness: 0.55 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.34;
+    group.add(rim);
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: base,
+      emissive: base,
+      emissiveIntensity: 0.2,
+      roughness: 0.16,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.82
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.56, 36), bodyMat);
+    body.position.y = 0.58;
+    body.castShadow = true;
+    group.add(body);
+    const waves: THREE.Mesh[] = [];
+    const waveMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(baseColor).lerp(new THREE.Color(0xffffff), 0.35),
+      emissive: base,
+      emissiveIntensity: 0.35,
+      roughness: 0.12,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.72
+    });
+    for (let i = 0; i < 5; i += 1) {
+      const wave = new THREE.Mesh(new THREE.TorusGeometry(0.28 + i * 0.17, 0.025, 8, 28), waveMat);
+      wave.rotation.x = Math.PI / 2;
+      wave.position.y = 0.89;
+      wave.userData.phase = i * 1.1;
+      wave.userData.radius = 0.28 + i * 0.17;
+      group.add(wave);
+      waves.push(wave);
+    }
+    const bucketMetal = new THREE.MeshStandardMaterial({ color: 0xaab4c0, roughness: 0.42, metalness: 0.62 });
+    const bucket = new THREE.Group();
+    const pail = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.28, 18, 1, true), bucketMetal);
+    pail.position.y = 0.14;
+    bucket.add(pail);
+    const pailFluid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.185, 0.185, 0.05, 18),
+      new THREE.MeshStandardMaterial({
+        color: base,
+        emissive: base,
+        emissiveIntensity: 0.4,
+        roughness: 0.2,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    pailFluid.position.y = 0.27;
+    bucket.add(pailFluid);
+    bucket.position.set(0.92, 0.48, 0.78);
+    bucket.rotation.y = -0.4;
+    bucket.userData.bob = true;
+    group.add(bucket);
+    fluidActive = true;
+    fluidGroup = group;
+    fluidWaves = waves;
+    fluidColor = baseColor;
+    fluidViscosity = fluid.viscosity;
+    fluidFrames = fluid.frames;
+    fluidFrameTicks = fluid.frameTicks;
+    fluidBlockForm = fluid.blockForm;
+    fluidBucket = fluid.bucketItem;
+    fluidWaveOffset = 0;
+    group.position.y = -0.06;
+    return group;
+  }
+
   function buildStructureTemplate(structure: Extract<Node, { kind: 'structure' }>): THREE.Group {
     const group = new THREE.Group();
     if (structure.blocks.length === 0) return group;
@@ -1001,6 +1108,17 @@
       if (accentLight) {
         accentLight.intensity = 1.25;
         accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.fruitColor) ? node.fruitColor : '#ffb454');
+      }
+      return;
+    }
+
+    if (node.kind === 'fluid') {
+      const visual = buildFluidVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = 1.3;
+        accentLight.color.set(/^#[0-9a-fA-F]{6}$/.test(node.color) ? node.color : '#6ed0ff');
       }
       return;
     }
@@ -1551,6 +1669,17 @@
         drops: cropDrops,
         mature: cropAge >= cropMaxAge
       }),
+      getFluidVisual: () => ({
+        active: fluidActive,
+        color: fluidColor,
+        viscosity: fluidViscosity,
+        frames: fluidFrames,
+        frameTicks: fluidFrameTicks,
+        blockForm: fluidBlockForm,
+        bucket: fluidBucket,
+        waves: fluidWaves.length,
+        wavePhase: Number(fluidWaveOffset.toFixed(3))
+      }),
       getArmorVisual: () => ({
         selectedKind: app.selectedNode()?.kind ?? null,
         pieces: armorPieceCount,
@@ -1816,6 +1945,23 @@
           }
         }
         cropGroup.rotation.y = Math.sin(elapsed * 0.5) * 0.18;
+      }
+      if (fluidActive && fluidGroup && fluidWaves.length > 0) {
+        fluidWaveOffset = elapsed * (0.6 + fluidViscosity * 0.12);
+        for (let i = 0; i < fluidWaves.length; i += 1) {
+          const wave = fluidWaves[i];
+          const phase = (wave.userData.phase as number) || 0;
+          const radius = (wave.userData.radius as number) || 0.3;
+          const pulse = 1 + Math.sin(fluidWaveOffset * 2 + phase) * 0.08;
+          wave.scale.set(pulse, pulse, 1);
+          wave.position.y = 0.89 + Math.sin(fluidWaveOffset * 3 + phase) * 0.025;
+          wave.rotation.z = Math.sin(fluidWaveOffset + phase) * 0.08;
+          void radius;
+        }
+        for (const child of fluidGroup.children) {
+          if (child.userData.bob) child.position.y = 0.48 + Math.sin(elapsed * 1.8) * 0.03;
+        }
+        fluidGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
       }
       if (guiActive && guiGroup) {
         guiGroup.position.y = 0.66 + Math.sin(elapsed * 1.4) * 0.04;
