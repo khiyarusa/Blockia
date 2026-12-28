@@ -519,7 +519,7 @@ mod tests {
             uuid: "bad-java".to_string(),
             class_name: "DirectJavaBroken".to_string(),
             package_name: "custom".to_string(),
-            source: broken.to_string(),
+            source: format!("{broken}\nimport net.minecraft.client.Minecraft;\n"),
             boundary_marker: BOUNDARY_MARKER.to_string(),
         };
         project
