@@ -1045,24 +1045,45 @@ pub fn run_boot_test(
                 Duration::from_secs(30),
             );
             for feature in ore_features {
-                let _ = send_command(
-                    &mut stdin,
-                    &rx,
-                    &mut log_lines,
-                    &format!(
-                        "fill 0 0 0 15 60 15 minecraft:stone replace {}",
-                        feature.replace.trim()
-                    ),
-                    Duration::from_secs(30),
-                );
-                let placed = send_command(
-                    &mut stdin,
-                    &rx,
-                    &mut log_lines,
-                    &format!("place feature {} 0 40 0", feature.id),
-                    Duration::from_secs(30),
-                )
-                .unwrap_or_default();
+                let mut placed = String::new();
+                for attempt in 0..8u32 {
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!(
+                            "fill 0 0 0 15 60 15 minecraft:stone replace {}",
+                            feature.replace.trim()
+                        ),
+                        Duration::from_secs(30),
+                    );
+                    let ready = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        "execute if block 6 37 6 minecraft:stone if block 10 37 10 minecraft:stone if block 6 43 10 minecraft:stone if block 10 43 6 minecraft:stone if block 8 40 8 minecraft:stone run say boxready",
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if !ready.contains("boxready") {
+                        thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
+                    placed = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("place feature {} 8 40 8", feature.id),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if placed.contains("Placed") {
+                        break;
+                    }
+                    if attempt < 7 {
+                        thread::sleep(Duration::from_millis(250));
+                    }
+                }
                 let replaced = send_command(
                     &mut stdin,
                     &rx,
