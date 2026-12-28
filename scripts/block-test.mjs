@@ -128,13 +128,21 @@ async function main() {
 
   // Id collision in create form explained in Persian.
   await page.locator('[data-testid="new-block"]').click();
+  await page.locator('[data-testid="block-create-card"]').waitFor({ timeout: 8000 });
   await page.locator('[data-testid="new-block-fa"]').fill('بلوک دوم');
-  await page.waitForTimeout(350);
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="new-block-id"]');
+      return Boolean(el && el.value && el.value !== 'firecraft:ember_block');
+    },
+    null,
+    { timeout: 8000, polling: 50 }
+  );
   await page.locator('[data-testid="new-block-id"]').fill('firecraft:ember_block');
   await page.waitForFunction(
     () => document.querySelector('[data-testid="new-block-id"]')?.value === 'firecraft:ember_block',
     null,
-    { timeout: 3000, polling: 50 }
+    { timeout: 10000, polling: 50 }
   );
   await page.waitForTimeout(120);
   await page.locator('[data-testid="create-block-submit"]').click();
