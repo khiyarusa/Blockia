@@ -1,0 +1,35 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "componentsOk": true,
+  "mobsOk": true,
+  "worldgenOk": true,
+  "enchantmentsOk": true,
+  "effectsOk": true,
+  "soundsOk": true,
+  "guisOk": true,
+  "machinesOk": true,
+  "cleanShutdown": true,
+  "durationMs": 35564,
+  "modMachinesClass": true,
+  "modMachineBlocksClass": true,
+  "blockClass": true,
+  "beClass": true,
+  "menuClass": true,
+  "screenClass": true,
+  "assetsInJar": true,
+  "langOk": true,
+  "entriesOk": true,
+  "cleanMachineLog": true,
+  "machineEntries": [
+    "firecraft:ember_furnace|furnace|slots:3|in:0|fuel:1|out:2|processes:1|fuel:minecraft:coal:200|redstone:ignored|comparator:true|persist:true|gui:firecraft:ember_furnace_gui"
+  ],
+  "expectedEntries": [
+    "firecraft:ember_furnace|furnace|slots:3|in:0|fuel:1|out:2|processes:1|fuel:minecraft:coal:200|redstone:ignored|comparator:true|persist:true|gui:firecraft:ember_furnace_gui"
+  ],
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد.",
+  "machineLogLine": "[07:13:54] [main/INFO]: Blockia machines: firecraft:ember_furnace|furnace|slots:3|in:0|fuel:1|out:2|processes:1|fuel:minecraft:coal:200|redstone:ignored|comparator:true|persist:true|gui:firecraft:ember_furnace_gui"
+}
