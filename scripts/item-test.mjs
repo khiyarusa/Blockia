@@ -111,13 +111,18 @@ async function main() {
   await page.locator('[data-testid="new-item"]').click();
   await page.locator('[data-testid="new-item-fa"]').fill('آیتم دوم');
   await page.waitForTimeout(350);
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="new-item-id"]')?.value ?? '').trim().length > 0,
+    null,
+    { timeout: 6000, polling: 100 }
+  );
   await page.locator('[data-testid="new-item-id"]').fill(item.id);
   await page.waitForFunction(
     (id) => document.querySelector('[data-testid="new-item-id"]')?.value === id,
     item.id,
-    { timeout: 3000, polling: 50 }
+    { timeout: 8000, polling: 100 }
   );
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(180);
   await page.locator('[data-testid="create-item-submit"]').click();
   const errLocator = page.locator('[data-testid="item-create-card"] .field-error');
   await errLocator.first().waitFor({ timeout: 5000 });

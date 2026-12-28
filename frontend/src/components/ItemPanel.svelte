@@ -16,6 +16,7 @@
   let idInput: HTMLInputElement | undefined = $state();
   let newTextureRef = $state<string>('');
   let idTouched = $state(false);
+  let autoId = $state('');
   let suggestReason = $state('');
   let suggestTimer: ReturnType<typeof setTimeout> | null = null;
   let suggestSeq = 0;
@@ -78,8 +79,9 @@
     suggestTimer = setTimeout(async () => {
       try {
         const res = await api.suggestId(name, 'item');
-        if (!idTouched && creating && seq === suggestSeq && res.suggestion) {
+        if (!idTouched && creating && seq === suggestSeq && res.suggestion && (newId === '' || newId === autoId)) {
           newId = res.suggestion;
+          autoId = res.suggestion;
           suggestReason = res.reasonFa;
         }
       } catch {
@@ -199,8 +201,9 @@
     }
     try {
       const res = await api.suggestId(name, 'item');
-      if (creating && seq === suggestSeq && res.suggestion) {
+      if (creating && seq === suggestSeq && res.suggestion && (newId === '' || newId === autoId)) {
         newId = res.suggestion;
+        autoId = res.suggestion;
         idTouched = true;
         suggestReason = res.reasonFa;
         createError = null;
@@ -237,6 +240,7 @@
     newId = '';
     newTextureRef = textures[0]?.uuid ?? '';
     idTouched = false;
+    autoId = '';
     suggestReason = '';
   }
 
