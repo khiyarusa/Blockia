@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "toolCallsMade": 3,
+  "keyOk": true,
+  "createCropOk": true,
+  "blockedOk": true,
+  "rejectOk": true,
+  "capOk": true,
+  "auditUiOk": true,
+  "auditEntries": [
+    {
+      "tool": "create_crop",
+      "ok": true,
+      "detail": "دستیار: ابزار create_crop انجام شد"
+    },
+    {
+      "tool": "delete_object",
+      "ok": true,
+      "detail": "حذف «firecraft:ember_shard» منتظر تأیید توئه"
+    }
+  ],
+  "sessionCostCents": 0.04,
+  "capRunMessage": "سقف هزینهٔ این نشست پر شد؛ برای ادامه از تنظیمات سقف رو بیشتر کن."
+}

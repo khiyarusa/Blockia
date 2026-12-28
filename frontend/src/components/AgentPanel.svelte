@@ -278,7 +278,7 @@
 
     <div class="list-card">
       <button class="card-head expander" onclick={() => (showLog = !showLog)} aria-expanded={showLog} data-testid="agent-tool-log-toggle">
-        <span class="card-title"><Icon name="history" size={13} /> چی کار کرد؟</span>
+        <span class="card-title"><Icon name="history" size={13} /> ثبت کارها (Audit)</span>
         <span class="row">
           <span class="faint">{fa(toolLog.length)} کار</span>
           <Icon name={showLog ? 'chevron' : 'chevron'} size={12} />
@@ -288,7 +288,7 @@
         {#if toolLog.length === 0}
           <p class="hint">هنوز کاری انجام نشده. «اجرای نمونه» رو بزن تا زنده ببینی چی کار می‌کنه.</p>
         {:else}
-          <div class="tool-list" data-testid="agent-tool-log">
+          <div class="tool-list" data-testid="agent-tool-log" data-audit="true">
             {#each toolLog.slice().reverse() as entry, i (i)}
               <div class="tool-row">
                 <span class="tool-status" class:ok={entry.ok} class:fail={!entry.ok}>

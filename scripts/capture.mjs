@@ -1274,6 +1274,32 @@ const scenarios = [
       const el = document.querySelector('[data-testid="java-diagnostics-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage40-agent-audit-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'agent',
+    select: 'firecraft:ember_block',
+    actions: [{ click: '[data-testid="agent-demo"]' }, { wait: 1000 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="agent-tool-log"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage40-agent-audit-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'agent',
+    select: 'firecraft:ember_block',
+    actions: [{ click: '[data-testid="agent-demo"]' }, { wait: 1000 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="agent-tool-log"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 

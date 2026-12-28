@@ -319,6 +319,22 @@ pub enum AgentTool {
         label_fa: String,
         commands: Vec<Command>,
     },
+    NodeCommand {
+        name: String,
+        command: Value,
+    },
+    WriteDirectJava {
+        uuid: String,
+        source: String,
+        base_source: String,
+    },
+    RenameObject {
+        uuid: String,
+        new_id: String,
+    },
+    PublishRelease {
+        version: Option<String>,
+    },
 }
 
 impl AgentTool {
@@ -339,6 +355,17 @@ impl AgentTool {
             AgentTool::FocusObject { .. } => "focus_object",
             AgentTool::AskUser { .. } => "ask_user",
             AgentTool::ProposeTransaction { .. } => "propose_transaction",
+            AgentTool::NodeCommand { .. } => "node_command",
+            AgentTool::WriteDirectJava { .. } => "write_direct_java",
+            AgentTool::RenameObject { .. } => "rename_object",
+            AgentTool::PublishRelease { .. } => "publish_release",
+        }
+    }
+
+    pub fn audit_name(&self) -> String {
+        match self {
+            AgentTool::NodeCommand { name, .. } => name.clone(),
+            other => other.name().to_string(),
         }
     }
 
@@ -359,6 +386,10 @@ impl AgentTool {
             AgentTool::FocusObject { .. } => "رفتن سراغ شیء",
             AgentTool::AskUser { .. } => "پرسیدن از کاربر",
             AgentTool::ProposeTransaction { .. } => "پیشنهاد تغییر بزرگ",
+            AgentTool::NodeCommand { .. } => "ابزار گره",
+            AgentTool::WriteDirectJava { .. } => "نوشتن فایل جاوا",
+            AgentTool::RenameObject { .. } => "تغییر شناسه",
+            AgentTool::PublishRelease { .. } => "انتشار نسخه",
         }
     }
 }
@@ -407,7 +438,7 @@ impl AgentToolResult {
 }
 
 pub fn tool_definitions() -> Value {
-    json!([
+    let mut defs = json!([
         {
             "type": "function",
             "function": {
@@ -610,7 +641,135 @@ pub fn tool_definitions() -> Value {
                 }
             }
         }
-    ])
+    ]);
+    let extra = [
+        (
+            "set_config_key",
+            "SetConfigKeyField",
+            "Set a config key field through Command Bus.",
+        ),
+        (
+            "create_config_key",
+            "CreateConfigKey",
+            "Create a typed config key.",
+        ),
+        (
+            "set_advancement_field",
+            "SetAdvancementField",
+            "Update an advancement field.",
+        ),
+        (
+            "create_advancement",
+            "CreateAdvancement",
+            "Create an advancement.",
+        ),
+        (
+            "set_dimension_field",
+            "SetDimensionField",
+            "Update a dimension field.",
+        ),
+        ("create_dimension", "CreateDimension", "Create a dimension."),
+        (
+            "create_command",
+            "CreateCommand",
+            "Create a custom command node.",
+        ),
+        ("create_crop", "CreateCrop", "Create a crop node."),
+        ("create_fluid", "CreateFluid", "Create a fluid node."),
+        ("create_machine", "CreateMachine", "Create a machine node."),
+        ("create_mob", "CreateMob", "Create a mob node."),
+        ("create_biome", "CreateBiome", "Create a biome node."),
+        (
+            "create_feature",
+            "CreateFeature",
+            "Create a worldgen feature.",
+        ),
+        (
+            "create_structure",
+            "CreateStructure",
+            "Create a worldgen structure.",
+        ),
+        (
+            "create_enchantment",
+            "CreateEnchantment",
+            "Create an enchantment.",
+        ),
+        ("create_effect", "CreateEffect", "Create a mob effect."),
+        ("create_particle", "CreateParticle", "Create a particle."),
+        ("create_gui", "CreateGui", "Create a GUI screen."),
+        ("create_armor_set", "CreateArmorSet", "Create an armor set."),
+        ("create_model", "CreateModel", "Create a model."),
+        (
+            "create_loot_table",
+            "CreateLootTable",
+            "Create a loot table.",
+        ),
+        ("create_tag_set", "CreateTagSet", "Create a tag set."),
+        (
+            "create_direct_java",
+            "CreateDirectJava",
+            "Create a direct Java file under custom/.",
+        ),
+        (
+            "set_lang_entry",
+            "SetLangEntry",
+            "Set a lang entry override.",
+        ),
+        (
+            "set_project_meta",
+            "SetProjectMeta",
+            "Update project metadata.",
+        ),
+    ];
+    if let Some(arr) = defs.as_array_mut() {
+        for (tool_name, _cmd, desc) in extra {
+            arr.push(json!({
+                "type": "function",
+                "function": {
+                    "name": tool_name,
+                    "description": desc,
+                    "parameters": {"type": "object", "additionalProperties": true}
+                }
+            }));
+        }
+        arr.push(json!({
+            "type": "function",
+            "function": {
+                "name": "write_direct_java",
+                "description": "Write a direct Java custom/ file (requires confirmation with diff preview).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "uuid": {"type": "string"},
+                        "source": {"type": "string"},
+                        "baseSource": {"type": "string"}
+                    },
+                    "required": ["uuid", "source", "baseSource"]
+                }
+            }
+        }));
+        arr.push(json!({
+            "type": "function",
+            "function": {
+                "name": "rename_object",
+                "description": "Rename an object registry id (requires confirmation).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"uuid": {"type": "string"}, "newId": {"type": "string"}},
+                    "required": ["uuid", "newId"]
+                }
+            }
+        }));
+        arr.push(json!({
+            "type": "function",
+            "function": {
+                "name": "publish_release",
+                "description": "Publish the mod release (requires confirmation and Amin's certificate).",
+                "parameters": {"type": "object", "properties": {"version": {"type": "string"}}}
+            }
+        }));
+    }
+    defs
 }
 
 fn apply_commands(
@@ -998,11 +1157,99 @@ fn execute_tool_inner(bridge: &mut Bridge, tool: AgentTool) -> AgentToolResult {
             });
             AgentToolResult::confirm(format!("«{label_fa}» منتظر تأیید توئه"))
         }
+        AgentTool::NodeCommand { name, command } => {
+            let parsed: Command = match serde_json::from_value(command) {
+                Ok(c) => c,
+                Err(e) => {
+                    return AgentToolResult::err(format!(
+                        "فرمان ابزار {name} شناخته نشد؛ آرگومان‌ها رو چک کن ({e})."
+                    ));
+                }
+            };
+            match apply_commands(bridge, vec![parsed], Some(format!("ابزار {name}"))) {
+                Ok(outcome) => {
+                    if let Some(uuid) = outcome.created_nodes.first() {
+                        bridge.set_focus(None, Some(uuid.clone()), Some("focus".to_string()));
+                    }
+                    AgentToolResult::ok(format!("{} انجام شد", outcome.label_fa))
+                }
+                Err(e) => AgentToolResult::err(e.message_fa),
+            }
+        }
+        AgentTool::WriteDirectJava {
+            uuid,
+            source,
+            base_source,
+        } => {
+            let Some(node) = bridge.bus.project().direct_java(&uuid).cloned() else {
+                return AgentToolResult::err("این فایل جاوا پیدا نشد.");
+            };
+            if base_source != node.source {
+                return AgentToolResult::err(
+                    "این فایل از وقتی بازش کردی عوض شده؛ اول تغییرات تازه رو ببین و دوباره ذخیره کن.",
+                );
+            }
+            let a: std::collections::BTreeSet<&str> = node.source.lines().map(str::trim).collect();
+            let b: std::collections::BTreeSet<&str> = source.lines().map(str::trim).collect();
+            let added = b.difference(&a).count();
+            let removed = a.difference(&b).count();
+            let label = format!("ذخیرهٔ {}.java", node.class_name);
+            bridge.agent.pending_proposal = Some(AgentProposal {
+                action: "transaction".to_string(),
+                summary_fa: format!(
+                    "می‌خوام «{}» رو ذخیره کنم: {} خط اضافه و {} خط حذف. اگه اوکیه تأیید کن.",
+                    label,
+                    crate::export::to_fa_digits(added),
+                    crate::export::to_fa_digits(removed)
+                ),
+                label_fa: label,
+                build: false,
+                commands: vec![Command::WriteDirectJava {
+                    uuid,
+                    source,
+                    base_source,
+                }],
+            });
+            AgentToolResult::confirm(format!(
+                "نوشتن فایل جاوا (+{} / -{}) منتظر تأیید توئه",
+                added, removed
+            ))
+        }
+        AgentTool::RenameObject { uuid, new_id } => {
+            let Some(node) = bridge.bus.project().nodes.get(&uuid) else {
+                return AgentToolResult::err("این شیء پیدا نشد.");
+            };
+            let old = describe_node(node);
+            let label = format!("تغییر شناسهٔ {old} به {new_id}");
+            bridge.agent.pending_proposal = Some(AgentProposal {
+                action: "transaction".to_string(),
+                summary_fa: format!(
+                    "می‌خوام شناسهٔ «{old}» رو به «{new_id}» عوض کنم؛ همهٔ ارجاع‌ها هم به‌روز می‌شن. تأیید می‌کنی؟"
+                ),
+                label_fa: label,
+                build: false,
+                commands: vec![Command::RenameRegistryId { uuid, new_id }],
+            });
+            AgentToolResult::confirm("تغییر شناسه منتظر تأیید توئه")
+        }
+        AgentTool::PublishRelease { version } => {
+            let v = version.unwrap_or_else(|| "1.0.0".to_string());
+            bridge.agent.pending_proposal = Some(AgentProposal {
+                action: "publish".to_string(),
+                summary_fa: format!(
+                    "انتشار نسخهٔ {v} خروجی عمومی می‌سازه؛ بدون گواهی امضای خودش و تأیید صریح انجام نمی‌شه."
+                ),
+                label_fa: format!("انتشار نسخهٔ {v}"),
+                build: true,
+                commands: Vec::new(),
+            });
+            AgentToolResult::confirm("انتشار نسخه منتظر تأیید توئه")
+        }
     }
 }
 
 pub fn execute_agent_tool(bridge: &mut Bridge, tool: AgentTool) -> AgentToolResult {
-    let name = tool.name().to_string();
+    let name = tool.audit_name();
     let label = tool.label_fa().to_string();
     let result = execute_tool_inner(bridge, tool);
     bridge.agent.tool_log.push(AgentToolLog {
@@ -1219,6 +1466,18 @@ impl Bridge {
                 self.agent.message = msg.clone();
                 (ok, msg)
             }
+            "publish" => {
+                let msg = "انتشار عمومی فقط با گواهی امضای امین و به‌صورت دستی انجام می‌شه؛ چیزی منتشر نشد."
+                    .to_string();
+                self.agent.pending_proposal = None;
+                self.agent.tool_log.push(AgentToolLog {
+                    tool: "confirm_publish".to_string(),
+                    label_fa: "تأیید انتشار".to_string(),
+                    ok: false,
+                    detail_fa: msg.clone(),
+                });
+                (false, msg)
+            }
             other => (false, format!("نوع پیشنهاد ناشناخته بود: {other}")),
         }
     }
@@ -1396,7 +1655,6 @@ impl Bridge {
         }
         self.agent.running = true;
         self.agent.last_error = None;
-        self.agent.tool_log.clear();
         self.agent.pending_proposal = None;
         self.agent.checklist.clear();
         self.agent.message = "دارم فکر می‌کنم…".to_string();
@@ -1752,6 +2010,41 @@ pub fn parse_tool_call(name: &str, arguments: &str) -> Result<AgentTool, String>
     let Value::Object(mut map) = args else {
         return Err(format!("آرگومان‌های ابزار {name} باید شیء باشه."));
     };
+    const ALIASES: &[(&str, &str)] = &[
+        ("set_config_key", "SetConfigKeyField"),
+        ("create_config_key", "CreateConfigKey"),
+        ("set_advancement_field", "SetAdvancementField"),
+        ("create_advancement", "CreateAdvancement"),
+        ("set_dimension_field", "SetDimensionField"),
+        ("create_dimension", "CreateDimension"),
+        ("create_command", "CreateCommand"),
+        ("create_crop", "CreateCrop"),
+        ("create_fluid", "CreateFluid"),
+        ("create_machine", "CreateMachine"),
+        ("create_mob", "CreateMob"),
+        ("create_biome", "CreateBiome"),
+        ("create_feature", "CreateFeature"),
+        ("create_structure", "CreateStructure"),
+        ("create_enchantment", "CreateEnchantment"),
+        ("create_effect", "CreateEffect"),
+        ("create_particle", "CreateParticle"),
+        ("create_gui", "CreateGui"),
+        ("create_armor_set", "CreateArmorSet"),
+        ("create_model", "CreateModel"),
+        ("create_loot_table", "CreateLootTable"),
+        ("create_tag_set", "CreateTagSet"),
+        ("create_direct_java", "CreateDirectJava"),
+        ("set_lang_entry", "SetLangEntry"),
+        ("set_project_meta", "SetProjectMeta"),
+    ];
+    if let Some((_, cmd)) = ALIASES.iter().find(|(tool, _)| *tool == name) {
+        let mut obj = map.clone();
+        obj.insert("cmd".to_string(), Value::String((*cmd).to_string()));
+        return Ok(AgentTool::NodeCommand {
+            name: name.to_string(),
+            command: Value::Object(obj),
+        });
+    }
     map.insert("tool".to_string(), Value::String(name.to_string()));
     serde_json::from_value::<AgentTool>(Value::Object(map))
         .map_err(|e| format!("ابزار {name} با این آرگومان‌ها شناخته نشد: {e}"))

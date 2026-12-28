@@ -1510,3 +1510,32 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `stage39-java-1280x800.png`, `stage39-java-1024x640.png`,
   `stage39-java-diagnostics-1280x800.png`,
   `stage39-java-diagnostics-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 40 — agent full toolset and safety
+
+- Agent tool catalogue extended beyond the stage-09 slice: generic typed
+  node tools (`create_crop`, `create_fluid`, `create_machine`, `create_mob`,
+  `create_biome`, `create_feature`, `create_structure`, `create_enchantment`,
+  `create_effect`, `create_particle`, `create_gui`, `create_armor_set`,
+  `create_model`, `create_loot_table`, `create_tag_set`, `create_command`,
+  `create_advancement`, `create_dimension`, `create_config_key`,
+  `create_direct_java`, `set_*_field` for config/advancement/dimension,
+  `set_lang_entry`, `set_project_meta`) all routed through the same Command
+  Bus as `Actor::Agent` with transaction labels `دستیار: …` and per-tool audit
+  entries; destructive/broad tools (`delete_object`, `rename_object`,
+  `export_jar`, `propose_transaction`, `publish_release`) create confirmation
+  proposals with Persian summaries and require explicit `/api/agent/confirm`;
+  `write_direct_java` is diff-gated (`baseSource` must match current source)
+  and shows added/removed line counts before confirmation; `publish_release`
+  refuses without Amin's certificate; every tool call (including blocked and
+  failed ones) is appended to the session audit log `agent.toolLog` which
+  persists across runs, capped in memory, and displayed in the AgentPanel
+  «ثبت کارها (Audit)» list; manual user commands while the agent is running
+  set the stop flag and log a `manual_pause` audit entry; cost cap still stops
+  a session with the Persian cap message. `scripts/agent-tools-test.mjs`
+  (`screenshots/agent-tools-metrics.json` ok:true: mock provider invokes
+  `create_crop` through bus as agent with undoable history, `delete_object`
+  blocked pending confirmation and reject keeps node, cost cap stops session,
+  audit UI lists all tool calls including blocked one); screenshots
+  `stage40-agent-audit-1280x800.png`, `stage40-agent-audit-1024x640.png` in
+  `screenshots/visual-report.json`.

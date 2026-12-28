@@ -3,6 +3,7 @@
 //! project files or state directly.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 use serde_json::json;
 
@@ -915,11 +916,21 @@ impl Bridge {
                 );
             }
         };
-        match self.bus.apply_transaction(
-            vec![req.command],
-            req.actor.unwrap_or(Actor::User),
-            req.labels.unwrap_or_default(),
-        ) {
+        let actor = req.actor.unwrap_or(Actor::User);
+        if actor == Actor::User && self.agent.running {
+            self.agent_stop.store(true, Ordering::SeqCst);
+            self.agent.message = "چون خودت دستی تغییر دادی، دستیار موقتاً وایساد.".to_string();
+            self.agent.tool_log.push(crate::api::AgentToolLog {
+                tool: "manual_pause".to_string(),
+                label_fa: "توقف با ویرایش دستی".to_string(),
+                ok: true,
+                detail_fa: "کاربر دستی پروژه رو تغییر داد؛ دستیار متوقف شد.".to_string(),
+            });
+        }
+        match self
+            .bus
+            .apply_transaction(vec![req.command], actor, req.labels.unwrap_or_default())
+        {
             Ok(outcome) => {
                 self.last_error = None;
                 (
