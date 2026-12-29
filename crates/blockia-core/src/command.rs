@@ -456,6 +456,21 @@ pub enum MachineFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum RedstoneFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Preset(crate::ir::RedstonePreset),
+    Power(u8),
+    PulseTicks(u16),
+    Threshold(u8),
+    SideStrength(u8),
+    ComparatorMode(crate::ir::RedstoneComparatorMode),
+    PistonMovable(bool),
+    BehaviorSentence(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -741,6 +756,20 @@ pub enum Command {
     /// Internal inverse patch: restore a machine verbatim.
     RestoreMachineState {
         machine: crate::ir::MachineNode,
+    },
+    CreateRedstone {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        preset: Option<crate::ir::RedstonePreset>,
+    },
+    SetRedstoneField {
+        uuid: String,
+        update: RedstoneFieldUpdate,
+    },
+    /// Internal inverse patch: restore a redstone component verbatim.
+    RestoreRedstoneState {
+        redstone: crate::ir::RedstoneNode,
     },
     CreateCrop {
         id: String,
@@ -1574,6 +1603,40 @@ impl Command {
                 label_fa: "ماشین برگشت",
                 requires: vec!["machine uuid matches"],
                 ensures: vec!["exact previous machine restored"],
+            },
+            Command::CreateRedstone { .. } => CommandSpec {
+                name_en: "CreateRedstone",
+                label_fa: "قطعهٔ ردستون ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique redstone id and no block/item/machine/crop/fluid conflict",
+                    "fa or en name",
+                    "preset gives valid power/threshold/pulse defaults",
+                ],
+                ensures: vec![
+                    "redstone node exists with power 0..=15, threshold 0..=15, pulse 1..=200",
+                    "inverse deletes redstone node",
+                ],
+            },
+            Command::SetRedstoneField { .. } => CommandSpec {
+                name_en: "SetRedstoneField",
+                label_fa: "تنظیم قطعهٔ ردستون عوض شد",
+                requires: vec![
+                    "redstone exists",
+                    "power/threshold/side strength 0..=15",
+                    "pulse ticks 1..=200",
+                    "PERSIAN power explanation on rejection",
+                ],
+                ensures: vec![
+                    "redstone field updated",
+                    "inverse restores previous redstone",
+                ],
+            },
+            Command::RestoreRedstoneState { .. } => CommandSpec {
+                name_en: "RestoreRedstoneState",
+                label_fa: "قطعهٔ ردستون برگشت",
+                requires: vec!["redstone uuid matches"],
+                ensures: vec!["exact previous redstone restored"],
             },
             Command::CreateCrop { .. } => CommandSpec {
                 name_en: "CreateCrop",
@@ -2617,6 +2680,45 @@ impl Command {
                     name_fa.clone()
                 };
                 format!("ماشین «{name}» ساخته شد")
+            }
+            Command::CreateRedstone {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("قطعهٔ ردستون «{name}» ساخته شد")
+            }
+            Command::SetRedstoneField { uuid, update } => {
+                let name = project
+                    .redstone(uuid)
+                    .map(|r| r.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    RedstoneFieldUpdate::NameFa(_) => "اسم فارسی",
+                    RedstoneFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    RedstoneFieldUpdate::Preset(_) => "نوع قطعه",
+                    RedstoneFieldUpdate::Power(_) => "قدرت سیگنال",
+                    RedstoneFieldUpdate::PulseTicks(_) => "مدت پالس",
+                    RedstoneFieldUpdate::Threshold(_) => "آستانهٔ روشن‌شدن",
+                    RedstoneFieldUpdate::SideStrength(_) => "سیگنال کنار مقایسه‌گر",
+                    RedstoneFieldUpdate::ComparatorMode(_) => "حالت مقایسه‌گر",
+                    RedstoneFieldUpdate::PistonMovable(_) => "جابه‌جایی با پیستون",
+                    RedstoneFieldUpdate::BehaviorSentence(_) => "جملهٔ رفتار",
+                };
+                format!("{field} قطعهٔ ردستون «{name}» عوض شد")
+            }
+            Command::RestoreRedstoneState { redstone } => {
+                format!("قطعهٔ ردستون «{}» برگشت", redstone.display_name())
             }
             Command::SetMachineField { uuid, update } => {
                 let name = project

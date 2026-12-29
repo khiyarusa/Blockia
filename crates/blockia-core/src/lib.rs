@@ -37,6 +37,7 @@ pub mod loot;
 pub mod machine;
 pub mod particle;
 pub mod project_io;
+pub mod redstone;
 pub mod search;
 pub mod sound;
 pub mod spawn;

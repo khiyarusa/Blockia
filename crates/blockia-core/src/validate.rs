@@ -2877,6 +2877,27 @@ fn validate_fluid(
     }
 }
 
+fn validate_redstone(
+    project: &ModProject,
+    node: &crate::ir::RedstoneNode,
+    report: &mut ValidationReport,
+) {
+    for problem in crate::redstone::redstone_issues(project, node) {
+        report.push(issue(
+            if problem.severity == "warning" {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            problem.code,
+            Some(&node.uuid),
+            &problem.field,
+            &problem.message_fa,
+            &problem.technical,
+        ));
+    }
+}
+
 fn validate_machine(
     project: &ModProject,
     machine: &crate::ir::MachineNode,
@@ -3256,6 +3277,7 @@ pub fn validate_project(project: &ModProject) -> ValidationReport {
             Node::Sound(sound) => validate_sound(project, sound, &mut report),
             Node::GuiScreen(gui) => validate_gui(project, gui, &mut report),
             Node::Machine(machine) => validate_machine(project, machine, &mut report),
+            Node::Redstone(node) => validate_redstone(project, node, &mut report),
             Node::Crop(crop) => validate_crop(project, crop, &mut report),
             Node::Fluid(fluid) => validate_fluid(project, fluid, &mut report),
             Node::Command(command) => validate_command(project, command, &mut report),

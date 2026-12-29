@@ -13,7 +13,8 @@ use crate::command::{
     DimensionFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate,
     FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate,
     MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
-    ProjectMetaUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
+    ProjectMetaUpdate, RedstoneFieldUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
+    ToolFieldUpdate,
 };
 use crate::ir::{
     AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
@@ -1209,6 +1210,50 @@ fn apply_command_update(command: &mut CommandNode, update: &CommandFieldUpdate) 
         CommandFieldUpdate::Literal(v) => command.literal = v.trim().to_ascii_lowercase(),
         CommandFieldUpdate::Permission(v) => command.permission = *v,
         CommandFieldUpdate::Branches(v) => command.branches = v.clone(),
+    }
+}
+
+fn validate_redstone_core(
+    project: &ModProject,
+    node: &crate::ir::RedstoneNode,
+) -> Result<(), BusError> {
+    let issues = crate::redstone::redstone_issues(project, node);
+    for problem in issues {
+        if problem.severity == "error" {
+            let detail = problem.technical.clone();
+            let msg = problem.message_fa.clone();
+            let field = problem.field.clone();
+            return Err(BusError::requires(msg, Some(&field), detail).with_node(&node.uuid));
+        }
+    }
+    Ok(())
+}
+
+fn apply_redstone_update(node: &mut crate::ir::RedstoneNode, update: &RedstoneFieldUpdate) {
+    match update {
+        RedstoneFieldUpdate::NameFa(v) => node.name_fa = v.trim().to_string(),
+        RedstoneFieldUpdate::NameEn(v) => node.name_en = v.trim().to_string(),
+        RedstoneFieldUpdate::Preset(v) => {
+            node.preset = *v;
+            node.power = crate::redstone::default_power(*v);
+            node.pulse_ticks = crate::redstone::default_pulse_ticks(*v);
+            node.threshold = crate::redstone::default_threshold(*v);
+            node.behavior_sentence = crate::redstone::default_sentence(
+                node.preset,
+                node.power,
+                node.pulse_ticks,
+                node.threshold,
+                node.comparator_mode,
+                node.side_strength,
+            );
+        }
+        RedstoneFieldUpdate::Power(v) => node.power = *v,
+        RedstoneFieldUpdate::PulseTicks(v) => node.pulse_ticks = *v,
+        RedstoneFieldUpdate::Threshold(v) => node.threshold = *v,
+        RedstoneFieldUpdate::SideStrength(v) => node.side_strength = *v,
+        RedstoneFieldUpdate::ComparatorMode(v) => node.comparator_mode = *v,
+        RedstoneFieldUpdate::PistonMovable(v) => node.piston_movable = *v,
+        RedstoneFieldUpdate::BehaviorSentence(v) => node.behavior_sentence = v.trim().to_string(),
     }
 }
 
@@ -3805,6 +3850,76 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateRedstone {
+            id,
+            name_fa,
+            name_en,
+            preset,
+        } => {
+            unique_registry_id(project, "redstone", &id, None)?;
+            require_mod_namespace(project, &id, "redstone")?;
+            let preset = preset.unwrap_or(crate::ir::RedstonePreset::Lever);
+            let node = crate::redstone::default_redstone(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                preset,
+            );
+            validate_redstone_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Redstone(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetRedstoneField { uuid, update } => {
+            let Some(existing) = project.redstone(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این قطعهٔ ردستون پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("redstone {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_redstone_update(&mut next, &update);
+            validate_redstone_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Redstone(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreRedstoneState { redstone: existing },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreRedstoneState { redstone } => {
+            let existing = project.redstone(&redstone.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreRedstoneState { redstone: old },
+                None => Command::DeleteNode {
+                    uuid: redstone.uuid.clone(),
+                },
+            };
+            project
+                .nodes
+                .insert(redstone.uuid.clone(), Node::Redstone(redstone.clone()));
+            let label_fa = format!("قطعهٔ ردستون «{}» برگشت", redstone.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCrop {
             id,
             name_fa,
@@ -4846,6 +4961,7 @@ fn apply_step_inner(
                 Node::Sound(_) => "sound",
                 Node::GuiScreen(_) => "menu",
                 Node::Machine(_) => "block",
+                Node::Redstone(_) => "block",
                 Node::Crop(_) => "block",
                 Node::Fluid(_) => "fluid",
                 Node::Command(_) => "command",
@@ -4886,6 +5002,7 @@ fn apply_step_inner(
                 Node::Sound(n) => n.id = new_id.clone(),
                 Node::GuiScreen(n) => n.id = new_id.clone(),
                 Node::Machine(n) => n.id = new_id.clone(),
+                Node::Redstone(n) => n.id = new_id.clone(),
                 Node::Crop(n) => n.id = new_id.clone(),
                 Node::Fluid(n) => n.id = new_id.clone(),
                 Node::Command(n) => n.id = new_id.clone(),

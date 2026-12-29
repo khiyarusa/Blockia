@@ -1,0 +1,40 @@
+{
+  "variants": {
+    "facing=down,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=down,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=east,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=east,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=north,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=north,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=south,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=south,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=up,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=up,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=west,powered=false": {
+      "model": "firecraft:block/ember_observer"
+    },
+    "facing=west,powered=true": {
+      "model": "firecraft:block/ember_observer"
+    }
+  }
+}

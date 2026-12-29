@@ -62,6 +62,8 @@
         return 'صفحهٔ رابط';
       case 'machine':
         return 'ماشین';
+      case 'redstone':
+        return 'ردستون';
       case 'crop':
         return 'گیاه';
       case 'fluid':

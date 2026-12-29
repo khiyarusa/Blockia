@@ -719,6 +719,7 @@ pub fn run_boot_test(
         let mut effects_ok = true;
         let mut sounds_ok = true;
         let mut machines_ok = true;
+        let mut redstones_ok = true;
         let mut crops_ok = true;
         let mut fluids_ok = true;
         let mut commands_ok = true;
@@ -2457,6 +2458,151 @@ pub fn run_boot_test(
                 tested += 1;
             }
         }
+        // Redstone harness: place a lever next to a lamp, toggle the lever,
+        // and assert the lamp lights only with sufficient real signal.
+        let redstone_nodes = project.redstones();
+        let lever_node = redstone_nodes
+            .iter()
+            .find(|r| r.preset == crate::ir::RedstonePreset::Lever)
+            .copied();
+        let lamp_node = redstone_nodes
+            .iter()
+            .find(|r| r.preset == crate::ir::RedstonePreset::Lamp)
+            .copied();
+        if let (Some(lever), Some(lamp)) = (lever_node, lamp_node) {
+            let lx = 4;
+            let ly = 120;
+            let lz = 4;
+            let mx = 5;
+            // Solid support under/behind the lever so it never pops off.
+            for (sx, sy, sz) in [(lx, ly - 1, lz), (lx, ly, lz + 1), (lx, ly + 1, lz)] {
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("setblock {sx} {sy} {sz} minecraft:stone"),
+                    Duration::from_secs(30),
+                );
+            }
+            let placed_lever = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {lx} {ly} {lz} {}", lever.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let placed_lamp = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {mx} {ly} {lz} {}", lamp.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let off_state = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {mx} {ly} {lz} {}[lit=false]", lamp.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let powered_on = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {lx} {ly} {lz} {}[face=wall,facing=north,powered=true]",
+                    lever.id
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            // Nudge an adjacent block so the lamp definitely receives a
+            // neighborChanged update even if setblock only schedules state.
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {} {} minecraft:stone", mx + 1, ly, lz),
+                Duration::from_secs(30),
+            );
+            thread::sleep(Duration::from_millis(450));
+            let mut on_state = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {mx} {ly} {lz} {}[lit=true]", lamp.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !on_state.contains("Test passed") {
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("setblock {} {} {} minecraft:air", mx + 1, ly, lz),
+                    Duration::from_secs(30),
+                );
+                thread::sleep(Duration::from_millis(350));
+                on_state = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("execute if block {mx} {ly} {lz} {}[lit=true]", lamp.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "setblock {lx} {ly} {lz} {}[face=wall,facing=north,powered=false]",
+                    lever.id
+                ),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("setblock {} {} {} minecraft:air", mx + 1, ly, lz),
+                Duration::from_secs(30),
+            );
+            thread::sleep(Duration::from_millis(1200));
+            let off_again = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute if block {mx} {ly} {lz} {}[lit=false]", lamp.id),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let lever_ok =
+                placed_lever.contains("Changed") || placed_lever.contains("Successfully");
+            let lamp_ok = placed_lamp.contains("Changed") || placed_lamp.contains("Successfully");
+            if !lever_ok
+                || !lamp_ok
+                || !powered_on.contains("Changed")
+                || !off_state.contains("Test passed")
+                || !on_state.contains("Test passed")
+                || !off_again.contains("Test passed")
+            {
+                redstones_ok = false;
+                failures.push(format!(
+                    "redstone lever/lamp failed (lever={} lamp={} off={} onCmd={} onState={} offAgain={})",
+                    placed_lever.trim(),
+                    placed_lamp.trim(),
+                    off_state.trim(),
+                    powered_on.trim(),
+                    on_state.trim(),
+                    off_again.trim()
+                ));
+            }
+        }
         if !machine_list.is_empty() {
             let _ = send_command(
                 &mut stdin,
@@ -2579,6 +2725,7 @@ pub fn run_boot_test(
             && sounds_ok
             && guis_ok
             && machines_ok
+            && redstones_ok
             && crops_ok
             && fluids_ok
             && commands_ok
@@ -2633,6 +2780,9 @@ pub fn run_boot_test(
             if !fluids_ok {
                 problems.push("مایع ثبت نشد، جاری نشد یا سطل و بلوکش درست کار نکردن".to_string());
             }
+            if !redstones_ok {
+                problems.push("اهرم/چراغ ردستون سیگنال درست ندادن".to_string());
+            }
             if !dimensions_ok {
                 problems.push("بعد سفارشی لود نشد یا دستور توش اجرا نشد".to_string());
             }
@@ -2663,6 +2813,7 @@ pub fn run_boot_test(
             sounds_ok,
             guis_ok,
             machines_ok,
+            redstones_ok,
             crops_ok,
             fluids_ok,
             commands_ok,

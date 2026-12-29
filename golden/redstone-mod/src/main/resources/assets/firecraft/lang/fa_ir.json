@@ -1,0 +1,13 @@
+{
+  "block.firecraft.ember_block": "بلوک اخگر",
+  "block.firecraft.ember_button": "دکمهٔ اخگر",
+  "block.firecraft.ember_furnace": "کورهٔ اخگر",
+  "block.firecraft.ember_lamp": "چراغ اخگر",
+  "block.firecraft.ember_lever": "اهرم اخگر",
+  "block.firecraft.ember_observer": "ناظر اخگر",
+  "container.firecraft.ember_chest": "صندوق اخگر",
+  "container.firecraft.ember_furnace": "کورهٔ اخگر",
+  "container.firecraft.ember_furnace_gui": "صفحهٔ کورهٔ اخگر",
+  "item.firecraft.ember_shard": "خردهٔ اخگر",
+  "item.firecraft.ember_shard.tooltip": "دستت رو گرم نمی‌کنه، ولی خوشگله!"
+}

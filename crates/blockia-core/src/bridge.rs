@@ -136,6 +136,9 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_redstone_demo() -> Self {
+        Self::with_project(crate::fixture::redstone_project())
+    }
     pub fn new_standalone_demo() -> Self {
         let mut bridge = Self::with_project(crate::fixture::standalone_project());
         bridge.refresh_standalone_view();
@@ -546,6 +549,10 @@ impl Bridge {
         for gui in project.guis() {
             gui_preview.insert(gui.uuid.clone(), crate::gui::gui_preview(project, gui));
         }
+        let mut redstone_preview = std::collections::BTreeMap::new();
+        for node in project.redstones() {
+            redstone_preview.insert(node.uuid.clone(), crate::redstone::redstone_preview(node));
+        }
         let mut machine_preview = std::collections::BTreeMap::new();
         for machine in project.machines() {
             machine_preview.insert(
@@ -624,6 +631,7 @@ impl Bridge {
             sound_preview,
             gui_preview,
             machine_preview,
+            redstone_preview,
             crop_preview,
             fluid_preview,
             command_preview,

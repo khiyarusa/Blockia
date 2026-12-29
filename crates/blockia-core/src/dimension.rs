@@ -22,6 +22,7 @@ fn project_block_ids(project: &ModProject) -> Vec<String> {
         .filter_map(|n| match n {
             Node::Block(b) => Some(b.id.clone()),
             Node::Machine(m) => Some(m.id.clone()),
+            Node::Redstone(r) => Some(r.id.clone()),
             _ => None,
         })
         .collect();

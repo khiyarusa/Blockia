@@ -2447,6 +2447,104 @@ impl MachineNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RedstonePreset {
+    Lever,
+    Button,
+    Lamp,
+    Observer,
+}
+
+impl RedstonePreset {
+    pub const ALL: [RedstonePreset; 4] = [
+        RedstonePreset::Lever,
+        RedstonePreset::Button,
+        RedstonePreset::Lamp,
+        RedstonePreset::Observer,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            RedstonePreset::Lever => "اهرم (کلید روشن/خاموش)",
+            RedstonePreset::Button => "دکمه (پالس کوتاه)",
+            RedstonePreset::Lamp => "چراغ ردستون (مصرف‌کننده)",
+            RedstonePreset::Observer => "ناظر (پالس با تغییر همسایه)",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            RedstonePreset::Lever => "lever",
+            RedstonePreset::Button => "button",
+            RedstonePreset::Lamp => "lamp",
+            RedstonePreset::Observer => "observer",
+        }
+    }
+    pub fn is_source(self) -> bool {
+        matches!(
+            self,
+            RedstonePreset::Lever | RedstonePreset::Button | RedstonePreset::Observer
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RedstoneComparatorMode {
+    Compare,
+    Subtract,
+}
+
+impl RedstoneComparatorMode {
+    pub const ALL: [RedstoneComparatorMode; 2] = [
+        RedstoneComparatorMode::Compare,
+        RedstoneComparatorMode::Subtract,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            RedstoneComparatorMode::Compare => "مقایسه (compare)",
+            RedstoneComparatorMode::Subtract => "تفریق (subtract)",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            RedstoneComparatorMode::Compare => "compare",
+            RedstoneComparatorMode::Subtract => "subtract",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct RedstoneNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub preset: RedstonePreset,
+    /// Source output strength 0..=15 (Persian explanation in validation).
+    pub power: u8,
+    /// Button/observer pulse length in game ticks (1..=200).
+    pub pulse_ticks: u16,
+    /// Lamp lights when the best neighbor signal reaches this threshold 0..=15.
+    pub threshold: u8,
+    /// Side input strength 0..=15 used by the wiring preview comparator math.
+    pub side_strength: u8,
+    pub comparator_mode: RedstoneComparatorMode,
+    pub piston_movable: bool,
+    /// Human Persian observer-like behavior sentence shown in preview/UI.
+    pub behavior_sentence: String,
+}
+
+impl RedstoneNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GuiSlot {
@@ -2523,6 +2621,7 @@ pub enum Node {
     Sound(SoundNode),
     GuiScreen(GuiScreenNode),
     Machine(MachineNode),
+    Redstone(RedstoneNode),
     Crop(CropNode),
     Fluid(FluidNode),
     Command(CommandNode),
@@ -2557,6 +2656,7 @@ impl Node {
             Node::Sound(n) => &n.uuid,
             Node::GuiScreen(n) => &n.uuid,
             Node::Machine(n) => &n.uuid,
+            Node::Redstone(n) => &n.uuid,
             Node::Crop(n) => &n.uuid,
             Node::Fluid(n) => &n.uuid,
             Node::Command(n) => &n.uuid,
@@ -2591,6 +2691,7 @@ impl Node {
             Node::Sound(n) => &n.id,
             Node::GuiScreen(n) => &n.id,
             Node::Machine(n) => &n.id,
+            Node::Redstone(n) => &n.id,
             Node::Crop(n) => &n.id,
             Node::Fluid(n) => &n.id,
             Node::Command(n) => &n.id,
@@ -2625,6 +2726,7 @@ impl Node {
             Node::Sound(_) => "sound",
             Node::GuiScreen(_) => "gui_screen",
             Node::Machine(_) => "machine",
+            Node::Redstone(_) => "redstone",
             Node::Crop(_) => "crop",
             Node::Fluid(_) => "fluid",
             Node::Command(_) => "command",
@@ -2659,6 +2761,7 @@ impl Node {
             Node::Sound(_) => "صدا",
             Node::GuiScreen(_) => "صفحهٔ رابط",
             Node::Machine(_) => "ماشین",
+            Node::Redstone(_) => "قطعهٔ ردستون",
             Node::Crop(_) => "گیاه",
             Node::Fluid(_) => "مایع",
             Node::Command(_) => "دستور",
@@ -2705,6 +2808,7 @@ impl Node {
             Node::Sound(n) => n.display_name(),
             Node::GuiScreen(n) => n.display_name(),
             Node::Machine(n) => n.display_name(),
+            Node::Redstone(n) => n.display_name(),
             Node::Crop(n) => n.display_name(),
             Node::Fluid(n) => n.display_name(),
             Node::Command(n) => n.display_name(),
@@ -3046,6 +3150,26 @@ impl ModProject {
 
     pub fn gui_by_id(&self, id: &str) -> Option<&GuiScreenNode> {
         self.guis().into_iter().find(|g| g.id == id)
+    }
+
+    pub fn redstone(&self, uuid: &str) -> Option<&RedstoneNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Redstone(r)) => Some(r),
+            _ => None,
+        }
+    }
+
+    pub fn redstones(&self) -> Vec<&RedstoneNode> {
+        let mut out: Vec<&RedstoneNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Redstone(r) => Some(r),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
     }
 
     pub fn machine(&self, uuid: &str) -> Option<&MachineNode> {
@@ -3511,6 +3635,14 @@ impl ModProject {
                         map.insert(
                             format!("container.{}.{}", self.meta.mod_id, dot),
                             (m.name_fa.clone(), m.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Redstone(r) => {
+                    if let Some(path) = registry_path(&r.id) {
+                        map.insert(
+                            format!("block.{}.{}", self.meta.mod_id, path.replace('/', ".")),
+                            (r.name_fa.clone(), r.name_en.clone()),
                         );
                     }
                 }

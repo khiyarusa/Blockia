@@ -33,6 +33,7 @@
   import SoundPanel from './components/SoundPanel.svelte';
   import GuiPanel from './components/GuiPanel.svelte';
   import MachinePanel from './components/MachinePanel.svelte';
+  import RedstonePanel from './components/RedstonePanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -63,6 +64,7 @@
     { id: 'sounds', icon: 'sound', label: 'صداها' },
     { id: 'guis', icon: 'gui', label: 'صفحه‌های رابط' },
     { id: 'machines', icon: 'machine', label: 'ماشین‌ها' },
+    { id: 'redstone', icon: 'redstone', label: 'ردستون' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
@@ -98,6 +100,7 @@
     sounds: { title: 'صداها و موسیقی', icon: 'sound' },
     guis: { title: 'صفحه‌های رابط (GUI)', icon: 'gui' },
     machines: { title: 'ماشین‌ها و بلوک‌های موجودیت‌دار', icon: 'machine' },
+    redstone: { title: 'قطعه‌های ردستون و سیم‌کشی', icon: 'redstone' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -138,6 +141,7 @@
     { label: 'صداها', hint: 'صدای OGG، برش، دیسک موسیقی و اتصال به بلوک/موجود', icon: 'sound', run: () => app.open('sounds') },
     { label: 'صفحه‌های رابط', hint: 'ساخت GUI با خانه‌ها، پس‌زمینه و قانون شیفت‌کلیک', icon: 'gui', run: () => app.open('guis') },
     { label: 'ماشین‌ها', hint: 'کوره، خردکن، صندوق و مخزن با پردازش و ذخیره‌سازی', icon: 'machine', run: () => app.open('machines') },
+    { label: 'قطعه‌های ردستون', hint: 'اهرم، دکمه، چراغ و ناظر با قدرت سیگنال و پیش‌نمایش سیم‌کشی', icon: 'redstone', run: () => app.open('redstone') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -183,7 +187,7 @@
 
   function selectedName(node: Node | null): string {
     if (!node) return '';
-    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension' || node.kind === 'config_key') return node.nameFa || node.nameEn || (node.kind === 'config_key' ? node.key : node.id);
+    if (node.kind === 'item' || node.kind === 'block' || node.kind === 'armor_set' || node.kind === 'model' || node.kind === 'loot_table' || node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'redstone' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension' || node.kind === 'config_key') return node.nameFa || node.nameEn || (node.kind === 'config_key' ? node.key : node.id);
     if (node.kind === 'tag_set') return node.id;
     if (node.kind === 'direct_java') return node.className;
     if (node.kind === 'lang_entry') return node.key;
@@ -238,6 +242,8 @@
         return 'صفحهٔ رابط';
       case 'machine':
         return 'ماشین';
+      case 'redstone':
+        return 'قطعهٔ ردستون';
       case 'crop':
         return 'گیاه';
       case 'fluid':
@@ -613,6 +619,8 @@
             <GuiPanel />
           {:else if app.screen === 'machines'}
             <MachinePanel />
+          {:else if app.screen === 'redstone'}
+            <RedstonePanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}

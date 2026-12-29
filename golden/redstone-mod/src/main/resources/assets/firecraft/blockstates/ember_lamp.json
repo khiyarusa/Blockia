@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "firecraft:block/ember_lamp"
+    },
+    "lit=true": {
+      "model": "firecraft:block/ember_lamp"
+    }
+  }
+}

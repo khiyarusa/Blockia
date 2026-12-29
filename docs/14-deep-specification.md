@@ -1668,3 +1668,59 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `scripts/standalone-boot-test.mjs`; screenshots
   `stage43-standalone-1280x800.png`, `stage43-standalone-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 44 — redstone components
+
+- `RedstoneNode` IR (`RedstonePreset` lever/button/lamp/observer,
+  `power` 0..=15 source strength, `pulse_ticks` 1..=200, `threshold` 0..=15
+  lamp input threshold, `side_strength` 0..=15 comparator side input,
+  `RedstoneComparatorMode` compare/subtract, `piston_movable`,
+  `behavior_sentence` Persian human sentence) with
+  `CreateRedstone`/`SetRedstoneField` (`RedstoneFieldUpdate`)/
+  `RestoreRedstoneState` typed commands (requires/ensures/inverse, Persian
+  history labels, preset switch resets defaults + sentence).
+- `redstone.rs`: shared exact-field Persian validation
+  (`identity.name_missing`, `redstone.bad_id/id_conflict`,
+  `numeric.redstone_power` «قدرت سیگنال باید بین ۰ تا ۱۵ باشه…»,
+  `numeric.redstone_pulse` 1..=200, `numeric.redstone_threshold` 0..=15,
+  `numeric.redstone_side` 0..=15, `redstone.sentence_too_long`,
+  `redstone.sentence_missing` warning, `redstone.observer_pulse_fixed`
+  warning, `redstone.piston_blocked` warning), deterministic procedural
+  16×16 preset textures, `redstone_preview` wiring math (wire decay
+  strength-distance 0..=15, compare `side > main ? 0 : main`, subtract
+  `max(0, main - side)`, active comparator output, piston/sentence/limits
+  labels, texture pixels), `redstone_summary` log format,
+  `Snapshot.redstonePreview`.
+- Codegen: `block/<Name>Block.java` per preset — lever extends `LeverBlock`
+  overriding `ownSignal`/`getSignal`/`getDirectSignal` to configured power;
+  button extends `ButtonBlock(BlockSetType.DEFAULT_WOOD, ticks, properties)`
+  with configurable pulse and power; lamp extends `Block` with `lit`
+  property, custom `THRESHOLD` using `level.getBestNeighborSignal(pos) >=
+  THRESHOLD`, placement lit state and 4-tick turn-off scheduling; observer
+  extends `ObserverBlock` overriding signal to configured power toward the
+  back (`DirectionalBlock.FACING`); `registry/ModRedstoneBlocks.java`
+  registers blocks with `pushReaction(NORMAL/BLOCK)`, lamp `.lightLevel`
+  from `LIT`, `Blockia redstone:` summary log, main initializer call,
+  `BlockItem`s in `ModItems.java`, cube block/item models, blockstates with
+  full variant maps (lever/button 24, lamp lit true/false, observer 12),
+  16×16 textures, self-drop loot tables, lang `block.<mod>.<id>`; golden
+  `golden/redstone-mod` (based on machine fixture so comparator remains
+  covered).
+- `boot.rs` redstone harness: places fixture lever + lamp, asserts lamp
+  `lit=false`, powers lever (`face=wall,facing=north,powered=true`), nudges
+  neighbor, asserts lamp `lit=true`, cuts lever power + waits tick, asserts
+  `lit=false` (`BootView.redstonesOk`); fixture `redstone_project()` builds
+  on `machine_project()` so the existing machine comparator off→on harness
+  is re-verified in the same boot (`machinesOk`).
+- `RedstonePanel.svelte` screen «قطعه‌های ردستون و سیم‌کشی»: preset create
+  form, preset select, power/threshold/pulse/side inputs with Persian exact
+  errors, comparator mode, piston toggle, behavior sentence, live signal
+  wire decay bar chart, comparator compare/subtract outputs, pixel swatch,
+  duplicate/delete + undo, export file list; `Preview3D` lit redstone
+  diorama with animated lever/lamp glow and `getRedstoneVisual()`;
+  `scripts/redstone-test.mjs` (`screenshots/redstone-metrics.json` ok:true
+  all checks incl. 0..15 rejects, preview math, undo, create/duplicate
+  reject, export Java/assets, 3D telemetry, UI) and
+  `scripts/redstone-boot-test.mjs` (`boot-logs/stage44-redstone-boot.json`/
+  `.log`); screenshots `stage44-redstone-1280x800.png`,
+  `stage44-redstone-1024x640.png` in `screenshots/visual-report.json`.

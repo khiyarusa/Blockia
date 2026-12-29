@@ -677,6 +677,16 @@ pub fn tool_definitions() -> Value {
         ("create_crop", "CreateCrop", "Create a crop node."),
         ("create_fluid", "CreateFluid", "Create a fluid node."),
         ("create_machine", "CreateMachine", "Create a machine node."),
+        (
+            "create_redstone",
+            "CreateRedstone",
+            "Create a redstone component.",
+        ),
+        (
+            "set_redstone_field",
+            "SetRedstoneField",
+            "Update a redstone component field.",
+        ),
         ("create_mob", "CreateMob", "Create a mob node."),
         ("create_biome", "CreateBiome", "Create a biome node."),
         (
@@ -822,6 +832,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::Sound(_) => "sounds",
         Node::GuiScreen(_) => "guis",
         Node::Machine(_) => "machines",
+        Node::Redstone(_) => "redstone",
         Node::Crop(_) => "crops",
         Node::Fluid(_) => "fluids",
         Node::Command(_) => "commands",
@@ -856,6 +867,7 @@ fn describe_node(node: &Node) -> String {
         Node::Sound(s) => format!("sound:{}", s.id),
         Node::GuiScreen(g) => format!("gui:{}", g.id),
         Node::Machine(m) => format!("machine:{}", m.id),
+        Node::Redstone(r) => format!("redstone:{}", r.id),
         Node::Crop(c) => format!("crop:{}", c.id),
         Node::Fluid(f) => format!("fluid:{}", f.id),
         Node::Command(c) => format!("command:{}", c.id),
@@ -2427,6 +2439,13 @@ fn project_context(bridge: &Bridge) -> String {
                 "processes": m.processes.len(), "redstoneMode": m.redstone_mode,
                 "comparator": m.comparator, "persistence": m.persistence, "guiRef": m.gui_ref
             }),
+            Node::Redstone(r) => json!({
+                "kind": "redstone", "uuid": r.uuid, "id": r.id, "nameFa": r.name_fa,
+                "preset": r.preset, "power": r.power, "pulseTicks": r.pulse_ticks,
+                "threshold": r.threshold, "sideStrength": r.side_strength,
+                "comparatorMode": r.comparator_mode, "pistonMovable": r.piston_movable,
+                "behaviorSentence": r.behavior_sentence
+            }),
             Node::Crop(c) => json!({
                 "kind": "crop", "uuid": c.uuid, "id": c.id, "nameFa": c.name_fa,
                 "stages": c.stages, "growthSpeed": c.growth_speed,
@@ -2507,6 +2526,8 @@ pub fn parse_tool_call(name: &str, arguments: &str) -> Result<AgentTool, String>
         ("create_crop", "CreateCrop"),
         ("create_fluid", "CreateFluid"),
         ("create_machine", "CreateMachine"),
+        ("create_redstone", "CreateRedstone"),
+        ("set_redstone_field", "SetRedstoneField"),
         ("create_mob", "CreateMob"),
         ("create_biome", "CreateBiome"),
         ("create_feature", "CreateFeature"),

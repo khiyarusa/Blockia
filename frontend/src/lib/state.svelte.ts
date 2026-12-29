@@ -25,6 +25,7 @@ export type ScreenName =
   | 'sounds'
   | 'guis'
   | 'machines'
+  | 'redstone'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -120,6 +121,7 @@ class AppStore {
           'sounds',
           'guis',
           'machines',
+          'redstone',
           'crops',
           'fluids',
           'commands',

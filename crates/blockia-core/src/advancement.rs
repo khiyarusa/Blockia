@@ -18,6 +18,7 @@ pub fn project_item_ids(project: &ModProject) -> Vec<String> {
             Node::Item(item) => ids.push(item.id.clone()),
             Node::Block(block) => ids.push(block.id.clone()),
             Node::Machine(machine) => ids.push(machine.id.clone()),
+            Node::Redstone(redstone) => ids.push(redstone.id.clone()),
             _ => {}
         }
     }

@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "rejectsOk": true,
+  "previewEditOk": true,
+  "undoOk": true,
+  "sentenceOk": true,
+  "presetOk": true,
+  "createOk": true,
+  "deleteUndoOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "uiOk": true,
+  "lampUiOk": true,
+  "preview3d": {
+    "active": true,
+    "preset": "lever",
+    "power": 15,
+    "threshold": 0,
+    "lit": true,
+    "parts": 10,
+    "wires": 5
+  },
+  "machineComparatorSourcePresent": true
+}

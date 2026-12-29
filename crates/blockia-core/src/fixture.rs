@@ -2465,3 +2465,64 @@ pub fn standalone_project() -> ModProject {
         .insert(stolen.uuid.clone(), Node::Texture(stolen));
     project
 }
+
+pub fn fixed_redstone_lever_uuid() -> String {
+    "c4400001-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_redstone_lamp_uuid() -> String {
+    "c4400002-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_redstone_button_uuid() -> String {
+    "c4400003-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_redstone_observer_uuid() -> String {
+    "c4400004-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 44 fixture: slice + machine (comparator re-verification) + lever,
+/// lamp, button and observer redstone presets.
+pub fn redstone_project() -> ModProject {
+    use crate::ir::RedstonePreset;
+    let mut project = machine_project();
+    let lever = crate::redstone::default_redstone(
+        fixed_redstone_lever_uuid(),
+        "firecraft:ember_lever".to_string(),
+        "اهرم اخگر".to_string(),
+        "Ember Lever".to_string(),
+        RedstonePreset::Lever,
+    );
+    project
+        .nodes
+        .insert(lever.uuid.clone(), Node::Redstone(lever));
+    let lamp = crate::redstone::default_redstone(
+        fixed_redstone_lamp_uuid(),
+        "firecraft:ember_lamp".to_string(),
+        "چراغ اخگر".to_string(),
+        "Ember Lamp".to_string(),
+        RedstonePreset::Lamp,
+    );
+    project
+        .nodes
+        .insert(lamp.uuid.clone(), Node::Redstone(lamp));
+    let button = crate::redstone::default_redstone(
+        fixed_redstone_button_uuid(),
+        "firecraft:ember_button".to_string(),
+        "دکمهٔ اخگر".to_string(),
+        "Ember Button".to_string(),
+        RedstonePreset::Button,
+    );
+    project
+        .nodes
+        .insert(button.uuid.clone(), Node::Redstone(button));
+    let observer = crate::redstone::default_redstone(
+        fixed_redstone_observer_uuid(),
+        "firecraft:ember_observer".to_string(),
+        "ناظر اخگر".to_string(),
+        "Ember Observer".to_string(),
+        RedstonePreset::Observer,
+    );
+    project
+        .nodes
+        .insert(observer.uuid.clone(), Node::Redstone(observer));
+    project
+}

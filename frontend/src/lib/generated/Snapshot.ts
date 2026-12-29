@@ -19,6 +19,7 @@ import type { LangReport } from "./LangReport";
 import type { MachinePreview } from "./MachinePreview";
 import type { ModProject } from "./ModProject";
 import type { ParticlePreview } from "./ParticlePreview";
+import type { RedstonePreview } from "./RedstonePreview";
 import type { SoundPreview } from "./SoundPreview";
 import type { SpawnPreview } from "./SpawnPreview";
 import type { StandaloneView } from "./StandaloneView";
@@ -85,6 +86,10 @@ guiPreview: { [key in string]: GuiPreview },
  * Derived machine slot/process/texture preview per machine uuid (view only).
  */
 machinePreview: { [key in string]: MachinePreview }, 
+/**
+ * Derived redstone wiring/comparator/texture preview per redstone uuid (view only).
+ */
+redstonePreview: { [key in string]: RedstonePreview }, 
 /**
  * Derived crop stage textures/blockstate/loot preview per crop uuid (view only).
  */

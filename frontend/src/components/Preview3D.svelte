@@ -51,6 +51,16 @@
   let machinePreset = 'furnace';
   let machineSlotCount = 0;
   let machineProcesses = 0;
+  let redstoneActive = false;
+  let redstoneGroup: THREE.Group | null = null;
+  let redstonePreset = 'lever';
+  let redstonePower = 0;
+  let redstoneThreshold = 0;
+  let redstoneLit = false;
+  let redstoneParts = 0;
+  let redstoneLampMat: THREE.MeshStandardMaterial | null = null;
+  let redstoneLeverArm: THREE.Mesh | null = null;
+  let redstoneWireMeshes: THREE.Mesh[] = [];
   let cropActive = false;
   let cropGroup: THREE.Group | null = null;
   let cropStems: THREE.Mesh[] = [];
@@ -309,6 +319,16 @@
     machinePreset = 'furnace';
     machineSlotCount = 0;
     machineProcesses = 0;
+    redstoneActive = false;
+    redstoneGroup = null;
+    redstonePreset = 'lever';
+    redstonePower = 0;
+    redstoneThreshold = 0;
+    redstoneLit = false;
+    redstoneParts = 0;
+    redstoneLampMat = null;
+    redstoneLeverArm = null;
+    redstoneWireMeshes = [];
     cropActive = false;
     cropGroup = null;
     cropStems = [];
@@ -755,6 +775,99 @@
     machineSlotCount = machine.slotCount;
     machineProcesses = machine.processes.length;
     group.position.y = 0.05;
+    return group;
+  }
+
+  function buildRedstoneVisual(node: Extract<Node, { kind: 'redstone' }>): THREE.Group {
+    const group = new THREE.Group();
+    const preset = node.preset;
+    const lit = preset === 'lamp'
+      ? node.threshold <= 0 || node.power >= node.threshold || node.power > 0
+      : node.power > 0;
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 0.12, 1.05),
+      new THREE.MeshStandardMaterial({ color: 0x2b211a, roughness: 0.8, metalness: 0.15 })
+    );
+    board.position.y = 0.08;
+    board.receiveShadow = true;
+    group.add(board);
+
+    const wireMatOn = new THREE.MeshStandardMaterial({
+      color: 0xff7a4a,
+      emissive: 0xff4a22,
+      emissiveIntensity: lit ? 0.9 : 0.12,
+      roughness: 0.4
+    });
+    redstoneWireMeshes = [];
+    for (let i = 0; i < 5; i += 1) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.08), wireMatOn.clone());
+      seg.position.set(-0.55 + i * 0.24, 0.16, -0.22);
+      if (i < Math.ceil((node.power / 15) * 5)) seg.material = wireMatOn;
+      else {
+        seg.material = new THREE.MeshStandardMaterial({ color: 0x4a3a32, roughness: 0.7 });
+      }
+      group.add(seg);
+      redstoneWireMeshes.push(seg);
+    }
+
+    const baseColor = preset === 'lamp' ? 0x4a3a2e : preset === 'observer' ? 0x3c4048 : 0x6c5b4a;
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.62, 0.58),
+      new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.55, metalness: 0.35 })
+    );
+    body.position.set(-0.48, 0.5, 0.12);
+    body.castShadow = true;
+    group.add(body);
+
+    if (preset === 'lamp' || preset === 'lever' || preset === 'button') {
+      const isLamp = preset === 'lamp';
+      const lampMat = new THREE.MeshStandardMaterial({
+        color: isLamp ? 0xffc866 : preset === 'button' ? 0xc4463c : 0xe4d3a4,
+        emissive: isLamp ? 0xff9c2a : 0x000000,
+        emissiveIntensity: isLamp ? (lit ? 1.6 : 0.25) : 0.0,
+        roughness: 0.35,
+        metalness: isLamp ? 0.05 : 0.2
+      });
+      if (isLamp) redstoneLampMat = lampMat;
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.6), lampMat);
+      core.position.set(0.56, 0.52, 0.12);
+      core.castShadow = true;
+      group.add(core);
+      if (!isLamp) {
+        const arm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.42, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0xcbb894, roughness: 0.45, metalness: 0.3 })
+        );
+        arm.position.set(0.56, 0.72, 0.34);
+        arm.rotation.x = lit ? -0.62 : 0.55;
+        group.add(arm);
+        redstoneLeverArm = arm;
+      }
+    } else {
+      const eye = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.26, 0.06),
+        new THREE.MeshStandardMaterial({
+          color: 0xb42622,
+          emissive: 0x8c1c18,
+          emissiveIntensity: lit ? 0.8 : 0.15,
+          roughness: 0.35
+        })
+      );
+      eye.position.set(0.56, 0.56, 0.42);
+      group.add(eye);
+    }
+    const glow = new THREE.PointLight(0xff7a3c, lit ? 1.2 : 0.25, 3.2);
+    glow.position.set(0.56, 0.85, 0.55);
+    group.add(glow);
+
+    redstoneActive = true;
+    redstoneGroup = group;
+    redstonePreset = preset;
+    redstonePower = node.power;
+    redstoneThreshold = node.threshold;
+    redstoneLit = lit;
+    redstoneParts = group.children.length;
+    group.position.y = 0.1;
     return group;
   }
 
@@ -1608,6 +1721,17 @@
       return;
     }
 
+    if (node.kind === 'redstone') {
+      const visual = buildRedstoneVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = node.preset === 'lamp' ? 1.45 : 1.1;
+        accentLight.color.set(node.preset === 'observer' ? '#ff6b5a' : '#ffb454');
+      }
+      return;
+    }
+
     if (node.kind === 'crop') {
       const visual = buildCropVisual(node);
       mesh = visual;
@@ -2222,6 +2346,15 @@
         slotCount: machineSlotCount,
         processes: machineProcesses
       }),
+      getRedstoneVisual: () => ({
+        active: redstoneActive,
+        preset: redstonePreset,
+        power: redstonePower,
+        threshold: redstoneThreshold,
+        lit: redstoneLit,
+        parts: redstoneParts,
+        wires: redstoneWireMeshes.length
+      }),
       getCropVisual: () => ({
         active: cropActive,
         stages: cropStages,
@@ -2521,6 +2654,20 @@
         machineGroup.rotation.y = Math.sin(elapsed * 0.6) * 0.14;
         for (const child of machineGroup.children) {
           if (child.userData.spin) child.rotation.z = elapsed * 1.4;
+        }
+      }
+      if (redstoneActive && redstoneGroup) {
+        redstoneGroup.position.y = 0.1 + Math.sin(elapsed * 1.7) * 0.025;
+        redstoneGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.16;
+        if (redstoneLampMat) {
+          redstoneLampMat.emissiveIntensity = redstoneLit
+            ? 1.45 + Math.sin(elapsed * 4.2) * 0.18
+            : 0.22;
+        }
+        if (redstoneLeverArm) {
+          redstoneLeverArm.rotation.x = redstoneLit
+            ? -0.62 + Math.sin(elapsed * 2.2) * 0.05
+            : 0.55 + Math.sin(elapsed * 2.2) * 0.04;
         }
       }
       if (cropActive && cropGroup) {
