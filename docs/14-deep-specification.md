@@ -1539,3 +1539,37 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   audit UI lists all tool calls including blocked one); screenshots
   `stage40-agent-audit-1280x800.png`, `stage40-agent-audit-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 41 — agent compile-boot-fix loop
+
+- `AgentFixLoopView` on `AgentView` (active, iteration/maxIterations,
+  spendCents/maxSpendCents, phase/phaseLabelFa, stopReason, success,
+  summaryFa, lastLogLines) with `POST /api/agent/fix-loop`
+  (`AgentFixLoopRequest` prompt/maxIterations/maxSpendCents/exportDir/
+  timeoutSecs and `AgentFixLoopResponse`), defaults 3 iterations and 60
+  cents, clamped bounds 1–6 iterations and 0.01–10000 cents; `fixture::
+  fix_loop_project` seeds a real missing-semicolon `custom/EmberHelper.java`
+  for the broken-mod gate.
+- `Bridge::run_agent_fix_loop` orchestrates export → Gradle build → real
+  headless Fabric boot test (`fix_boot_passed` requires state passed + done +
+  modLoaded + registriesOk + recipeOk + cleanShutdown, never compile alone)
+  → log slice selection (`fix_tail_nonempty`, fallback to validation/build
+  failure text) → provider-proposed diff-gated `write_direct_java` fix
+  transaction through the shared bus as `Actor::Agent` with `دستیار: …`
+  history label and per-tool audit log → retry. Non-`write_direct_java`
+  provider tools go through the same confirmation gates; destructive fixes
+  stop pending `/api/agent/confirm`. Iteration and spend caps stop with
+  human Persian summaries including exact last log lines; provider errors
+  and instant stop are recorded.
+- `AgentPanel.svelte` «حلقهٔ ساخت، تست و رفع خطا» card shows iteration and
+  spend bounds, phase, summary, log slice and a run button (`data-testid`
+  `agent-fix-loop*`); `scripts/agent-loop-test.mjs` (boot-test job) runs
+  the seeded broken fixture with a mock provider: iteration 1 fails real
+  validation/build, provider returns diff-gated fix, iteration 2 builds and
+  passes real Fabric boot assertions, exported custom source is fixed, audit
+  and agent history record the fix; max-iteration bound stops after exactly
+  2 iterations with Persian summary + exact log line; spend cap stops with
+  Persian cost summary (`screenshots/agent-loop-metrics.json`,
+  `boot-logs/stage41-agent-loop-boot.json`/`.log`); screenshots
+  `stage41-agent-loop-1280x800.png`, `stage41-agent-loop-1024x640.png` in
+  `screenshots/visual-report.json`.

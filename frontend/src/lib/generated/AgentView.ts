@@ -2,6 +2,7 @@
 import type { AgentChecklistItem } from "./AgentChecklistItem";
 import type { AgentCursor } from "./AgentCursor";
 import type { AgentProposal } from "./AgentProposal";
+import type { AgentFixLoopView } from "./AgentFixLoopView";
 import type { AgentToolLog } from "./AgentToolLog";
 
-export type AgentView = { available: boolean, keyPresent: boolean, keyringOk: boolean, running: boolean, sessionCostCents: number, costCapCents: number, model: string, endpointHost: string, checklist: Array<AgentChecklistItem>, cursor: AgentCursor | null, message: string, lastError: string | null, toolLog: Array<AgentToolLog>, pendingProposal: AgentProposal | null, };
+export type AgentView = { available: boolean, keyPresent: boolean, keyringOk: boolean, running: boolean, sessionCostCents: number, costCapCents: number, model: string, endpointHost: string, checklist: Array<AgentChecklistItem>, cursor: AgentCursor | null, message: string, lastError: string | null, toolLog: Array<AgentToolLog>, pendingProposal: AgentProposal | null, fixLoop: AgentFixLoopView, };

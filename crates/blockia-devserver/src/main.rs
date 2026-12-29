@@ -79,6 +79,7 @@ fn main() {
     let mut dimension_demo = false;
     let mut config_demo = false;
     let mut java_demo = false;
+    let mut fix_loop_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -177,6 +178,9 @@ fn main() {
             "--java-demo" => {
                 java_demo = true;
             }
+            "--fix-loop-demo" => {
+                fix_loop_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -189,7 +193,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if java_demo {
+    let mut bridge = if fix_loop_demo {
+        Bridge::new_fix_loop_demo()
+    } else if java_demo {
         Bridge::new_java_demo()
     } else if config_demo {
         Bridge::new_config_demo()

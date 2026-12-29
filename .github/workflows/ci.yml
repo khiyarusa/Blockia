@@ -163,6 +163,7 @@ jobs:
           node scripts/dimension-boot-test.mjs
           node scripts/config-boot-test.mjs
           node scripts/java-boot-test.mjs
+          node scripts/agent-loop-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -232,6 +233,8 @@ jobs:
             boot-logs/stage38-config-client.json
             boot-logs/stage39-java-boot.log
             boot-logs/stage39-java-boot.json
+            boot-logs/stage41-agent-loop.log
+            boot-logs/stage41-agent-loop-boot.json
 
   visual:
     runs-on: ubuntu-latest

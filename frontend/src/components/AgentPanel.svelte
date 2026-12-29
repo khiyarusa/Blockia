@@ -6,7 +6,7 @@
   let prompt = $state('بلوک اخگر رو روشن‌تر کن');
   let showKey = $state(false);
   let showLog = $state(true);
-  let busy = $state<'' | 'run' | 'demo' | 'key' | 'confirm'>('');
+  let busy = $state<'' | 'run' | 'demo' | 'key' | 'confirm' | 'loop'>('');
   let baseUrl = $state('https://api.openai.com/v1/chat/completions');
   let model = $state('DeepSeek V4.1 Flash 1214 (free)');
   let apiKey = $state('');
@@ -17,6 +17,7 @@
   const toolLog = $derived(agent?.toolLog ?? []);
   const pending = $derived(agent?.pendingProposal ?? null);
   const running = $derived(agent?.running ?? false);
+  const fixLoop = $derived(agent?.fixLoop ?? null);
 
   function fa(n: number): string {
     return n.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
@@ -56,6 +57,32 @@
     } catch (err) {
       app.handleFocus(await api.snapshot());
       app.notify('error', 'ارتباط با دستیار قطع شد.', String(err));
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function runFixLoop() {
+    if (busy || running) return;
+    if (!agent?.keyPresent) {
+      app.notify('info', 'برای حلقهٔ رفع خطا اول کلید API خودت رو توی بخش کلید بذار.');
+      showKey = true;
+      return;
+    }
+    busy = 'loop';
+    try {
+      const res = await api.agentFixLoop({
+        prompt: prompt.trim() || null,
+        maxIterations: 3,
+        maxSpendCents: 60,
+        exportDir: null,
+        timeoutSecs: 240
+      });
+      app.handleFocus(res.snapshot);
+      app.notify(res.ok ? 'ok' : 'error', res.messageFa);
+    } catch (err) {
+      app.handleFocus(await api.snapshot());
+      app.notify('error', 'حلقهٔ رفع خطا شروع نشد.', String(err));
     } finally {
       busy = '';
     }
@@ -218,6 +245,51 @@
         اجرای نمونه بدون کلید هم کار می‌کنه و همون مسیر ابزارها و تاریخچهٔ دستیار رو نشون می‌ده.
       </p>
     </div>
+
+    {#if fixLoop}
+      <div class="list-card" data-testid="agent-fix-loop">
+        <div class="card-head">
+          <span class="card-title"><Icon name="wrench" size={13} /> حلقهٔ ساخت، تست و رفع خطا</span>
+          <span class="faint">{fixLoop.success ? 'پاس شد' : fixLoop.active ? 'در حال اجرا' : 'آماده'}</span>
+        </div>
+        <div class="meta-grid">
+          <div>
+            <span class="tiny-label">دورها</span>
+            <span class="value" data-testid="agent-fix-loop-bounds">{fa(fixLoop.iteration)} از {fa(fixLoop.maxIterations)} دور</span>
+          </div>
+          <div>
+            <span class="tiny-label">سقف هزینهٔ این کار</span>
+            <span class="value"><span class="ltr mono">{fa(fixLoop.spendCents)} / {fa(fixLoop.maxSpendCents)} سنت</span></span>
+          </div>
+        </div>
+        <p class="hint">{fixLoop.phaseLabelFa}</p>
+        <p class="hint">
+          اول خروجی و jar ساخته می‌شه، بعد سرور واقعی Fabric بالا میاد و همهٔ بررسی‌ها چک می‌شن؛ اگه خطا بود دستیار فقط از روی لاگ اصلاح پیشنهاد می‌ده و دوباره تست می‌گیره. موفقیت فقط با پاس شدن تست واقعی سرور قبول می‌شه.
+        </p>
+        {#if fixLoop.summaryFa}
+          <p class="summary" data-testid="agent-fix-loop-summary">{fixLoop.summaryFa}</p>
+        {/if}
+        {#if fixLoop.lastLogLines.length > 0}
+          <pre class="ltr mono hint" data-testid="agent-fix-loop-log">{fixLoop.lastLogLines.slice(-8).join('\n')}</pre>
+        {/if}
+        <div class="row wrap">
+          <button
+            class="btn primary small"
+            onclick={runFixLoop}
+            disabled={busy !== '' || running || !agent.keyPresent}
+            data-testid="agent-fix-loop-run"
+          >
+            {#if busy === 'loop'}
+              <span class="spin tiny"></span>
+              در حال ساخت و تست…
+            {:else}
+              <Icon name="wrench" size={13} />
+              بساز، تست کن و خطا رو درست کن
+            {/if}
+          </button>
+        </div>
+      </div>
+    {/if}
 
     {#if pending}
       <div class="confirm-card" data-testid="agent-confirm-card">

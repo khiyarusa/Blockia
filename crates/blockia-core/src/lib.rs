@@ -149,6 +149,8 @@ mod tests {
         api::ExportResponse::export_all(&cfg).expect("export ExportResponse");
         api::AgentRunRequest::export_all(&cfg).expect("export AgentRunRequest");
         api::AgentRunResponse::export_all(&cfg).expect("export AgentRunResponse");
+        api::AgentFixLoopRequest::export_all(&cfg).expect("export AgentFixLoopRequest");
+        api::AgentFixLoopResponse::export_all(&cfg).expect("export AgentFixLoopResponse");
         api::AgentKeyRequest::export_all(&cfg).expect("export AgentKeyRequest");
         api::AgentKeyResponse::export_all(&cfg).expect("export AgentKeyResponse");
         api::SimpleResponse::export_all(&cfg).expect("export SimpleResponse");

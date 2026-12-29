@@ -1875,6 +1875,20 @@ pub fn direct_java_project() -> ModProject {
     project
 }
 
+/// Stage 41 fixture: one direct Java helper seeded with a missing semicolon so
+/// the compile-boot-fix loop must detect the real Gradle/javac failure, apply
+/// a diff-gated fix and then pass the real Fabric boot assertions.
+pub fn fix_loop_project() -> ModProject {
+    let mut project = direct_java_project();
+    let uuid = fixed_direct_java_uuid();
+    if let Some(crate::ir::Node::DirectJava(f)) = project.nodes.get_mut(&uuid) {
+        f.source = f
+            .source
+            .replace("return \"EmberHelper\";", "return \"EmberHelper\"");
+    }
+    project
+}
+
 pub fn fixed_machine_uuid() -> String {
     "c3333333-3333-4333-8333-333333333333".to_string()
 }

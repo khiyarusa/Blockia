@@ -1313,6 +1313,33 @@ impl Bridge {
                 let resp = self.run_agent_demo();
                 run_response(resp.0, resp.1, self)
             }
+            "/api/agent/fix-loop" => {
+                let req: AgentFixLoopRequest = match serde_json::from_str(body) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        let msg = format!("درخواست حلقهٔ رفع خطا خراب بود: {e}");
+                        return (
+                            400,
+                            serde_json::to_value(AgentFixLoopResponse {
+                                ok: false,
+                                message_fa: msg,
+                                snapshot: self.snapshot(),
+                            })
+                            .unwrap(),
+                        );
+                    }
+                };
+                let resp = self.run_agent_fix_loop(req);
+                (
+                    200,
+                    serde_json::to_value(AgentFixLoopResponse {
+                        ok: resp.0,
+                        message_fa: resp.1,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                )
+            }
             "/api/agent/stop" => {
                 self.agent_stop.store(true, Ordering::SeqCst);
                 self.agent.running = false;
@@ -1826,6 +1853,468 @@ impl Bridge {
         self.agent.message = final_message.clone();
         (ok, final_message)
     }
+
+    /// Stage 41: export -> Gradle build -> real Fabric boot test -> Persian
+    /// log slice -> provider-proposed fix transaction -> retry, with explicit
+    /// max iterations and max task spend. Success is only when the real boot
+    /// assertions pass, never from compile alone.
+    pub fn run_agent_fix_loop(&mut self, req: AgentFixLoopRequest) -> (bool, String) {
+        self.agent_stop.store(false, Ordering::SeqCst);
+        let max_iterations = req.max_iterations.unwrap_or(3).clamp(1, 6);
+        let max_spend = req.max_spend_cents.unwrap_or(60.0).clamp(0.01, 10_000.0);
+        self.agent.fix_loop = AgentFixLoopView {
+            active: true,
+            iteration: 0,
+            max_iterations,
+            spend_cents: 0.0,
+            max_spend_cents: max_spend,
+            phase: "prepare".to_string(),
+            phase_label_fa: "آماده‌سازی حلقهٔ ساخت و تست".to_string(),
+            stop_reason: String::new(),
+            success: false,
+            summary_fa: "شروع کردم: خروجی، ساخت jar، تست سرور واقعی و بعد اصلاح خطا.".to_string(),
+            last_log_lines: Vec::new(),
+        };
+        if self.agent.running {
+            let msg = "دستیار همین الان داره کار می‌کنه.".to_string();
+            self.agent.fix_loop.active = false;
+            self.agent.fix_loop.summary_fa = msg.clone();
+            return (false, msg);
+        }
+        if !self.agent.key_present || !self.agent.keyring_ok {
+            let msg = "برای حلقهٔ رفع خطا اول کلید API خودت رو توی بخش کلید بذار.".to_string();
+            self.agent.fix_loop.active = false;
+            self.agent.fix_loop.phase = "stopped".to_string();
+            self.agent.fix_loop.stop_reason = "no_key".to_string();
+            self.agent.fix_loop.summary_fa = msg.clone();
+            self.agent.message = msg.clone();
+            return (false, msg);
+        }
+        self.agent.running = true;
+        self.agent.checklist.clear();
+        self.agent.pending_proposal = None;
+        self.agent.last_error = None;
+        self.boot = BootView::default();
+        let start_spend = self.agent.session_cost_cents;
+        let dir = req
+            .export_dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.default_export_dir());
+        let timeout = req.timeout_secs.unwrap_or(240);
+        let prompt_hint = req.prompt.clone().unwrap_or_default();
+        let mut last_log: Vec<String> = Vec::new();
+        let mut ok = false;
+        let mut stop_reason = "";
+        let mut final_msg = String::new();
+        for iteration in 1..=max_iterations {
+            if self.agent_stop.load(Ordering::SeqCst) {
+                stop_reason = "stopped";
+                final_msg = format!("حلقه رو متوقف کردم؛ لاگ آخر:\n{}", last_log.join("\n"));
+                break;
+            }
+            let spend = (self.agent.session_cost_cents - start_spend).max(0.0);
+            self.agent.fix_loop.spend_cents = spend;
+            if spend >= max_spend {
+                stop_reason = "cost";
+                final_msg = format!(
+                    "سقف هزینهٔ حلقه ({:.2} سنت) پر شد و برای جلوگیری از خرج بیشتر وایستادم. لاگ آخر:\n{}",
+                    max_spend,
+                    last_log.join("\n")
+                );
+                break;
+            }
+            self.agent.fix_loop.iteration = iteration;
+            self.agent.checklist.push(AgentChecklistItem {
+                id: format!("fix-{iteration}-build"),
+                label_fa: format!(
+                    "دور {}: خروجی و ساخت jar",
+                    crate::export::to_fa_digits(iteration)
+                ),
+                done: false,
+                active: true,
+            });
+            self.agent.fix_loop.phase = "build".to_string();
+            self.agent.fix_loop.phase_label_fa = format!(
+                "دور {}: ساخت jar با Gradle",
+                crate::export::to_fa_digits(iteration)
+            );
+            let export_payload = json!({
+                "dir": dir.to_string_lossy(),
+                "build": true,
+                "confirmOverwrite": true
+            })
+            .to_string();
+            let (_, export_value) = self.handle_export(&export_payload);
+            let build_ok = export_value
+                .get("ok")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let build_msg = export_value
+                .get("messageFa")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if let Some(item) = self.agent.checklist.last_mut() {
+                item.done = build_ok;
+                item.active = false;
+            }
+            let failure;
+            if build_ok {
+                self.agent.checklist.push(AgentChecklistItem {
+                    id: format!("fix-{iteration}-boot"),
+                    label_fa: "تست واقعی سرور Fabric".to_string(),
+                    done: false,
+                    active: true,
+                });
+                self.agent.fix_loop.phase = "boot".to_string();
+                self.agent.fix_loop.phase_label_fa =
+                    "دور تست واقعی سرور Fabric با بررسی‌های اجباری".to_string();
+                let jar = self.export.jar_path.clone().map(PathBuf::from);
+                let project = self.bus.project().clone();
+                let view = crate::boot::run_boot_test(&project, &dir, jar.as_deref(), timeout);
+                let boot_ok = fix_boot_passed(&view);
+                let boot_msg = view.message_fa.clone();
+                let lines = view.log_lines.clone();
+                self.boot = view;
+                if let Some(item) = self.agent.checklist.last_mut() {
+                    item.done = boot_ok;
+                    item.active = false;
+                }
+                if boot_ok {
+                    ok = true;
+                    stop_reason = "success";
+                    final_msg =
+                        "درست شد: ساخت کامپایل شد و تست واقعی سرور Fabric با همهٔ بررسی‌ها پاس شد."
+                            .to_string();
+                    break;
+                }
+                last_log = fix_tail_nonempty(&lines, 12);
+                failure = format!("ساخت کامپایل شد ولی تست واقعی سرور پاس نشد: {boot_msg}");
+                if last_log.is_empty() {
+                    last_log = vec![failure.clone()];
+                }
+            } else {
+                let lines = self.export.log_tail.clone();
+                failure = format!("ساخت یا کامپایل شکست خورد: {build_msg}");
+                last_log = fix_tail_nonempty(&lines, 12);
+                if last_log.is_empty() {
+                    last_log = vec![failure.clone()];
+                }
+            }
+            self.agent.fix_loop.last_log_lines = last_log.clone();
+            if iteration == max_iterations {
+                stop_reason = "iterations";
+                final_msg = format!(
+                    "بعد از {} دور به سقف دورهای حلقه رسیدم و هنوز تست سرور پاس نشده. خطای آخر و لاگ:\n{}\n{}",
+                    crate::export::to_fa_digits(max_iterations),
+                    failure,
+                    last_log.join("\n")
+                );
+                break;
+            }
+            if self.agent_stop.load(Ordering::SeqCst) {
+                stop_reason = "stopped";
+                final_msg = format!("حلقه رو متوقف کردم؛ لاگ آخر:\n{}", last_log.join("\n"));
+                break;
+            }
+            self.agent.fix_loop.phase = "fix".to_string();
+            self.agent.fix_loop.phase_label_fa =
+                "دور اصلاح: پیشنهاد دستیار از روی لاگ خطا".to_string();
+            self.agent.checklist.push(AgentChecklistItem {
+                id: format!("fix-{iteration}-propose"),
+                label_fa: "پیشنهاد اصلاح از روی لاگ".to_string(),
+                done: false,
+                active: true,
+            });
+            match ask_provider_for_fix(self, &prompt_hint, &failure, &last_log) {
+                Ok(outcome) => {
+                    self.agent.session_cost_cents += outcome.tokens as f64 * 0.001;
+                    self.agent.fix_loop.spend_cents =
+                        (self.agent.session_cost_cents - start_spend).max(0.0);
+                    if let Some(tool) = outcome.tool {
+                        match apply_fix_tool(self, tool) {
+                            FixApply::Applied(detail) => {
+                                if let Some(item) = self.agent.checklist.last_mut() {
+                                    item.done = true;
+                                    item.active = false;
+                                }
+                                self.agent.last_error = None;
+                                let _ = detail;
+                            }
+                            FixApply::Confirm(summary) => {
+                                stop_reason = "confirm";
+                                final_msg = summary;
+                                break;
+                            }
+                            FixApply::Failed(err) => {
+                                if let Some(item) = self.agent.checklist.last_mut() {
+                                    item.active = false;
+                                }
+                                self.agent.last_error = Some(err);
+                            }
+                        }
+                    } else {
+                        if let Some(item) = self.agent.checklist.last_mut() {
+                            item.active = false;
+                        }
+                        let note = if outcome.text.trim().is_empty() {
+                            "پیشنهاد اصلاحی نداد.".to_string()
+                        } else {
+                            outcome.text.trim().to_string()
+                        };
+                        self.agent.last_error = Some(note);
+                    }
+                }
+                Err(err) => {
+                    if let Some(item) = self.agent.checklist.last_mut() {
+                        item.active = false;
+                    }
+                    self.agent.last_error = Some(err.clone());
+                    stop_reason = "provider";
+                    final_msg = format!(
+                        "ارتباط با سرویس هوش مصنوعی برای اصلاح برقرار نشد: {err}\nلاگ آخر:\n{}",
+                        last_log.join("\n")
+                    );
+                    break;
+                }
+            }
+            if self.agent.pending_proposal.is_some() {
+                stop_reason = "confirm";
+                final_msg = "برای یه تغییر حساس منتظر تأیید تو موندم.".to_string();
+                break;
+            }
+            self.agent.fix_loop.spend_cents =
+                (self.agent.session_cost_cents - start_spend).max(0.0);
+            if self.agent.fix_loop.spend_cents >= max_spend {
+                stop_reason = "cost";
+                final_msg = format!(
+                    "سقف هزینهٔ حلقه ({:.2} سنت) پر شد و برای جلوگیری از خرج بیشتر وایستادم. لاگ آخر:\n{}",
+                    max_spend,
+                    last_log.join("\n")
+                );
+                break;
+            }
+        }
+        if final_msg.is_empty() {
+            stop_reason = "iterations";
+            final_msg = format!("حلقه بدون موفقیت تموم شد؛ لاگ آخر:\n{}", last_log.join("\n"));
+        }
+        self.agent.running = false;
+        self.agent.fix_loop.active = false;
+        self.agent.fix_loop.spend_cents = (self.agent.session_cost_cents - start_spend).max(0.0);
+        self.agent.fix_loop.last_log_lines = last_log;
+        self.agent.fix_loop.success = ok;
+        self.agent.fix_loop.stop_reason = stop_reason.to_string();
+        self.agent.fix_loop.phase = if ok { "success" } else { "stopped" }.to_string();
+        self.agent.fix_loop.phase_label_fa = if ok {
+            "ساخته شد و تست سرور پاس شد".to_string()
+        } else {
+            match stop_reason {
+                "cost" => "سقف هزینه پر شد".to_string(),
+                "iterations" => "سقف دورها پر شد".to_string(),
+                "confirm" => "منتظر تأیید تو".to_string(),
+                "stopped" => "متوقف شد".to_string(),
+                _ => "درست نشد".to_string(),
+            }
+        };
+        self.agent.fix_loop.summary_fa = final_msg.clone();
+        self.agent.message = final_msg.clone();
+        (ok, final_msg)
+    }
+}
+
+enum FixApply {
+    Applied(String),
+    Confirm(String),
+    Failed(String),
+}
+
+struct FixProviderOutcome {
+    tool: Option<AgentTool>,
+    text: String,
+    tokens: u64,
+}
+
+fn fix_boot_passed(view: &BootView) -> bool {
+    view.state == "passed"
+        && view.done_seen
+        && view.mod_loaded
+        && view.registries_ok
+        && view.recipe_ok
+        && view.clean_shutdown
+}
+
+fn fix_tail_nonempty(lines: &[String], max: usize) -> Vec<String> {
+    let nonempty: Vec<&String> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
+    let src: Vec<String> = if nonempty.is_empty() {
+        lines.iter().cloned().collect()
+    } else {
+        nonempty.into_iter().cloned().collect()
+    };
+    let skip = src.len().saturating_sub(max);
+    src[skip..].to_vec()
+}
+
+fn apply_fix_tool(bridge: &mut Bridge, tool: AgentTool) -> FixApply {
+    if let AgentTool::WriteDirectJava {
+        uuid,
+        source,
+        base_source,
+    } = tool
+    {
+        let Some(node) = bridge.bus.project().direct_java(&uuid).cloned() else {
+            return FixApply::Failed("این فایل جاوا پیدا نشد.".to_string());
+        };
+        if base_source != node.source {
+            return FixApply::Failed(
+                "فایل جاوا از وقتی لاگ خونده شد عوض شده؛ پیشنهاد اصلاح قدیمی بود.".to_string(),
+            );
+        }
+        let a: std::collections::BTreeSet<&str> = node.source.lines().map(str::trim).collect();
+        let b: std::collections::BTreeSet<&str> = source.lines().map(str::trim).collect();
+        let added = b.difference(&a).count();
+        let removed = a.difference(&b).count();
+        let label = format!("رفع خطای ساخت/اجرا در {}", node.display_name());
+        match apply_commands(
+            bridge,
+            vec![Command::WriteDirectJava {
+                uuid,
+                source,
+                base_source,
+            }],
+            Some(label),
+        ) {
+            Ok(outcome) => {
+                bridge.agent.tool_log.push(AgentToolLog {
+                    tool: "write_direct_java".to_string(),
+                    label_fa: "نوشتن فایل جاوا".to_string(),
+                    ok: true,
+                    detail_fa: format!(
+                        "+{} / -{} خط: {}",
+                        crate::export::to_fa_digits(added),
+                        crate::export::to_fa_digits(removed),
+                        outcome.label_fa
+                    ),
+                });
+                if bridge.agent.tool_log.len() > 40 {
+                    let excess = bridge.agent.tool_log.len() - 40;
+                    bridge.agent.tool_log.drain(0..excess);
+                }
+                FixApply::Applied(outcome.label_fa)
+            }
+            Err(e) => {
+                bridge.agent.tool_log.push(AgentToolLog {
+                    tool: "write_direct_java".to_string(),
+                    label_fa: "نوشتن فایل جاوا".to_string(),
+                    ok: false,
+                    detail_fa: e.message_fa.clone(),
+                });
+                FixApply::Failed(e.message_fa)
+            }
+        }
+    } else {
+        let result = execute_agent_tool(bridge, tool);
+        if result.requires_confirmation {
+            FixApply::Confirm(result.summary_fa)
+        } else if result.ok {
+            FixApply::Applied(result.summary_fa)
+        } else {
+            FixApply::Failed(result.summary_fa)
+        }
+    }
+}
+
+fn ask_provider_for_fix(
+    bridge: &mut Bridge,
+    prompt_hint: &str,
+    failure: &str,
+    log_tail: &[String],
+) -> Result<FixProviderOutcome, String> {
+    let key = bridge
+        .agent_keyring
+        .get()
+        .map_err(|e| format!("keyring: {e}"))?
+        .ok_or_else(|| "کلید API توی کیف کلید پیدا نشد.".to_string())?;
+    let java_nodes: Vec<Value> = bridge
+        .bus
+        .project()
+        .direct_javas()
+        .into_iter()
+        .map(|f| {
+            json!({
+                "uuid": f.uuid,
+                "className": f.class_name,
+                "packageName": f.package_name,
+                "source": f.source
+            })
+        })
+        .collect();
+    let system = "تو دستیار درون‌برنامه‌ای بلاکیا هستی. ساخت یا تست سرور شکست خورده. فقط با ابزار تایپ‌دار اصلاح کن؛ برای فایل‌های custom/ از write_direct_java با baseSource دقیق استفاده کن. تغییر حذف یا تغییر شناسه نباید بدون تأیید انجام بشه. جواب فارسی و کوتاه باشه.";
+    let user = format!(
+        "درخواست کاربر: {prompt_hint}\n\nخطا:\n{failure}\n\nلاگ آخر:\n{}\n\nCURRENT_JAVA_JSON:\n{}\n\nوضعیت پروژه:\n{}",
+        log_tail.join("\n"),
+        serde_json::to_string(&java_nodes).unwrap_or_else(|_| "[]".to_string()),
+        project_context(bridge)
+    );
+    let body = json!({
+        "model": bridge.agent.model,
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": user }
+        ],
+        "tools": tool_definitions(),
+        "tool_choice": "auto",
+        "temperature": 0.2
+    });
+    let response = curl_chat(
+        &bridge.agent_base_url,
+        &key,
+        &body.to_string(),
+        &bridge.agent_stop,
+    )?;
+    let parsed: Value =
+        serde_json::from_str(&response).map_err(|e| format!("جواب سرویس خراب بود: {e}"))?;
+    let tokens = parsed
+        .pointer("/usage/total_tokens")
+        .and_then(|t| t.as_u64())
+        .unwrap_or(0);
+    let Some(choice) = parsed
+        .get("choices")
+        .and_then(|c| c.as_array())
+        .and_then(|c| c.first())
+        .and_then(|c| c.get("message"))
+    else {
+        return Err("جواب سرویس شکل درستی نداشت.".to_string());
+    };
+    let text = choice
+        .get("content")
+        .and_then(|c| c.as_str())
+        .unwrap_or("")
+        .to_string();
+    let mut tool = None;
+    if let Some(calls) = choice.get("tool_calls").and_then(|c| c.as_array()) {
+        for call in calls {
+            let fname = call
+                .pointer("/function/name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let args_text = call
+                .pointer("/function/arguments")
+                .and_then(|v| v.as_str())
+                .unwrap_or("{}");
+            match parse_tool_call(fname, args_text) {
+                Ok(t) => {
+                    tool = Some(t);
+                    break;
+                }
+                Err(e) => {
+                    return Err(format!("ابزار پیشنهادی نامعتبر بود: {e}"));
+                }
+            }
+        }
+    }
+    Ok(FixProviderOutcome { tool, text, tokens })
 }
 
 fn project_context(bridge: &Bridge) -> String {

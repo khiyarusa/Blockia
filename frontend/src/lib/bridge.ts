@@ -11,6 +11,8 @@ import type { AgentKeyRequest } from './generated/AgentKeyRequest';
 import type { AgentKeyResponse } from './generated/AgentKeyResponse';
 import type { AgentRunRequest } from './generated/AgentRunRequest';
 import type { AgentRunResponse } from './generated/AgentRunResponse';
+import type { AgentFixLoopRequest } from './generated/AgentFixLoopRequest';
+import type { AgentFixLoopResponse } from './generated/AgentFixLoopResponse';
 import type { BootRunRequest } from './generated/BootRunRequest';
 import type { ExportRequest } from './generated/ExportRequest';
 import type { ExportResponse } from './generated/ExportResponse';
@@ -88,6 +90,7 @@ export const api = {
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),
+  agentFixLoop: (req: AgentFixLoopRequest) => request<AgentFixLoopResponse>('POST', '/agent/fix-loop', req),
   agentDemo: () => request<AgentRunResponse>('POST', '/agent/demo', {}),
   agentConfirm: () => request<AgentRunResponse>('POST', '/agent/confirm', {}),
   agentReject: () => request<AgentRunResponse>('POST', '/agent/reject', {}),

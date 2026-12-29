@@ -126,6 +126,9 @@ impl Bridge {
     pub fn new_java_demo() -> Self {
         Self::with_project(crate::fixture::direct_java_project())
     }
+    pub fn new_fix_loop_demo() -> Self {
+        Self::with_project(crate::fixture::fix_loop_project())
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -1034,6 +1037,7 @@ fn default_agent_view() -> AgentView {
         last_error: None,
         tool_log: Vec::new(),
         pending_proposal: None,
+        fix_loop: AgentFixLoopView::default(),
     }
 }
 

@@ -66,6 +66,7 @@
     gui: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8.2h18M7 12h4M7 15h6M14 12h3"/>`,
     java: `<path d="M9.5 3.5h5l4.2 4.2v11.8a1 1 0 0 1-1 1H6.3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h3.2Z"/><path d="M14.5 3.5v4.2h4.2M9 11.2c-.8.7-1.2 1.5-1.2 2.4M14.8 10.5c.8.7 1.2 1.5 1.2 2.4M9.5 16.8c1.7.8 3.3.8 5 0" opacity=".75"/>`,
     config: `<path d="M4 7h16M4 12h16M4 17h16" opacity=".4"/><circle cx="8" cy="7" r="2.1"/><circle cx="15" cy="12" r="2.1"/><circle cx="10" cy="17" r="2.1"/><path d="M18.5 4.2v2.2M17.4 5.3h2.2" opacity=".8"/>`,
+    wrench: `<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.2-.5-.5-2.2 2.4-2.7Z"/>`,
     dimension: `<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.6 2.4 3.8 5.2 3.8 8.2S14.6 17.8 12 20.2M12 3.8C9.4 6.2 8.2 9 8.2 12s1.2 5.8 3.8 8.2"/><path d="M17.4 4.4a1.6 1.6 0 1 0 0 .1" fill="currentColor" stroke="none"/>`,
     advancement: `<path d="M8 3.4h8v3.2a4 4 0 0 1-8 0V3.4Z"/><path d="M8 5H5.2v1.6A3 3 0 0 0 8 9.5M16 5h2.8v1.6A3 3 0 0 1 16 9.5"/><path d="M12 10.6v4.2M8.6 20.4h6.8M9.4 17.8h5.2l.8 2.6H8.6l.8-2.6Z"/><path d="m12 11.6 1 1.9 2.1.3-1.5 1.5.4 2.1-2-1.1-2 1.1.4-2.1-1.5-1.5 2.1-.3 1-1.9Z" fill="currentColor" stroke="none" opacity=".7"/>`,
     command: `<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7.2 9.2 3 2.8-3 2.8M12.8 15h4"/><path d="M3.5 7.8h17" opacity=".45"/>`,

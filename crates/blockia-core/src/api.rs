@@ -41,6 +41,42 @@ pub struct AgentView {
     pub last_error: Option<String>,
     pub tool_log: Vec<AgentToolLog>,
     pub pending_proposal: Option<AgentProposal>,
+    #[serde(default)]
+    pub fix_loop: AgentFixLoopView,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFixLoopView {
+    pub active: bool,
+    pub iteration: usize,
+    pub max_iterations: usize,
+    pub spend_cents: f64,
+    pub max_spend_cents: f64,
+    pub phase: String,
+    pub phase_label_fa: String,
+    pub stop_reason: String,
+    pub success: bool,
+    pub summary_fa: String,
+    pub last_log_lines: Vec<String>,
+}
+
+impl Default for AgentFixLoopView {
+    fn default() -> Self {
+        Self {
+            active: false,
+            iteration: 0,
+            max_iterations: 3,
+            spend_cents: 0.0,
+            max_spend_cents: 60.0,
+            phase: "idle".to_string(),
+            phase_label_fa: "آماده برای ساخت، تست سرور و رفع خطا".to_string(),
+            stop_reason: String::new(),
+            success: false,
+            summary_fa: String::new(),
+            last_log_lines: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
@@ -352,6 +388,24 @@ pub struct AgentRunRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRunResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFixLoopRequest {
+    pub prompt: Option<String>,
+    pub max_iterations: Option<usize>,
+    pub max_spend_cents: Option<f64>,
+    pub export_dir: Option<String>,
+    pub timeout_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFixLoopResponse {
     pub ok: bool,
     pub message_fa: String,
     pub snapshot: Snapshot,
