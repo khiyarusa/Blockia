@@ -2684,6 +2684,513 @@ pub fn run_boot_test(
     })
 }
 
+/// Stage 43 deliverable: boot the standalone datapack zip on a real
+/// vanilla-profile server (official server.jar, no mods, fresh temp world),
+/// verify it is enabled, reloads, advancements load without validation
+/// problems, and included enchantments/features/dimensions actually work.
+pub fn run_vanilla_datapack_boot(
+    project: &ModProject,
+    timeout_secs: u64,
+) -> crate::api::StandaloneBootView {
+    use crate::api::StandaloneBootView;
+    let started = Instant::now();
+    let plan = crate::standalone::analyze_standalone(project);
+    let zip_name = plan.view.datapack_zip_name.clone();
+    let mut view = StandaloneBootView {
+        state: "running".to_string(),
+        pack_zip_name: zip_name.clone(),
+        ..StandaloneBootView::default()
+    };
+    let cache = match ensure_cache() {
+        Ok(c) => c,
+        Err(err) => {
+            view.state = "failed".to_string();
+            view.message_fa =
+                "دانلود ابزار سرور تست نشد. اینترنت را چک کن و دوباره امتحان کن.".to_string();
+            view.log_lines = vec![format!("vanilla boot cache error: {err}")];
+            view.duration_ms = started.elapsed().as_millis() as u64;
+            return view;
+        }
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let work = std::env::temp_dir().join(format!(
+        "blockia-standalone-boot-{}-{stamp}",
+        std::process::id()
+    ));
+    let log_path = work.join("boot.log");
+    let log_path_string = log_path.display().to_string();
+    let result = (|| -> Result<StandaloneBootView, String> {
+        fs::create_dir_all(work.join("world/datapacks")).map_err(|e| format!("mkdir work: {e}"))?;
+        for name in ["server.jar", "libraries"] {
+            let src = cache.template.join(name);
+            if !src.exists() {
+                return Err(format!("missing cached server file {name}"));
+            }
+            link_or_copy(&src, &work.join(name))?;
+        }
+        fs::write(
+            work.join("world/datapacks").join(&zip_name),
+            &plan.datapack_zip,
+        )
+        .map_err(|e| format!("write datapack zip: {e}"))?;
+        fs::write(work.join("eula.txt"), "eula=true\n").map_err(|e| format!("write eula: {e}"))?;
+        let port = free_port();
+        let props = format!(
+            "online-mode=false\nserver-port={port}\nmax-players=1\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nlevel-seed=blockia\nlevel-name=world\nmotd=Blockia Standalone Test\nenable-status=false\nsync-chunk-writes=false\n"
+        );
+        fs::write(work.join("server.properties"), props)
+            .map_err(|e| format!("write server.properties: {e}"))?;
+        let mut child = Command::new("java")
+            .args(["-Xmx1G", "-jar", "server.jar", "nogui"])
+            .current_dir(&work)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("spawn java: {e}"))?;
+        let (tx, rx) = mpsc::channel::<String>();
+        if let Some(stdout) = child.stdout.take() {
+            let tx2 = tx.clone();
+            thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = tx2.send(line);
+                }
+            });
+        }
+        if let Some(stderr) = child.stderr.take() {
+            let tx2 = tx.clone();
+            thread::spawn(move || {
+                let reader = BufReader::new(stderr);
+                for line in reader.lines().map_while(Result::ok) {
+                    let _ = tx2.send(format!("[stderr] {line}"));
+                }
+            });
+        }
+        drop(tx);
+        let mut log_lines: Vec<String> = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(timeout_secs.max(60));
+        let mut done_seen = false;
+        while Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(line) => {
+                    let is_done = line.contains("Done (");
+                    log_lines.push(line);
+                    if is_done {
+                        done_seen = true;
+                        break;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        if !done_seen {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::write(&log_path, log_lines.join("\n"));
+            let message_fa =
+                "سرور وانیلا تا رسیدن به مرحلهٔ Done بالا نیومد؛ لاگ را نگاه کن.".to_string();
+            return Ok(StandaloneBootView {
+                state: "failed".to_string(),
+                message_fa,
+                pack_zip_name: zip_name.clone(),
+                log_lines: log_lines.iter().rev().take(100).rev().cloned().collect(),
+                log_path: Some(log_path_string.clone()),
+                duration_ms: started.elapsed().as_millis() as u64,
+                ..StandaloneBootView::default()
+            });
+        }
+        let mut stdin = child.stdin.take().ok_or("missing stdin")?;
+        // Verify the pack is enabled (world/datapacks packs are enabled by
+        // default on a fresh world; enable explicitly if not).
+        let list = send_command(
+            &mut stdin,
+            &rx,
+            &mut log_lines,
+            "datapack list enabled",
+            Duration::from_secs(30),
+        )
+        .unwrap_or_default();
+        let mut datapack_enabled = list.contains(&zip_name);
+        if !datapack_enabled {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("datapack enable \"file/{zip_name}\""),
+                Duration::from_secs(30),
+            );
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "reload",
+                Duration::from_secs(30),
+            );
+            thread::sleep(Duration::from_millis(2500));
+            let list_again = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "datapack list enabled",
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            datapack_enabled = list_again.contains(&zip_name);
+            let _ = list_again;
+        }
+        let reload = send_command(
+            &mut stdin,
+            &rx,
+            &mut log_lines,
+            "reload",
+            Duration::from_secs(30),
+        )
+        .unwrap_or_default();
+        let reloaded = reload.contains("Reloading!") && !reload.contains("Reload failed");
+        thread::sleep(Duration::from_millis(2500));
+        let adv_count = log_lines.iter().find_map(|line| {
+            let rest = line.split("Loaded ").nth(1)?;
+            if !rest.contains(" advancements") {
+                return None;
+            }
+            rest.split_whitespace().next()?.parse::<u32>().ok()
+        });
+        let advancements_loaded = adv_count.map(|n| n > 1919).unwrap_or(false);
+        // Enchantments: apply each included enchantment to a real held item.
+        let mut enchantments_ok = true;
+        let mut failures: Vec<String> = Vec::new();
+        let _ = send_command(
+            &mut stdin,
+            &rx,
+            &mut log_lines,
+            "forceload add 0 0",
+            Duration::from_secs(30),
+        );
+        thread::sleep(Duration::from_millis(500));
+        for (index, ench_id) in plan.included.enchantments.iter().enumerate() {
+            let Some(ench) = project
+                .enchantments()
+                .into_iter()
+                .find(|e| e.id == *ench_id)
+            else {
+                continue;
+            };
+            let tag = format!("blockia_standalone_ench_{index}");
+            let x = (index as i32 % 4) * 3;
+            let summon = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!(
+                    "summon zombie {x} 101 0 {{NoGravity:1b,Tags:[\"{tag}\"],equipment:{{mainhand:{{id:\"minecraft:iron_sword\",count:1}}}}}}"
+                ),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let level = ench.max_level.clamp(1, 2);
+            let mut applied = String::new();
+            let mut data = String::new();
+            for attempt in 0..5u32 {
+                applied = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("enchant @e[tag={tag},limit=1] {} {level}", ench.id),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get entity @e[tag={tag},limit=1] equipment"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if data.contains(&ench.id) {
+                    break;
+                }
+                if attempt < 4 {
+                    thread::sleep(Duration::from_millis(350));
+                }
+            }
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("kill @e[tag={tag}]"),
+                Duration::from_secs(30),
+            );
+            let applied_ok = summon.contains("Summoned")
+                && (applied.contains("Enchanted")
+                    || applied.contains("Applied")
+                    || applied.to_ascii_lowercase().contains("enchant"));
+            if !applied_ok || !data.contains(&ench.id) {
+                enchantments_ok = false;
+                failures.push(format!(
+                    "{}: enchant failed ({} | {})",
+                    ench.id,
+                    applied.trim(),
+                    data.trim()
+                ));
+            }
+        }
+        // Features: place each included vanilla ore feature inside a stone box.
+        let mut features_ok = true;
+        let ore_features: Vec<&crate::ir::FeatureNode> = project
+            .features()
+            .into_iter()
+            .filter(|f| {
+                f.feature_kind == crate::ir::FeatureKind::Ore
+                    && plan.included.features.contains(&f.id)
+                    && f.block.trim().starts_with("minecraft:")
+                    && f.replace.trim().starts_with("minecraft:")
+            })
+            .collect();
+        if !ore_features.is_empty() {
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "fill 0 0 0 15 60 15 minecraft:stone",
+                Duration::from_secs(30),
+            );
+            thread::sleep(Duration::from_millis(600));
+            for feature in ore_features {
+                let mut placed = String::new();
+                for attempt in 0..8u32 {
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!(
+                            "fill 0 0 0 15 60 15 minecraft:stone replace {}",
+                            feature.replace.trim()
+                        ),
+                        Duration::from_secs(30),
+                    );
+                    let ready = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        "execute if block 6 37 6 minecraft:stone if block 10 37 10 minecraft:stone if block 6 43 10 minecraft:stone if block 10 43 6 minecraft:stone if block 8 40 8 minecraft:stone",
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if !ready.contains("Test passed") {
+                        thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
+                    placed = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("place feature {} 8 40 8", feature.id),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if placed.contains("Placed") {
+                        break;
+                    }
+                    if attempt < 7 {
+                        thread::sleep(Duration::from_millis(250));
+                    }
+                }
+                let replaced = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "fill 0 0 0 15 60 15 minecraft:air replace {}",
+                        feature.block.trim()
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    "fill 0 0 0 15 60 15 minecraft:air",
+                    Duration::from_secs(30),
+                );
+                if !placed.contains("Placed") || !replaced.contains("Successfully filled") {
+                    features_ok = false;
+                    failures.push(format!(
+                        "{}: feature did not place ({} | {})",
+                        feature.id,
+                        placed.trim(),
+                        replaced.trim()
+                    ));
+                }
+            }
+        }
+        // Dimensions: execute a real command inside each included dimension.
+        let mut dimensions_ok = true;
+        for dim_id in &plan.included.dimensions {
+            let Some(dim) = project.dimensions().into_iter().find(|d| d.id == *dim_id) else {
+                continue;
+            };
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute in {} run forceload add 0 0", dim.id),
+                Duration::from_secs(30),
+            );
+            let y = dim.min_y + (dim.height / 2).clamp(1, dim.height.max(1) - 1);
+            let mut placed = String::new();
+            for _ in 0..12 {
+                placed = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "execute in {} run setblock 0 {} 0 minecraft:stone",
+                        dim.id, y
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                if placed.contains("Changed") {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(300));
+            }
+            let checked = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                &format!("execute in {} if block 0 {} 0 minecraft:stone", dim.id, y),
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            if !placed.contains("Changed") || !checked.contains("Test passed") {
+                dimensions_ok = false;
+                failures.push(format!(
+                    "{}: dimension failed ({} | {})",
+                    dim.id,
+                    placed.trim(),
+                    checked.trim()
+                ));
+            }
+        }
+        let _ = writeln!(stdin, "stop");
+        let _ = stdin.flush();
+        drop(stdin);
+        let exit_deadline = Instant::now() + Duration::from_secs(45);
+        let mut exit_ok = false;
+        loop {
+            while let Ok(line) = rx.try_recv() {
+                log_lines.push(line);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    exit_ok = status.success();
+                    break;
+                }
+                Ok(None) => {
+                    if Instant::now() > exit_deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(150));
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = fs::write(&log_path, log_lines.join("\n"));
+        let lower = log_lines.join("\n").to_ascii_lowercase();
+        let clean_log = !lower.contains("failed to parse")
+            && !lower.contains("couldn't parse")
+            && !lower.contains("found validation problems in advancement")
+            && !lower.contains("errors in registry")
+            && !lower.contains("failed to load registries")
+            && !lower.contains("failed to load datapack")
+            && !lower.contains("failed to start the minecraft server");
+        let clean_shutdown = exit_ok
+            && log_lines
+                .iter()
+                .any(|l| l.contains("Stopping server") || l.contains("Stopping the server"));
+        let passed = datapack_enabled
+            && reloaded
+            && advancements_loaded
+            && enchantments_ok
+            && features_ok
+            && dimensions_ok
+            && clean_log
+            && clean_shutdown;
+        let message_fa = if passed {
+            "تست سرور وانیلا درست بود: بستهٔ داده فعال شد، reload جواب داد، دستاورد/طلسم/فیچر/بعد لود شدن و سرور تمیز خاموش شد.".to_string()
+        } else {
+            let mut problems = Vec::new();
+            if !datapack_enabled {
+                problems.push("بستهٔ داده فعال نشد".to_string());
+            }
+            if !reloaded {
+                problems.push("reload انجام نشد".to_string());
+            }
+            if !advancements_loaded {
+                problems.push("دستاوردها لود نشدن".to_string());
+            }
+            if !enchantments_ok {
+                problems.push("طلسم روی آیتم اعمال نشد".to_string());
+            }
+            if !features_ok {
+                problems.push("فیچر در دنیا ساخته نشد".to_string());
+            }
+            if !dimensions_ok {
+                problems.push("بعد سفارشی لود نشد".to_string());
+            }
+            if !clean_log {
+                problems.push("لاگ سرور خطای پارس داشت".to_string());
+            }
+            if !clean_shutdown {
+                problems.push("سرور تمیز خاموش نشد".to_string());
+            }
+            if !failures.is_empty() {
+                problems.push(failures.join("؛ "));
+            }
+            format!("تست سرور وانیلا مشکل داشت: {}", problems.join("، "))
+        };
+        let _ = failures;
+        Ok(StandaloneBootView {
+            state: if passed { "passed" } else { "failed" }.to_string(),
+            message_fa,
+            done_seen,
+            datapack_enabled,
+            reloaded,
+            advancements_loaded,
+            enchantments_ok,
+            features_ok,
+            dimensions_ok,
+            clean_log,
+            clean_shutdown,
+            pack_zip_name: zip_name.clone(),
+            log_lines: log_lines.iter().rev().take(120).rev().cloned().collect(),
+            log_path: Some(log_path_string.clone()),
+            duration_ms: started.elapsed().as_millis() as u64,
+        })
+    })();
+    match result {
+        Ok(view) => view,
+        Err(err) => {
+            view.state = "failed".to_string();
+            view.message_fa = "اجرای سرور وانیلا شروع نشد؛ جزئیات فنی توی لاگه.".to_string();
+            view.log_lines = vec![format!("vanilla boot error: {err}")];
+            view.log_path = Some(log_path_string);
+            view.duration_ms = started.elapsed().as_millis() as u64;
+            view
+        }
+    }
+}
+
 /// Project summary used by the boot test messages/tests.
 pub fn project_registry_counts(project: &ModProject) -> BTreeMap<&'static str, usize> {
     let mut counts = BTreeMap::new();

@@ -231,6 +231,82 @@ pub struct LangPreviewResponse {
     pub en_count: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneFile {
+    pub path: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneWarning {
+    pub code: String,
+    pub subject: String,
+    pub message_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneCapability {
+    pub id: String,
+    pub label_fa: String,
+    pub supported: bool,
+    pub detail_fa: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneBootView {
+    pub state: String,
+    pub message_fa: String,
+    pub done_seen: bool,
+    pub datapack_enabled: bool,
+    pub reloaded: bool,
+    pub advancements_loaded: bool,
+    pub enchantments_ok: bool,
+    pub features_ok: bool,
+    pub dimensions_ok: bool,
+    pub clean_log: bool,
+    pub clean_shutdown: bool,
+    pub pack_zip_name: String,
+    pub log_lines: Vec<String>,
+    pub log_path: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneView {
+    pub datapack_format: i64,
+    pub resourcepack_format: i64,
+    pub datapack_files: Vec<StandaloneFile>,
+    pub resourcepack_files: Vec<StandaloneFile>,
+    pub datapack_zip_name: String,
+    pub resourcepack_zip_name: String,
+    pub warnings: Vec<StandaloneWarning>,
+    pub capabilities: Vec<StandaloneCapability>,
+    pub summary_fa: String,
+    pub provenance_fa: String,
+    pub last_dir: Option<String>,
+    pub last_message_fa: String,
+    pub last_ok: bool,
+    pub boot: StandaloneBootView,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneExportRequest {
+    pub dir: Option<String>,
+    pub confirm_overwrite: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneBootRequest {
+    pub timeout_secs: Option<u64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchRequest {
@@ -319,6 +395,8 @@ pub struct Snapshot {
         std::collections::BTreeMap<String, crate::direct_java::DirectJavaPreview>,
     #[serde(default)]
     pub import_report: Option<crate::import::ImportReport>,
+    #[serde(default)]
+    pub standalone: StandaloneView,
     pub last_error: Option<BusError>,
 }
 

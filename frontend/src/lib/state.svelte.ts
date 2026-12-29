@@ -31,6 +31,7 @@ export type ScreenName =
   | 'advancements'
   | 'dimensions'
   | 'imports'
+  | 'standalone'
   | 'config'
   | 'java'
   | 'block'
@@ -125,6 +126,7 @@ class AppStore {
           'advancements',
           'dimensions',
           'imports',
+          'standalone',
           'config',
           'java',
           'block',

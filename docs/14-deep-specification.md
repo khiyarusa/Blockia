@@ -1608,3 +1608,63 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   reported, Mojang asset blocked, provenance, UI report/unmapped text);
   screenshots `stage42-import-1280x800.png`, `stage42-import-1024x640.png`
   in `screenshots/visual-report.json`.
+
+## Stage 43 — standalone datapack/resourcepack export
+
+- Pinned pack formats checked from the official 26.4.1 `version.json`:
+  data pack `min_format`/`max_format` = 129, resource pack = 104. No new IR
+  nodes/commands: the standalone plan is derived from the existing IR with
+  validation run before export (`validate_project` errors block export).
+- `standalone.rs` (`analyze_standalone`, `export_standalone`, `zip_bytes`,
+  `provenance_is_legal`) builds two deterministic packs:
+  - **datapack**: `pack.mcmeta` + vanilla-safe `data/<ns>/...` only.
+    Included families: tags whose members all exist vanilla/in included
+    tags; data-driven enchantments with vanilla item/tag sets and
+    `exclusive_set` tags; advancements with vanilla icon/target/parent/
+    rewards; loot tables with vanilla entries; recipes with vanilla
+    ingredients/result; flat/noise dimensions + dimension_type with vanilla
+    top block; biomes with vanilla spawns/sounds and included features;
+    features with vanilla blocks (`worldgen/feature` + placed_feature);
+    jigsaw structures with vanilla blocks + vanilla loot tables (NBT
+    template + structure/type/template_pool/tag JSON). Excluded with exact
+    Persian warnings: mod-bound recipe/loot/tag/enchantment/advancement/
+    feature/biome/structure/dimension, dimension_portal link (mod-only),
+    feature natural biome placement note, biome placement note, and every
+    mod-only node family grouped with the exact ids (`standalone.mod_only_*`).
+  - **resourcepack**: pinned `pack.mcmeta`, legal assets from project
+    codegen (`assets/<mod>/...`: lang, models, blockstates, particles,
+    equipment, sounds, generated textures) and `provenance.json` manifest.
+    Legal-provenance gate blocks any texture/sound whose provenance
+    mentions Mojang/Microsoft or whose license is not CC0/CC-BY/MIT/OFL/ISC/
+    Apache/BSD/public-domain, removes the asset and rebuilds `sounds.json`,
+    with warning `standalone.asset_provenance_blocked`; no
+    `assets/minecraft` path is ever emitted.
+- Export outcome: `datapack/`, `resourcepack/` folders + deterministic
+  `<mod>-<ver>-standalone-datapack.zip` / `-resourcepack.zip` +
+  `STANDALONE-README.md` (summary + warnings) + `.blockia-standalone.json`;
+  rewriting a non-empty folder requires explicit `confirmOverwrite`.
+- API/snapshot: `StandaloneView` in `Snapshot.standalone` (formats, files,
+  zip names, warnings, capabilities matrix, summary/provenance fa, last
+  export message, boot view), `StandaloneExportRequest`,
+  `StandaloneBootRequest`, `GET /api/standalone/preview`,
+  `POST /api/standalone/export`, `POST /api/standalone/boot`; `--standalone-demo`
+  fixture `standalone_project()` adds vanilla tag/enchantment/advancement/
+  dimension/biome/feature/structure + legal sound + one stolen-provenance
+  texture to exercise the gate; advancement validation now accepts valid
+  vanilla `minecraft:` refs for icon/target/reward alongside project refs.
+- Vanilla-profile boot gate (`boot::run_vanilla_datapack_boot`): official
+  `server.jar` with no mods, fresh temp world, datapack zip in
+  `world/datapacks`, asserts Done, pack enabled, `/reload` success, loaded
+  advancements count > vanilla baseline, real `/enchant` on a held item,
+  real `/place feature` ore block generation, `/execute in <dimension>`
+  setblock check, clean log and clean `stop`. `boot-logs/stage43-standalone-boot.json`/`.log`.
+- `StandalonePanel.svelte` screen «دیتاپک و ریسورس‌پک تنها» (format pins,
+  summary/provenance, export + vanilla boot buttons with pass chips,
+  capability table دیتاپک/ریسورس‌پک vs فقط با مود, warning list with exact
+  reasons, datapack/resourcepack file previews);
+  `scripts/standalone-test.mjs` (`screenshots/standalone-metrics.json`:
+  warning codes, pinned pack.mcmeta, legal asset gate, included/excluded
+  files, zip, overwrite confirmation, UI text) and
+  `scripts/standalone-boot-test.mjs`; screenshots
+  `stage43-standalone-1280x800.png`, `stage43-standalone-1024x640.png` in
+  `screenshots/visual-report.json`.

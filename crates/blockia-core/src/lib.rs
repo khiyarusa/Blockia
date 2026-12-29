@@ -40,6 +40,7 @@ pub mod project_io;
 pub mod search;
 pub mod sound;
 pub mod spawn;
+pub mod standalone;
 pub mod suggest;
 pub mod texture;
 pub mod validate;
@@ -168,6 +169,13 @@ mod tests {
         api::ImportAnalyzeResponse::export_all(&cfg).expect("export ImportAnalyzeResponse");
         api::SearchRequest::export_all(&cfg).expect("export SearchRequest");
         api::SearchResponse::export_all(&cfg).expect("export SearchResponse");
+        api::StandaloneView::export_all(&cfg).expect("export StandaloneView");
+        api::StandaloneFile::export_all(&cfg).expect("export StandaloneFile");
+        api::StandaloneWarning::export_all(&cfg).expect("export StandaloneWarning");
+        api::StandaloneCapability::export_all(&cfg).expect("export StandaloneCapability");
+        api::StandaloneBootView::export_all(&cfg).expect("export StandaloneBootView");
+        api::StandaloneExportRequest::export_all(&cfg).expect("export StandaloneExportRequest");
+        api::StandaloneBootRequest::export_all(&cfg).expect("export StandaloneBootRequest");
     }
 
     #[test]

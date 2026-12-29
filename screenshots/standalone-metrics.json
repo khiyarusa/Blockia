@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "demoOk": true,
+  "warningsOk": true,
+  "capsOk": true,
+  "filesOk": true,
+  "rpOk": true,
+  "zipOk": true,
+  "confirmOk": true,
+  "exportOk": true,
+  "uiOk": true,
+  "warningCount": 13,
+  "datapackFileCount": 14,
+  "resourcepackFileCount": 11
+}

@@ -15,6 +15,9 @@ import type { AgentFixLoopRequest } from './generated/AgentFixLoopRequest';
 import type { AgentFixLoopResponse } from './generated/AgentFixLoopResponse';
 import type { ImportAnalyzeRequest } from './generated/ImportAnalyzeRequest';
 import type { ImportAnalyzeResponse } from './generated/ImportAnalyzeResponse';
+import type { StandaloneView } from './generated/StandaloneView';
+import type { StandaloneExportRequest } from './generated/StandaloneExportRequest';
+import type { StandaloneBootRequest } from './generated/StandaloneBootRequest';
 import type { BootRunRequest } from './generated/BootRunRequest';
 import type { ExportRequest } from './generated/ExportRequest';
 import type { ExportResponse } from './generated/ExportResponse';
@@ -94,6 +97,9 @@ export const api = {
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),
   agentFixLoop: (req: AgentFixLoopRequest) => request<AgentFixLoopResponse>('POST', '/agent/fix-loop', req),
   importAnalyze: (req: ImportAnalyzeRequest) => request<ImportAnalyzeResponse>('POST', '/import/analyze', req),
+  standalonePreview: () => request<StandaloneView>('GET', '/standalone/preview'),
+  standaloneExport: (req: StandaloneExportRequest) => request<SimpleResponse>('POST', '/standalone/export', req),
+  standaloneBoot: (req: StandaloneBootRequest) => request<SimpleResponse>('POST', '/standalone/boot', req),
   agentDemo: () => request<AgentRunResponse>('POST', '/agent/demo', {}),
   agentConfirm: () => request<AgentRunResponse>('POST', '/agent/confirm', {}),
   agentReject: () => request<AgentRunResponse>('POST', '/agent/reject', {}),

@@ -168,6 +168,12 @@ fn walk_parents(project: &ModProject, node: &AdvancementNode) -> (u32, bool, boo
     (depth, false, false)
 }
 
+fn vanilla_ref(value: &str) -> bool {
+    let v = value.trim();
+    let bare = v.strip_prefix('#').unwrap_or(v);
+    bare.starts_with("minecraft:") && crate::ir::validate_registry_id(bare).is_ok()
+}
+
 pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<AdvancementIssue> {
     let mut out = Vec::new();
     if node.name_fa.trim().is_empty() && node.name_en.trim().is_empty() {
@@ -200,7 +206,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
             format!("duplicate advancement id {}", node.id),
         ));
     }
-    if !item_exists(project, node.icon.trim()) {
+    if !item_exists(project, node.icon.trim()) && !vanilla_ref(&node.icon) {
         out.push(aissue(
             "reference.advancement_icon",
             "icon",
@@ -214,7 +220,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
     let target = node.trigger_target.trim();
     match node.trigger_kind {
         AdvancementTriggerKind::ObtainItem => {
-            if !item_exists(project, target) {
+            if !item_exists(project, target) && !vanilla_ref(target) {
                 out.push(aissue(
                     "reference.advancement_item",
                     "triggerTarget",
@@ -226,7 +232,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
             }
         }
         AdvancementTriggerKind::KillMob => {
-            if project.mobs().iter().all(|m| m.id != target) {
+            if project.mobs().iter().all(|m| m.id != target) && !vanilla_ref(target) {
                 out.push(aissue(
                     "reference.advancement_mob",
                     "triggerTarget",
@@ -236,7 +242,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
             }
         }
         AdvancementTriggerKind::EnterBiome => {
-            if project.biomes().iter().all(|b| b.id != target) {
+            if project.biomes().iter().all(|b| b.id != target) && !vanilla_ref(target) {
                 out.push(aissue(
                     "reference.advancement_biome",
                     "triggerTarget",
@@ -246,7 +252,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
             }
         }
         AdvancementTriggerKind::CraftRecipe => {
-            if !project_recipe_ids(project).iter().any(|r| r == target) {
+            if !project_recipe_ids(project).iter().any(|r| r == target) && !vanilla_ref(target) {
                 out.push(aissue(
                     "reference.advancement_recipe",
                     "triggerTarget",
@@ -301,7 +307,7 @@ pub fn advancement_issues(project: &ModProject, node: &AdvancementNode) -> Vec<A
     let mut seen_recipes: Vec<String> = Vec::new();
     for (idx, recipe) in node.reward_recipes.iter().enumerate() {
         let recipe = recipe.trim();
-        if !project_recipe_ids(project).iter().any(|r| r == recipe) {
+        if !project_recipe_ids(project).iter().any(|r| r == recipe) && !vanilla_ref(recipe) {
             out.push(aissue(
                 "reference.advancement_reward_recipe",
                 format!("rewardRecipes[{idx}]"),

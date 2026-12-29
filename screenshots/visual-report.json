@@ -2157,5 +2157,39 @@
       "screen": "ورود آرشیو مود، دیتاپک و ریسورس‌پک"
     },
     "pass": true
+  },
+  {
+    "name": "stage43-standalone-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "خروجی دیتاپک و ریسورس‌پک تنها"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage43-standalone-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "خروجی دیتاپک و ریسورس‌پک تنها"
+    },
+    "pass": true
   }
 ]

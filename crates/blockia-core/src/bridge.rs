@@ -26,6 +26,7 @@ pub struct Bridge {
     pub(crate) agent_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(crate) agent_base_url: String,
     pub(crate) import_report: Option<crate::import::ImportReport>,
+    pub(crate) standalone_view: StandaloneView,
 }
 
 impl Bridge {
@@ -135,6 +136,13 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_standalone_demo() -> Self {
+        let mut bridge = Self::with_project(crate::fixture::standalone_project());
+        bridge.refresh_standalone_view();
+        bridge.standalone_view.last_message_fa =
+            "نمونهٔ خروجی تنها آماده‌ست؛ بزن «تولید بسته‌ها» تا فایل‌ها نوشته بشن.".to_string();
+        bridge
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -158,6 +166,7 @@ impl Bridge {
             agent_stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             agent_base_url: "https://api.openai.com/v1/chat/completions".to_string(),
             import_report: None,
+            standalone_view: StandaloneView::default(),
         }
     }
 
@@ -623,8 +632,98 @@ impl Bridge {
             config_preview,
             direct_java_preview,
             import_report: self.import_report.clone(),
+            standalone: self.standalone_view.clone(),
             last_error: self.last_error.clone(),
         }
+    }
+
+    pub fn refresh_standalone_view(&mut self) -> StandaloneView {
+        let plan = crate::standalone::analyze_standalone(self.bus.project());
+        let base = plan.view;
+        let prev = std::mem::take(&mut self.standalone_view);
+        self.standalone_view = StandaloneView {
+            datapack_format: base.datapack_format,
+            resourcepack_format: base.resourcepack_format,
+            datapack_files: base.datapack_files,
+            resourcepack_files: base.resourcepack_files,
+            datapack_zip_name: base.datapack_zip_name,
+            resourcepack_zip_name: base.resourcepack_zip_name,
+            warnings: base.warnings,
+            capabilities: base.capabilities,
+            summary_fa: base.summary_fa,
+            provenance_fa: base.provenance_fa,
+            last_dir: prev.last_dir,
+            last_message_fa: prev.last_message_fa,
+            last_ok: prev.last_ok,
+            boot: prev.boot,
+        };
+        self.standalone_view.clone()
+    }
+
+    fn handle_standalone_export(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: StandaloneExportRequest = serde_json::from_str(body).unwrap_or_default();
+        let dir = req
+            .dir
+            .map(PathBuf::from)
+            .unwrap_or_else(|| crate::standalone::default_standalone_dir(&self.project_dir));
+        self.refresh_standalone_view();
+        match crate::standalone::export_standalone(self.bus.project(), &dir, req.confirm_overwrite)
+        {
+            Ok(outcome) => {
+                let ok = !outcome.needs_confirm;
+                let message = outcome.message_fa();
+                self.standalone_view.last_dir = Some(dir.display().to_string());
+                self.standalone_view.last_message_fa = message.clone();
+                self.standalone_view.last_ok = ok;
+                (
+                    200,
+                    serde_json::to_value(SimpleResponse {
+                        ok,
+                        message_fa: message,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                )
+            }
+            Err(message) => {
+                self.standalone_view.last_message_fa = message.clone();
+                self.standalone_view.last_ok = false;
+                (
+                    200,
+                    serde_json::to_value(SimpleResponse {
+                        ok: false,
+                        message_fa: message,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                )
+            }
+        }
+    }
+
+    fn handle_standalone_boot(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: StandaloneBootRequest = serde_json::from_str(body).unwrap_or_default();
+        self.standalone_view.boot = StandaloneBootView {
+            state: "running".to_string(),
+            message_fa: "در حال بالا آوردن سرور وانیلا برای تست بستهٔ داده…".to_string(),
+            ..StandaloneBootView::default()
+        };
+        let view = crate::boot::run_vanilla_datapack_boot(
+            self.bus.project(),
+            req.timeout_secs.unwrap_or(180),
+        );
+        let ok = view.state == "passed";
+        let message_fa = view.message_fa.clone();
+        self.standalone_view.boot = view;
+        (
+            200,
+            serde_json::to_value(SimpleResponse {
+                ok,
+                message_fa,
+                snapshot: self.snapshot(),
+            })
+            .unwrap(),
+        )
     }
 
     pub fn load_sample_import(&mut self) {
@@ -894,6 +993,12 @@ impl Bridge {
                 }
                 Err(e) => (400, json!({"error": e.to_string()})),
             },
+            ("GET", "/api/standalone/preview") => {
+                let view = self.refresh_standalone_view();
+                (200, serde_json::to_value(view).unwrap())
+            }
+            ("POST", "/api/standalone/export") => self.handle_standalone_export(body),
+            ("POST", "/api/standalone/boot") => self.handle_standalone_boot(body),
             ("POST", "/api/import/analyze") => self.handle_import_analyze(body),
             ("GET", "/api/export/preview") => {
                 let preview = self.export_preview();

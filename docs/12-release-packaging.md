@@ -12,7 +12,7 @@ boring, verifiable, and honest about signing and versions.
 exact pins; SHA-256 shown in-tool and written beside the jar; export folder
 also gets README, LICENSE, credits/provenance summary, and the generated
 project (so the user owns real source, not a black box). Datapack/resourcepack
-standalone export (stage 45) for data-only subsets, clearly labelled with
+standalone export (stage 43) for data-only subsets, clearly labelled with
 what will not work without the mod.
 
 ## Blockia app packaging

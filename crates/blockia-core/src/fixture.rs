@@ -2243,3 +2243,225 @@ pub fn tag_project() -> ModProject {
         .insert(item_tag.uuid.clone(), Node::TagSet(item_tag));
     project
 }
+
+/// Stage 43 fixture: slice project plus vanilla-only data nodes (tag,
+/// enchantment, advancement, dimension, biome, feature, structure), a legal
+/// sound and one stolen provenance texture to exercise the standalone gate.
+pub fn standalone_project() -> ModProject {
+    use crate::ir::{
+        AdvancementFrame, AdvancementNode, AdvancementTriggerKind, DimensionGenerator,
+        DimensionNode, EnchantEffectKind, EnchantSlot, EnchantmentNode, FeatureKind, SoundCategory,
+        SpawnDimension,
+    };
+    let mut project = slice_project();
+
+    let vanilla_tag = TagSetNode {
+        uuid: "c4300001-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:vanilla_fuels".to_string(),
+        registry: TagRegistry::Item,
+        members: vec![
+            "minecraft:coal".to_string(),
+            "minecraft:charcoal".to_string(),
+        ],
+        replace: false,
+    };
+    project
+        .nodes
+        .insert(vanilla_tag.uuid.clone(), Node::TagSet(vanilla_tag));
+    let mod_tag = TagSetNode {
+        uuid: "c4300002-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:ember_supplies".to_string(),
+        registry: TagRegistry::Item,
+        members: vec!["firecraft:ember_shard".to_string()],
+        replace: false,
+    };
+    project
+        .nodes
+        .insert(mod_tag.uuid.clone(), Node::TagSet(mod_tag));
+
+    let touch = EnchantmentNode {
+        uuid: "c4300003-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:vanilla_touch".to_string(),
+        name_fa: "لمس وانیلا".to_string(),
+        name_en: "Vanilla Touch".to_string(),
+        max_level: 2,
+        weight: 5,
+        anvil_cost: 2,
+        min_cost_base: 5,
+        min_cost_per_level: 10,
+        max_cost_base: 25,
+        max_cost_per_level: 10,
+        supported_items: "#minecraft:enchantable/durability".to_string(),
+        primary_items: "#minecraft:enchantable/melee_weapon".to_string(),
+        slots: vec![EnchantSlot::Mainhand],
+        effect_kind: EnchantEffectKind::Damage,
+        effect_base: 1.0,
+        effect_per_level: 0.5,
+        exclusive_with: vec![],
+    };
+    project
+        .nodes
+        .insert(touch.uuid.clone(), Node::Enchantment(touch));
+    let broken_enchant = EnchantmentNode {
+        uuid: "c4300004-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:mod_tag_touch".to_string(),
+        name_fa: "لمس تگ مود".to_string(),
+        name_en: "Mod Tag Touch".to_string(),
+        max_level: 2,
+        weight: 5,
+        anvil_cost: 2,
+        min_cost_base: 5,
+        min_cost_per_level: 10,
+        max_cost_base: 25,
+        max_cost_per_level: 10,
+        supported_items: "#firecraft:ember_supplies".to_string(),
+        primary_items: String::new(),
+        slots: vec![EnchantSlot::Mainhand],
+        effect_kind: EnchantEffectKind::Damage,
+        effect_base: 1.0,
+        effect_per_level: 0.5,
+        exclusive_with: vec![],
+    };
+    project.nodes.insert(
+        broken_enchant.uuid.clone(),
+        Node::Enchantment(broken_enchant),
+    );
+
+    let vanilla_adv = AdvancementNode {
+        uuid: "c4300005-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:vanilla_root".to_string(),
+        name_fa: "اولین الماس".to_string(),
+        name_en: "First Diamond".to_string(),
+        description_fa: "یه الماس وانیلا پیدا کن.".to_string(),
+        description_en: "Find a vanilla diamond.".to_string(),
+        icon: "minecraft:emerald".to_string(),
+        frame: AdvancementFrame::Task,
+        parent: None,
+        trigger_kind: AdvancementTriggerKind::ObtainItem,
+        trigger_target: "minecraft:diamond".to_string(),
+        reward_xp: 5,
+        reward_recipes: vec![],
+    };
+    project
+        .nodes
+        .insert(vanilla_adv.uuid.clone(), Node::Advancement(vanilla_adv));
+    let mod_adv = AdvancementNode {
+        uuid: "c4300006-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:mod_root".to_string(),
+        name_fa: "اخگر مود".to_string(),
+        name_en: "Mod Ember".to_string(),
+        description_fa: "خردهٔ اخگر مود را بردار.".to_string(),
+        description_en: "Pick up a mod ember shard.".to_string(),
+        icon: "firecraft:ember_shard".to_string(),
+        frame: AdvancementFrame::Task,
+        parent: None,
+        trigger_kind: AdvancementTriggerKind::ObtainItem,
+        trigger_target: "firecraft:ember_shard".to_string(),
+        reward_xp: 5,
+        reward_recipes: vec![],
+    };
+    project
+        .nodes
+        .insert(mod_adv.uuid.clone(), Node::Advancement(mod_adv));
+
+    let realm = DimensionNode {
+        uuid: "c4300007-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:vanilla_realm".to_string(),
+        name_fa: "قلمرو وانیلا".to_string(),
+        name_en: "Vanilla Realm".to_string(),
+        has_skylight: true,
+        has_ceiling: false,
+        has_fixed_time: false,
+        coordinate_scale: 1.0,
+        min_y: 0,
+        height: 256,
+        logical_height: 256,
+        ambient_light: 0.2,
+        sky_color: "#6a8cff".to_string(),
+        fog_color: "#b0c8ff".to_string(),
+        ambient_color: "#101018".to_string(),
+        generator: DimensionGenerator::Flat,
+        top_block: "minecraft:stone".to_string(),
+        portal_block: "firecraft:ember_block".to_string(),
+    };
+    project
+        .nodes
+        .insert(realm.uuid.clone(), Node::Dimension(realm));
+
+    let grove = crate::biome::default_biome(
+        "c4300008-1111-4111-8111-111111111111".to_string(),
+        "firecraft:vanilla_grove".to_string(),
+        "بیشهٔ وانیلا".to_string(),
+        "Vanilla Grove".to_string(),
+        SpawnDimension::Overworld,
+    );
+    project.nodes.insert(grove.uuid.clone(), Node::Biome(grove));
+
+    let ore = crate::worldgen::default_feature(
+        "c4300009-1111-4111-8111-111111111111".to_string(),
+        "firecraft:vanilla_ore".to_string(),
+        "سنگ آهن وانیلا".to_string(),
+        "Vanilla Iron Ore".to_string(),
+        FeatureKind::Ore,
+    );
+    project.nodes.insert(ore.uuid.clone(), Node::Feature(ore));
+
+    let mut ruin = crate::worldgen::default_structure(
+        "c430000a-1111-4111-8111-111111111111".to_string(),
+        "firecraft:vanilla_ruin".to_string(),
+        "ویرانهٔ وانیلا".to_string(),
+        "Vanilla Ruin".to_string(),
+        SpawnDimension::Overworld,
+    );
+    ruin.loot_table = "minecraft:chests/simple_dungeon".to_string();
+    ruin.blocks.push(crate::ir::StructureBlock {
+        block: "minecraft:chest".to_string(),
+        x: 1,
+        y: 0,
+        z: 0,
+    });
+    project
+        .nodes
+        .insert(ruin.uuid.clone(), Node::Structure(ruin));
+
+    let chime_bytes = include_bytes!("../../../fixtures/ember_chime.ogg");
+    let chime_prov = Provenance {
+        source: "synthesized".to_string(),
+        author: "تیم بلاکیا".to_string(),
+        license: "CC0-1.0".to_string(),
+        url: None,
+        date: "2026-12-29".to_string(),
+        note: "زنگ ۴۴۰ هرتز ساخته‌شده برای نمونهٔ بلاکیا".to_string(),
+    };
+    let chime = crate::sound::default_sound(
+        "c430000b-1111-4111-8111-111111111111".to_string(),
+        "firecraft:standalone_chime".to_string(),
+        "زنگ بستهٔ تنها".to_string(),
+        "Standalone Chime".to_string(),
+        SoundCategory::Block,
+        chime_bytes,
+        "standalone_chime.ogg".to_string(),
+        chime_prov,
+    );
+    project.nodes.insert(chime.uuid.clone(), Node::Sound(chime));
+
+    let stolen = TextureNode {
+        uuid: "c430000c-1111-4111-8111-111111111111".to_string(),
+        id: "firecraft:block/copied_vanilla".to_string(),
+        size: 16,
+        pixels: vec![0; 16 * 16 * 4],
+        palette: vec!["#ff0000".to_string()],
+        provenance: Provenance {
+            source: "Mojang official client jar".to_string(),
+            author: "Mojang".to_string(),
+            license: "All Rights Reserved".to_string(),
+            url: None,
+            date: "2026-12-29".to_string(),
+            note: "بافت کپی‌شده برای تست گیت حقوقی".to_string(),
+        },
+    };
+    project
+        .nodes
+        .insert(stolen.uuid.clone(), Node::Texture(stolen));
+    project
+}
