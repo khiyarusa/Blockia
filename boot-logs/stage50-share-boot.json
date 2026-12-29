@@ -1,0 +1,61 @@
+{
+  "state": "passed",
+  "templateCount": 3,
+  "templates": [
+    {
+      "templateId": "ember_lantern_tpl",
+      "state": "passed",
+      "doneSeen": true,
+      "modLoaded": true,
+      "registriesOk": true,
+      "recipeOk": true,
+      "cleanShutdown": true,
+      "durationMs": 18632,
+      "applied": true,
+      "createdIds": [
+        "1807e454-37fe-4411-80ff-77c2148a48d6",
+        "7f812101-0658-4598-a576-74c898196b7c"
+      ],
+      "jarPath": "/tmp/blockia-share-boot-export-ember_lantern_tpl/build/libs/firecraft-1.0.0.jar",
+      "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۲ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد."
+    },
+    {
+      "templateId": "camp_bite_tpl",
+      "state": "passed",
+      "doneSeen": true,
+      "modLoaded": true,
+      "registriesOk": true,
+      "recipeOk": true,
+      "cleanShutdown": true,
+      "durationMs": 19596,
+      "applied": true,
+      "createdIds": [
+        "1ec77888-6d18-456d-8a69-96c9e1523061",
+        "2c8edbe7-e0fa-4cc4-be72-c122ea44ab70",
+        "7c177297-107f-4314-878e-e379060a173c",
+        "878550cb-5e4a-43ff-b6f9-0ae1681b64d4"
+      ],
+      "jarPath": "/tmp/blockia-share-boot-export-camp_bite_tpl/build/libs/firecraft-1.0.0.jar",
+      "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۳ آیتم و ۱ بلوک شناخته شدن، ۲ دستور ساخت لود شد و سرور تمیز خاموش شد."
+    },
+    {
+      "templateId": "ember_tiles_tpl",
+      "state": "passed",
+      "doneSeen": true,
+      "modLoaded": true,
+      "registriesOk": true,
+      "recipeOk": true,
+      "cleanShutdown": true,
+      "durationMs": 19587,
+      "applied": true,
+      "createdIds": [
+        "54af0af6-e575-43b5-98cc-6c7b767cc94f",
+        "75d489a1-9dee-47fd-a80a-d28815964470",
+        "86990b61-6ea1-4d0b-a185-bae1da160402",
+        "f6a57e48-18ed-493b-8a30-94a6f3d4739e"
+      ],
+      "jarPath": "/tmp/blockia-share-boot-export-ember_tiles_tpl/build/libs/firecraft-1.0.0.jar",
+      "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۲ آیتم و ۲ بلوک شناخته شدن، ۲ دستور ساخت لود شد و سرور تمیز خاموش شد."
+    }
+  ]
+}
