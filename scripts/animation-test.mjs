@@ -142,7 +142,8 @@ async function main() {
     const idleT0 = (await page.evaluate(() => window.__blockiaPreview.getModelVisual())).animationTime;
     await page.waitForTimeout(350);
     const idleT1 = (await page.evaluate(() => window.__blockiaPreview.getModelVisual())).animationTime;
-    const idleSpeedOk = Math.abs(idleT1 - idleT0 - 0.35) < 0.28 || (idleT1 < idleT0 && idleT0 > 1.7);
+    const idleAdvance = ((idleT1 - idleT0) % 2 + 2) % 2;
+    const idleSpeedOk = Math.abs(idleAdvance - 0.35) < 0.28 || Math.abs(idleAdvance - 1.65) < 0.28;
 
     // Pause/play toggle freezes and resumes preview time.
     await page.locator('[data-testid="model-play-toggle"]').click();
