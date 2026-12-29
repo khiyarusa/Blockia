@@ -5,7 +5,7 @@
   "registriesOk": true,
   "recipeOk": true,
   "cleanShutdown": true,
-  "durationMs": 56729,
+  "durationMs": 13025,
   "oldTarget": "1.21.4",
   "newTarget": "26.4.1",
   "backupOk": true,
