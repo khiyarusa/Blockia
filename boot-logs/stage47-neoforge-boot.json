@@ -1,0 +1,18 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "parityOk": true,
+  "parityLine": "Blockia neoforge parity: item:firecraft:ember_shard=true;block:firecraft:ember_block=true;item:firecraft:ember_block=true;recipe:firecraft:ember_block_from_shards=true;lang:firecraft:fa_ir=true;lang:firecraft:en_us=true;",
+  "jarOk": true,
+  "sharedParityOk": true,
+  "sharedFileCount": 11,
+  "sharedDiffs": [],
+  "fabricGoldenBootOk": true,
+  "cleanShutdown": true,
+  "firecraftErrors": [],
+  "durationMs": 8921,
+  "loader": "neoforge",
+  "neoforgeVersion": "26.4.1.7-beta",
+  "messageFa": "مود طلایی همون پروژه روی سرور واقعی NeoForge بالا اومد، شناسه‌ها با Fabric یکی بودن و سرور تمیز خاموش شد."
+}
