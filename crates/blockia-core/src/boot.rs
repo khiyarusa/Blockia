@@ -1907,14 +1907,9 @@ pub fn run_boot_test(
                     Duration::from_secs(30),
                 );
             }
-            // Natural growth on a fresh crop with high random tick speed.
-            let _ = send_command(
-                &mut stdin,
-                &rx,
-                &mut log_lines,
-                "gamerule random_tick_speed 1000",
-                Duration::from_secs(30),
-            );
+            // Natural growth on a fresh crop. Keep random ticks frozen until
+            // the age=0 placement is verified, then accelerate ticks so the
+            // readiness check cannot race with the first growth tick.
             let gx = x + 2;
             let _ = send_command(
                 &mut stdin,
@@ -1971,6 +1966,13 @@ pub fn run_boot_test(
                 Duration::from_secs(30),
             )
             .unwrap_or_default();
+            let _ = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "gamerule random_tick_speed 1000",
+                Duration::from_secs(30),
+            );
             let mut growth_ok = false;
             let growth_deadline = Instant::now() + Duration::from_secs(30);
             while Instant::now() < growth_deadline {
