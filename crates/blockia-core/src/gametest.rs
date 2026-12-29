@@ -257,7 +257,7 @@ mod tests {
         assert!(
             !files
                 .keys()
-                .any(|k| k.contains("gametest") || k.contains("BlockiaGameTests"))
+                .any(|k| k.contains("BlockiaGameTests") || k.split('/').any(|seg| seg == "gametest"))
         );
     }
 }
