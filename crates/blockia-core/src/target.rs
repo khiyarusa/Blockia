@@ -437,14 +437,23 @@ mod tests {
                 .find(|r| r.kind == kind)
                 .unwrap_or_else(|| panic!("matrix missing {kind}"));
             assert!(row.fabric_supported);
-            assert!(!row.neoforge_supported);
-            assert!(
-                row.unsupported_note_fa
-                    .as_deref()
-                    .unwrap_or("")
-                    .contains("NeoForge")
-            );
-            assert!(row.neoforge_status_fa.contains("به‌زودی"));
+            if neoforge_kind_supported(kind) {
+                assert!(row.neoforge_supported);
+                assert!(row.unsupported_note_fa.is_none());
+                assert!(
+                    row.neoforge_status_fa.contains("فعال")
+                        || row.neoforge_status_fa.contains("پاریتی")
+                );
+            } else {
+                assert!(!row.neoforge_supported);
+                assert!(
+                    row.unsupported_note_fa
+                        .as_deref()
+                        .unwrap_or("")
+                        .contains("NeoForge")
+                );
+                assert!(row.neoforge_status_fa.contains("به‌زودی"));
+            }
         }
         assert_eq!(matrix.rows.len(), 31);
         assert_eq!(matrix.neoforge_supported_kinds.len(), 5);
