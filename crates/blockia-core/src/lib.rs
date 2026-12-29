@@ -40,6 +40,7 @@ pub mod neoforge;
 pub mod particle;
 pub mod profession;
 pub mod project_io;
+pub mod publish;
 pub mod redstone;
 pub mod search;
 pub mod sound;

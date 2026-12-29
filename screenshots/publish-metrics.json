@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "metadataOk": true,
+  "changelogOk": true,
+  "payloadOk": true,
+  "tokenOk": true,
+  "dryOk": true,
+  "noConfirmOk": true,
+  "noJarOk": true,
+  "uiOk": true,
+  "screenshotBytes": 133194,
+  "screenshotPath": "/tmp/blockia-publish-test-project/publish-screenshot.png"
+}

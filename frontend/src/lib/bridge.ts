@@ -24,6 +24,11 @@ import type { ExportResponse } from './generated/ExportResponse';
 import type { ExportPreview } from './generated/ExportPreview';
 import type { MigrationApplyRequest } from './generated/MigrationApplyRequest';
 import type { MigrationResponse } from './generated/MigrationResponse';
+import type { PublishTokenRequest } from './generated/PublishTokenRequest';
+import type { PublishDryRunRequest } from './generated/PublishDryRunRequest';
+import type { PublishUploadRequest } from './generated/PublishUploadRequest';
+import type { PublishScreenshotRequest } from './generated/PublishScreenshotRequest';
+import type { PublishResponse } from './generated/PublishResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
@@ -96,6 +101,10 @@ export const api = {
   exportProject: (req: ExportRequest) => request<ExportResponse>('POST', '/export', req),
   migrationApply: (req: MigrationApplyRequest) => request<MigrationResponse>('POST', '/migration/apply', req),
   migrationRestore: () => request<MigrationResponse>('POST', '/migration/restore', {}),
+  publishToken: (req: PublishTokenRequest) => request<PublishResponse>('POST', '/publish/token', req),
+  publishDryRun: (req: PublishDryRunRequest) => request<PublishResponse>('POST', '/publish/dry-run', req),
+  publishUpload: (req: PublishUploadRequest) => request<PublishResponse>('POST', '/publish/upload', req),
+  publishScreenshot: (req: PublishScreenshotRequest) => request<PublishResponse>('POST', '/publish/screenshot', req),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),

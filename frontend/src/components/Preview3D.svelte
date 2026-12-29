@@ -2257,6 +2257,7 @@
     const rendererInstance = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
+      preserveDrawingBuffer: true,
       powerPreference: 'high-performance'
     });
     renderer = rendererInstance;
@@ -2483,6 +2484,11 @@
         slotCount: machineSlotCount,
         processes: machineProcesses
       }),
+      captureScreenshot: () => {
+        if (!renderer || !scene || !camera) return null;
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/png');
+      },
       getProfessionVisual: () => ({
         active: professionActive,
         kind: professionKind,

@@ -1500,6 +1500,32 @@ const scenarios = [
       const el = document.querySelector('[data-testid="migration-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage49-publish-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'publish',
+    select: 'firecraft:ember_block',
+    actions: [{ click: '[data-testid="publish-dryrun-modrinth"]' }, { wait: 600 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="publish-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage49-publish-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'publish',
+    select: 'firecraft:ember_block',
+    actions: [{ click: '[data-testid="publish-dryrun-modrinth"]' }, { wait: 600 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="publish-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 

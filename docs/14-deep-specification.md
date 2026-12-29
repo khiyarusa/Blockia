@@ -1876,3 +1876,42 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   registries/recipe/clean shutdown true, backup holds old target).
 - Screenshots `stage48-migration-1280x800.png`,
   `stage48-migration-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 49 — Publish flow (Modrinth/CurseForge)
+
+- `publish.rs` + `Snapshot.publish` (`PublishView`): project metadata
+  (`modId/name/version/summary/description/license/authors/loaders/
+  gameVersions/environment`), Keep a Changelog `CHANGELOG.md` generation
+  (`# Changelog`, Unreleased, version section dated, Added/Changed entries
+  from real project nodes), Modrinth + CurseForge dry-run payload builders
+  with FNV-1a payload hash, validation errors in Persian + jar-readiness
+  notes, `PublishPlatform` (modrinth/curseforge), `dry_run` validation,
+  `upload_gate` requiring explicit confirmation + valid payload + built jar
+  + keyring token, Modrinth curl upload sending token via stdin config
+  (never argv/logs), honest CurseForge project-id note, PNG-only screenshot
+  save (`publish-screenshot.png`, 4 MiB cap) using pure-Rust base64 + PNG
+  signature check.
+- `PublishKeyring` abstraction: `OsPublishKeyring` uses OS keyring entries
+  `service=blockia account=publish_modrinth|publish_curseforge`;
+  `MemoryPublishKeyring` only under devserver `--test-memory-keyring`;
+  tokens never returned in responses, snapshots, views or logs (only
+  `*TokenPresent` booleans).
+- Bridge routes `POST /api/publish/token` (save/clear, never echoes token),
+  `/api/publish/dry-run`, `/api/publish/upload` (records
+  `confirmed/status/message_fa`; blocks before any network when
+  unconfirmed), `/api/publish/screenshot`; `PublishResponse`; Snapshot view.
+- `PublishPanel.svelte` screen «انتشار در Modrinth و CurseForge»: metadata
+  cards, platform picker, password token input with save/clear + present
+  pill, dry-run buttons + payload previews + hash result, Keep a Changelog
+  preview, explicit confirmation checkbox gating upload button, upload
+  status, preview screenshot button using `Preview3D.captureScreenshot()`
+  (`preserveDrawingBuffer` canvas PNG) with saved path; `--test-memory-keyring`
+  wires memory publish keyring in devserver.
+- `scripts/publish-test.mjs` (`screenshots/publish-metrics.json` ok:true:
+  metadata, Keep a Changelog content, Modrinth/CurseForge payload fields,
+  keyring save/clear with secret absent from responses/DOM/logs, dry-run
+  both platforms, upload confirm=false blocked and confirm=true without jar
+  blocked before network, UI password input/confirm gating/dry-run/screenshot
+  PNG 133194 bytes real capture); docs/08 already records Modrinth/CurseForge
+  API use; screenshots `stage49-publish-1280x800.png`,
+  `stage49-publish-1024x640.png` in `screenshots/visual-report.json`.

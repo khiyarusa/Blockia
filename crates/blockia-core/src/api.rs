@@ -350,6 +350,8 @@ pub struct Snapshot {
     pub target_matrix: crate::target::TargetMatrix,
     /// Stage 48 migration wizard plan (old pins -> current pins + breaking changes).
     pub migration_plan: crate::migration::MigrationPlan,
+    /// Stage 49 publish flow view (metadata/changelog/payload/token presence only).
+    pub publish: crate::publish::PublishView,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,

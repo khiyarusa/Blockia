@@ -29,6 +29,7 @@ export type ScreenName =
   | 'professions'
   | 'loaders'
   | 'migration'
+  | 'publish'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -128,6 +129,7 @@ class AppStore {
           'professions',
           'loaders',
           'migration',
+          'publish',
           'crops',
           'fluids',
           'commands',

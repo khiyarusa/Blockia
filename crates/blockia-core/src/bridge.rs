@@ -27,6 +27,13 @@ pub struct Bridge {
     pub(crate) agent_base_url: String,
     pub(crate) import_report: Option<crate::import::ImportReport>,
     pub(crate) standalone_view: StandaloneView,
+    pub(crate) publish_keyring: std::sync::Arc<dyn crate::publish::PublishKeyring>,
+    pub(crate) publish_modrinth_present: bool,
+    pub(crate) publish_curseforge_present: bool,
+    pub(crate) publish_last_dry_run: Option<crate::publish::PublishDryRunView>,
+    pub(crate) publish_last_upload: Option<crate::publish::PublishUploadView>,
+    pub(crate) publish_screenshot_path: Option<String>,
+    pub(crate) publish_last_message: String,
 }
 
 impl Bridge {
@@ -161,6 +168,18 @@ impl Bridge {
         agent.keyring_ok = keyring.available();
         agent.available = true;
         agent.key_present = keyring.get().ok().flatten().is_some();
+        let publish_keyring: std::sync::Arc<dyn crate::publish::PublishKeyring> =
+            std::sync::Arc::new(crate::publish::OsPublishKeyring);
+        let publish_modrinth_present = publish_keyring
+            .get(crate::publish::PublishPlatform::Modrinth)
+            .ok()
+            .flatten()
+            .is_some();
+        let publish_curseforge_present = publish_keyring
+            .get(crate::publish::PublishPlatform::CurseForge)
+            .ok()
+            .flatten()
+            .is_some();
         Self {
             bus: CommandBus::new(project),
             last_error: None,
@@ -179,7 +198,31 @@ impl Bridge {
             agent_base_url: "https://api.openai.com/v1/chat/completions".to_string(),
             import_report: None,
             standalone_view: StandaloneView::default(),
+            publish_keyring,
+            publish_modrinth_present,
+            publish_curseforge_present,
+            publish_last_dry_run: None,
+            publish_last_upload: None,
+            publish_screenshot_path: None,
+            publish_last_message: String::new(),
         }
+    }
+
+    pub fn set_publish_keyring(
+        &mut self,
+        keyring: std::sync::Arc<dyn crate::publish::PublishKeyring>,
+    ) {
+        self.publish_modrinth_present = keyring
+            .get(crate::publish::PublishPlatform::Modrinth)
+            .ok()
+            .flatten()
+            .is_some();
+        self.publish_curseforge_present = keyring
+            .get(crate::publish::PublishPlatform::CurseForge)
+            .ok()
+            .flatten()
+            .is_some();
+        self.publish_keyring = keyring;
     }
 
     pub fn set_keyring(&mut self, keyring: std::sync::Arc<dyn crate::agent::AgentKeyring>) {
@@ -289,6 +332,176 @@ impl Bridge {
                 jar_available: false,
                 jar_path: self.export.jar_path.clone(),
             },
+        }
+    }
+
+    pub(crate) fn publish_view_now(&self) -> crate::publish::PublishView {
+        crate::publish::build_view(
+            self.bus.project(),
+            self.publish_keyring.available(),
+            self.publish_modrinth_present,
+            self.publish_curseforge_present,
+            self.export.jar_path.as_deref(),
+            self.publish_last_dry_run.clone(),
+            self.publish_last_upload.clone(),
+            self.publish_screenshot_path.clone(),
+            self.publish_last_message.clone(),
+        )
+    }
+
+    fn publish_response(&self, ok: bool, message_fa: String) -> (u16, serde_json::Value) {
+        (
+            200,
+            serde_json::to_value(crate::publish::PublishResponse {
+                ok,
+                message_fa,
+                view: self.publish_view_now(),
+                snapshot: self.snapshot(),
+            })
+            .unwrap(),
+        )
+    }
+
+    pub(crate) fn handle_publish_token(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::publish::PublishTokenRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        let token = req.token.trim().to_string();
+        let platform = req.platform;
+        let result = if token.is_empty() {
+            self.publish_keyring
+                .delete(platform)
+                .map(|_| format!("توکن {} از کیف کلید سیستم پاک شد.", platform.label_fa()))
+        } else if !self.publish_keyring.available() {
+            Err("کیف کلید سیستم در دسترس نیست؛ توکن رو توی فایل پروژه یا لاگ نمی‌نویسیم.".to_string())
+        } else {
+            self.publish_keyring.set(platform, &token).map(|_| {
+                format!(
+                    "توکن {} توی کیف کلید سیستم ذخیره شد؛ توی لاگ و فایل پروژه نوشته نمی‌شه.",
+                    platform.label_fa()
+                )
+            })
+        };
+        self.publish_modrinth_present = self
+            .publish_keyring
+            .get(crate::publish::PublishPlatform::Modrinth)
+            .ok()
+            .flatten()
+            .is_some();
+        self.publish_curseforge_present = self
+            .publish_keyring
+            .get(crate::publish::PublishPlatform::CurseForge)
+            .ok()
+            .flatten()
+            .is_some();
+        match result {
+            Ok(msg) => {
+                self.publish_last_message = msg.clone();
+                self.publish_response(true, msg)
+            }
+            Err(msg) => {
+                self.publish_last_message = msg.clone();
+                self.publish_response(false, msg)
+            }
+        }
+    }
+
+    pub(crate) fn handle_publish_dry_run(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::publish::PublishDryRunRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        match crate::publish::dry_run(
+            self.bus.project(),
+            req.platform,
+            self.export.jar_path.as_deref(),
+        ) {
+            Ok((dry, _)) => {
+                self.publish_last_dry_run = Some(dry.clone());
+                self.publish_last_message = dry.message_fa.clone();
+                self.publish_response(true, dry.message_fa)
+            }
+            Err(msg) => {
+                self.publish_last_dry_run = Some(crate::publish::PublishDryRunView {
+                    platform: req.platform,
+                    ok: false,
+                    payload_json: String::new(),
+                    payload_hash: String::new(),
+                    message_fa: msg.clone(),
+                });
+                self.publish_last_message = msg.clone();
+                self.publish_response(false, msg)
+            }
+        }
+    }
+
+    pub(crate) fn handle_publish_upload(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::publish::PublishUploadRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        let view = self.publish_view_now();
+        if let Err(msg) = crate::publish::upload_gate(&view, req.platform, req.confirm) {
+            self.publish_last_upload = Some(crate::publish::PublishUploadView {
+                platform: req.platform,
+                confirmed: req.confirm,
+                status: "blocked".to_string(),
+                message_fa: msg.clone(),
+            });
+            self.publish_last_message = msg.clone();
+            return self.publish_response(false, msg);
+        }
+        let token = match self.publish_keyring.get(req.platform) {
+            Ok(Some(t)) => t,
+            _ => {
+                let msg = format!("توکن {} توی کیف کلید پیدا نشد.", req.platform.label_fa());
+                self.publish_last_upload = Some(crate::publish::PublishUploadView {
+                    platform: req.platform,
+                    confirmed: req.confirm,
+                    status: "blocked".to_string(),
+                    message_fa: msg.clone(),
+                });
+                self.publish_last_message = msg.clone();
+                return self.publish_response(false, msg);
+            }
+        };
+        let jar = view.jar_path.clone().unwrap_or_default();
+        let result = crate::publish::upload_modrinth(
+            &view.modrinth_payload_json,
+            std::path::Path::new(&jar),
+            &token,
+        );
+        let (ok, status, msg) = match result {
+            Ok(m) => (true, "uploaded", m),
+            Err(m) => (false, "failed", m),
+        };
+        self.publish_last_upload = Some(crate::publish::PublishUploadView {
+            platform: req.platform,
+            confirmed: true,
+            status: status.to_string(),
+            message_fa: msg.clone(),
+        });
+        self.publish_last_message = msg.clone();
+        self.publish_response(ok, msg)
+    }
+
+    pub(crate) fn handle_publish_screenshot(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::publish::PublishScreenshotRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        match crate::publish::save_screenshot(&self.project_dir, &req.data_base64) {
+            Ok(path) => {
+                self.publish_screenshot_path = Some(path.clone());
+                let msg = format!("اسکرین‌شات پیش‌نمایش ذخیره شد: {path}");
+                self.publish_last_message = msg.clone();
+                self.publish_response(true, msg)
+            }
+            Err(msg) => {
+                self.publish_last_message = msg.clone();
+                self.publish_response(false, msg)
+            }
         }
     }
 
@@ -778,6 +991,7 @@ impl Bridge {
             target: crate::target_summary(),
             target_matrix: crate::target::capability_matrix_for(self.bus.project()),
             migration_plan: crate::migration::plan_migration(self.bus.project()),
+            publish: self.publish_view_now(),
             app_name: crate::APP_NAME.to_string(),
             agent: self.agent.clone(),
             export: self.export.clone(),
@@ -1181,6 +1395,10 @@ impl Bridge {
             }
             ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("POST", "/api/publish/token") => self.handle_publish_token(body),
+            ("POST", "/api/publish/dry-run") => self.handle_publish_dry_run(body),
+            ("POST", "/api/publish/upload") => self.handle_publish_upload(body),
+            ("POST", "/api/publish/screenshot") => self.handle_publish_screenshot(body),
             ("POST", "/api/migration/restore") => self.handle_migration_restore(),
             ("POST", "/api/boot/run") => {
                 let req: BootRunRequest = serde_json::from_str(body).unwrap_or_default();

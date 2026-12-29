@@ -21,6 +21,7 @@ import type { MigrationPlan } from "./MigrationPlan";
 import type { ModProject } from "./ModProject";
 import type { ParticlePreview } from "./ParticlePreview";
 import type { ProfessionPreview } from "./ProfessionPreview";
+import type { PublishView } from "./PublishView";
 import type { RedstonePreview } from "./RedstonePreview";
 import type { SoundPreview } from "./SoundPreview";
 import type { SpawnPreview } from "./SpawnPreview";
@@ -36,7 +37,11 @@ targetMatrix: TargetMatrix,
 /**
  * Stage 48 migration wizard plan (old pins -> current pins + breaking changes).
  */
-migrationPlan: MigrationPlan, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
+migrationPlan: MigrationPlan, 
+/**
+ * Stage 49 publish flow view (metadata/changelog/payload/token presence only).
+ */
+publish: PublishView, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
 /**
  * UI navigation hint set by the Rust agent tools (open_screen/focus).
  */

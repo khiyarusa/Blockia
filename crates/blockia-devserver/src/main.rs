@@ -291,6 +291,9 @@ fn main() {
     bridge.set_stop_flag(stop_flag.clone());
     if test_memory_keyring {
         bridge.set_keyring(Arc::new(blockia_core::agent::MemoryKeyring::default()));
+        bridge.set_publish_keyring(Arc::new(
+            blockia_core::publish::MemoryPublishKeyring::default(),
+        ));
     }
     let bridge = Arc::new(Mutex::new(bridge));
     let addr = format!("127.0.0.1:{port}");

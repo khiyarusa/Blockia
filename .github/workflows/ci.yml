@@ -321,6 +321,7 @@ jobs:
           node scripts/profession-test.mjs
           node scripts/target-test.mjs
           node scripts/migration-test.mjs
+          node scripts/publish-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs
