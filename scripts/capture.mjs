@@ -1576,6 +1576,34 @@ const scenarios = [
       const el = document.querySelector('[data-testid="perf-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage52-en-objects-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    english: true,
+    screen: 'objects',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('.panel-body');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage52-en-objects-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    english: true,
+    screen: 'objects',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('.panel-body');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -1671,8 +1699,9 @@ async function evaluateChecks(page) {
     return {
       canvasShare: Number(canvasShare.toFixed(4)),
       rtl: document.documentElement.dir === 'rtl' || getComputedStyle(document.body).direction === 'rtl',
+      ltr: document.documentElement.dir === 'ltr' || getComputedStyle(document.body).direction === 'ltr',
       fontLoaded: document.fonts.check('13px Vazirmatn'),
-      creatorCorner: bodyText.includes('ساختهٔ امین'),
+      creatorCorner: bodyText.includes('ساختهٔ امین') || bodyText.includes('Built by Amin'),
       verticalText: vertical,
       overflow,
       emojiIcons: emojiMatches,
@@ -1723,6 +1752,7 @@ async function run() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') console.error(`[${sc.name}] console: ${msg.text()}`);
     });
+    if (sc.english) await page.addInitScript(() => localStorage.setItem('blockia.locale', 'en'));
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
 
@@ -1777,7 +1807,7 @@ async function run() {
     await page.screenshot({ path: resolve(outDir, name) });
     const pass =
       checks.canvasShare >= 0.9 &&
-      checks.rtl &&
+      (sc.english ? checks.ltr : checks.rtl) &&
       checks.creatorCorner &&
       checks.verticalText.length === 0 &&
       checks.overflow.length === 0 &&

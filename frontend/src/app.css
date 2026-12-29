@@ -23,7 +23,7 @@
   --text: #edf2f8;
   --text-soft: #c3cfdd;
   --muted: #8d9caf;
-  --faint: #647286;
+  --faint: #7f8fa6;
   --accent: #ffb454;
   --accent-2: #ffd27a;
   --accent-ink: #2a1704;
@@ -70,7 +70,7 @@ body {
   font-family: var(--font-fa);
   font-size: 13px;
   line-height: 1.65;
-  direction: rtl;
+  direction: inherit;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -428,5 +428,48 @@ html.weak-pc .panel {
   }
   100% {
     box-shadow: 0 0 0 9px rgba(255, 180, 84, 0);
+  }
+}
+
+
+/* Stage 52 accessibility: keyboard-only focus, skip link, reduced motion */
+.skip-link {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: -40px;
+  z-index: 200;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top var(--t-fast) var(--ease);
+}
+.skip-link:focus {
+  top: 6px;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(255, 180, 84, 0.22);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }

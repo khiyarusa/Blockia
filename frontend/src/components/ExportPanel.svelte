@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app } from '../lib/state.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/bridge';
   import type { ExportPreview } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -168,12 +169,12 @@
 
     <div class="diff-card" data-testid="export-preview-card">
       <div class="card-head">
-        <span class="card-title"><Icon name="folder" size={13} /> خلاصهٔ تغییرات</span>
+        <span class="card-title"><Icon name="folder" size={13} /> {t('خلاصهٔ تغییرات')}</span>
         <button
           class="icon-btn"
           onclick={refreshPreview}
-          aria-label="تازه‌سازی خلاصه"
-          title="تازه‌سازی"
+          aria-label={t('تازه‌سازی خلاصه')}
+          title={t('تازه‌سازی')}
           disabled={loadingPreview || working !== null}
           data-testid="export-refresh"
         >
@@ -252,10 +253,10 @@
         >
           {#if working === 'build'}
             <span class="spin"></span>
-            در حال کامپایل…
+            {t('در حال کامپایل…')}
           {:else}
             <Icon name="export" size={15} />
-            بساز و jar بگیر
+            {t('بساز و jar بگیر')}
           {/if}
         </button>
         <button
@@ -266,10 +267,10 @@
         >
           {#if working === 'sources'}
             <span class="spin"></span>
-            در حال نوشتن…
+            {t('در حال نوشتن…')}
           {:else}
             <Icon name="folder" size={14} />
-            فقط سورس‌های جاوا
+            {t('فقط سورس‌های جاوا')}
           {/if}
         </button>
         <p class="hint">
@@ -285,11 +286,11 @@
     {#if exp?.lastExportDir || buildStatus !== 'idle' || jarName}
       <div class="build-card" data-testid="export-build-card">
         <div class="card-head">
-          <span class="card-title"><Icon name="cube" size={13} /> آخرین خروجی</span>
+          <span class="card-title"><Icon name="cube" size={13} /> {t('آخرین خروجی')}</span>
           {#if buildStatus === 'success'}
             <span class="pill ok"><Icon name="check" size={11} /> آماده</span>
           {:else if buildStatus === 'failed'}
-            <span class="pill danger">ناموفق</span>
+            <span class="pill danger">{t('ناموفق')}</span>
           {:else if buildStatus === 'building'}
             <span class="pill warn"><span class="spin tiny"></span> در حال ساخت</span>
           {:else}
@@ -298,7 +299,7 @@
         </div>
         {#if exp?.lastExportDir}
           <div class="path-line">
-            <span class="tiny-label">پوشهٔ خروجی</span>
+            <span class="tiny-label">{t('پوشهٔ خروجی')}</span>
             <span class="ltr mono path ellipsis" title={exp.lastExportDir}>{exp.lastExportDir}</span>
           </div>
         {/if}
@@ -306,7 +307,7 @@
           <div class="jar-line">
             <span class="jar-badge"><Icon name="cube" size={15} /></span>
             <div class="jar-meta">
-              <span class="tiny-label">فایل jar آماده</span>
+              <span class="tiny-label">{t('فایل jar آماده')}</span>
               <span class="ltr mono jar-name ellipsis" title={exp?.jarPath ?? ''} data-testid="export-jar-name">{jarName}</span>
             </div>
           </div>
@@ -317,7 +318,7 @@
         {#if logTail.length > 0}
           <button class="expander" onclick={() => (showLog = !showLog)} aria-expanded={showLog}>
             <Icon name="chevron" size={13} />
-            لاگ ساخت
+            {t('لاگ ساخت')}
             <span class="faint">{fa(logTail.length)} خط</span>
           </button>
           {#if showLog}
@@ -329,11 +330,11 @@
 
     <div class="boot-card" data-testid="boot-card">
       <div class="card-head">
-        <span class="card-title"><Icon name="check" size={13} /> تست سرور واقعی</span>
+        <span class="card-title"><Icon name="check" size={13} /> {t('تست سرور واقعی')}</span>
         {#if boot?.state === 'passed'}
           <span class="pill ok"><Icon name="check" size={11} /> قبول شد</span>
         {:else if boot?.state === 'failed'}
-          <span class="pill danger">ناموفق</span>
+          <span class="pill danger">{t('ناموفق')}</span>
         {:else if boot?.state === 'running' || bootWorking}
           <span class="pill warn"><span class="spin tiny"></span> در حال اجرا</span>
         {:else}
@@ -354,7 +355,7 @@
           در حال تست سرور…
         {:else}
           <Icon name="cube" size={13} />
-          تست سرور واقعی
+          {t('تست سرور واقعی')}
         {/if}
       </button>
       {#if boot && boot.state !== 'idle'}

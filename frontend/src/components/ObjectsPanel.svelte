@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte';
+  import { t } from '../lib/i18n.svelte';
   import type { Node, TextureNode } from '../lib/types';
   import Icon from './Icon.svelte';
   import { api } from '../lib/bridge';
@@ -420,19 +421,19 @@
       <div class="empty-art">
         <img src={logoUrl} alt="" width="46" height="46" />
       </div>
-      <h3>اینجا خالیه، ولی آماده‌ست!</h3>
-      <p>اولین آیتم یا بلوکت رو بساز؛ بافت و دستور ساخت هم بعدش میان.</p>
+      <h3>{t('اینجا خالیه، ولی آماده‌ست!')}</h3>
+      <p>{t('اولین آیتم یا بلوکت رو بساز؛ بافت و دستور ساخت هم بعدش میان.')}</p>
       <div class="row wrap" style="justify-content:center">
         <button class="btn primary" onclick={() => app.loadDemo()}>
           <Icon name="sparkle" size={15} />
-          پروژهٔ نمونه
+          {t('پروژهٔ نمونه')}
         </button>
         <button class="btn" onclick={() => (app.screen = 'settings')}>
           <Icon name="keyboard" size={15} />
-          میانبرها
+          {t('میانبرها')}
         </button>
       </div>
-      <p class="faint tiny">پروژهٔ نمونه یه آیتم، یه بلوک، بافت و دستور ساخت آماده داره.</p>
+      <p class="faint tiny">{t('پروژهٔ نمونه یه آیتم، یه بلوک، بافت و دستور ساخت آماده داره.')}</p>
     </div>
   {:else}
     <div class="search-row armor-actions">
@@ -441,25 +442,25 @@
         <input
           class="input"
           type="search"
-          placeholder="دنبال چی می‌گردی؟ (Ctrl+F)"
+          placeholder={t('دنبال چی می‌گردی؟ (Ctrl+F)')}
           bind:value={query}
           bind:this={searchInput}
           onkeydown={onSearchKey}
           data-testid="global-search"
-          aria-label="جست‌وجوی شیءها"
+          aria-label={t('جست‌وجوی شیءها')}
         />
       </div>
       <button class="btn small primary" onclick={() => (creatingMob = !creatingMob)} data-testid="new-mob">
         <Icon name="mob" size={13} />
-        موجود
+        {t('موجود')}
       </button>
       <button class="btn small" onclick={() => (creatingArmor = !creatingArmor)} data-testid="new-armor">
         <Icon name="armor" size={13} />
-        زره کامل
+        {t('زره کامل')}
       </button>
-      <button class="btn small" onclick={createQuickModel} data-testid="new-model" title="یک مدل جعبه‌ای تازه بساز">
+      <button class="btn small" onclick={createQuickModel} data-testid="new-model" title={t('مدل')}>
         <Icon name="model" size={13} />
-        مدل
+        {t('مدل')}
       </button>
     </div>
     {#if creatingMob}
@@ -512,7 +513,7 @@
         </div>
       </div>
     {/if}
-    <div class="chips" role="tablist" aria-label="نوع شیء">
+    <div class="chips" role="tablist" aria-label={t('نوع شیء')}>
       {#each kinds as k (k.id)}
         <button
           class="chip"
@@ -521,16 +522,16 @@
           aria-selected={filter === k.id}
           onclick={() => (filter = k.id)}
         >
-          {k.label}
+          {t(k.label)}
         </button>
       {/each}
     </div>
     <div class="list-head">
-      <span data-testid="search-count">{faCount(filtered.length)} شیء</span>
+      <span data-testid="search-count">{faCount(filtered.length)} {t('شیء')}</span>
       {#if query.trim()}
-        <span class="faint" data-testid="search-time">جست‌وجوی Rust: {searchMs.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} میلی‌ثانیه</span>
+        <span class="faint" data-testid="search-time">{t('جست‌وجوی Rust:')} {searchMs.toLocaleString('fa-IR', { maximumFractionDigits: 2 })} {t('میلی‌ثانیه')}</span>
       {:else}
-        <span class="faint">↑↓ جابه‌جایی · Enter باز کردن · Ctrl+F جست‌وجو</span>
+        <span class="faint">{t('↑↓ جابه‌جایی · Enter باز کردن · Ctrl+F جست‌وجو')}</span>
       {/if}
     </div>
     <div class="list">
@@ -604,7 +605,7 @@
             <div class="id ltr mono ellipsis">{nodeId(node)}</div>
           </div>
           <div class="side">
-            <span class="pill">{kindLabel(node)}</span>
+            <span class="pill">{t(kindLabel(node))}</span>
             {#if errs > 0}
               <span class="pill danger" title="این شیء یه ایراد داره">
                 <Icon name="warning" size={11} />

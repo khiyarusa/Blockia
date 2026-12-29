@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte';
+  import { t } from '../lib/i18n.svelte';
   import Icon from './Icon.svelte';
   import logoUrl from '../assets/brand/logo.svg';
 
@@ -14,10 +15,10 @@
 
 <div class="panel-body">
   <section class="group">
-    <h3><Icon name="moon" size={14} /> ظاهر و سرعت</h3>
+    <h3><Icon name="moon" size={14} /> {t('ظاهر و سرعت')}</h3>
     <div class="setting-row">
       <div class="grow">
-        <div class="title">حالت سبک برای سیستم‌های ضعیف</div>
+        <div class="title">{t('حالت سبک برای سیستم‌های ضعیف')}</div>
         <div class="desc">حرکت‌ها و سایه‌های اضافه خاموش می‌شن تا برنامه روون‌تر باشه.</div>
       </div>
       <button
@@ -40,7 +41,7 @@
   <div class="divider"></div>
 
   <section class="group">
-    <h3><Icon name="keyboard" size={14} /> میانبرها</h3>
+    <h3><Icon name="keyboard" size={14} /> {t('میانبرها')}</h3>
     <div class="keys">
       {#each shortcuts as s}
         <div class="key-row">
@@ -54,13 +55,13 @@
   <div class="divider"></div>
 
   <section class="group">
-    <h3><Icon name="shield" size={14} /> خروجی و قانون‌ها</h3>
+    <h3><Icon name="shield" size={14} /> {t('خروجی و قانون‌ها')}</h3>
     <div class="kv">
-      <span>هدف خروجی</span>
+      <span>{t('هدف خروجی')}</span>
       <span class="ltr mono">Fabric 26.4.1</span>
     </div>
     <div class="kv">
-      <span>نسخهٔ فایل پروژه</span>
+      <span>{t('نسخهٔ فایل پروژه')}</span>
       <span class="ltr mono">IR v{app.snapshot?.project.irVersion ?? 1}</span>
     </div>
     <p class="desc">
@@ -73,7 +74,7 @@
     <img src={logoUrl} alt="" width="22" height="22" />
     <div>
       <div class="title">بلاکیا</div>
-      <div class="creator-line">ساختهٔ امین</div>
+      <div class="creator-line">{t('ساختهٔ امین')}</div>
     </div>
   </div>
 </div>

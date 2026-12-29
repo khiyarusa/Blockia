@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { app } from '../lib/state.svelte';
+  import { t } from '../lib/i18n.svelte';
   import { api } from '../lib/bridge';
   import type { ItemFieldUpdate, ValidationIssue } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -316,7 +317,7 @@
     {/if}
     <button class="btn small primary" onclick={startCreating} data-testid="new-item">
       <Icon name="plus" size={14} />
-      آیتم جدید
+      {t('آیتم جدید')}
     </button>
   </div>
 
@@ -330,7 +331,7 @@
         </button>
       </div>
       <div class="field" class:has-error={createFieldErrors('nameFa').length > 0}>
-        <label for="new-item-fa">اسم فارسی <span class="faint">(توی بازی این رو می‌بینی)</span></label>
+        <label for="new-item-fa">{t('اسم فارسی')} <span class="faint">(in-game name)</span></label>
         <input
           id="new-item-fa"
           class="input"
@@ -344,7 +345,7 @@
         {/each}
       </div>
       <div class="field">
-        <label for="new-item-en">اسم انگلیسی</label>
+        <label for="new-item-en">{t('اسم انگلیسی')}</label>
         <input
           id="new-item-en"
           class="input ltr"
@@ -355,7 +356,7 @@
         />
       </div>
       <div class="field ltr" class:has-error={createFieldErrors('id').length > 0}>
-        <label class="ltr" for="new-item-id">شناسه (id)</label>
+        <label class="ltr" for="new-item-id">{t('شناسه (id)')}</label>
         <div class="row ltr">
           <input
             id="new-item-id"
@@ -378,7 +379,7 @@
         {/each}
       </div>
       <div class="field">
-        <label for="new-item-tex">بافت</label>
+        <label for="new-item-tex">{t('بافت')}</label>
         <div class="row">
           {#if newTextureRef}
             {@const t = app.node(newTextureRef)}
@@ -392,7 +393,7 @@
             bind:value={newTextureRef}
             data-testid="new-item-texture"
           >
-            <option value="">بدون بافت (بعداً اضافه کن)</option>
+            <option value="">{t('بدون بافت (بعداً اضافه کن)')}</option>
             {#each textures as t (t.uuid)}
               <option value={t.uuid}>{t.id}</option>
             {/each}
@@ -409,7 +410,7 @@
         data-testid="create-item-submit"
       >
         <Icon name="check" size={15} />
-        بسازش
+        {t('بسازش')}
       </button>
     </div>
   {:else if item}
@@ -437,9 +438,9 @@
     </div>
 
     <section class="group">
-      <h3><Icon name="item" size={13} /> اسم و شناسه</h3>
+      <h3><Icon name="item" size={13} /> {t('اسم و شناسه')}</h3>
       <div class="field" class:has-error={fieldErrors('nameFa').length > 0}>
-        <label for="item-name-fa">اسم فارسی</label>
+        <label for="item-name-fa">{t('اسم فارسی')}</label>
         <input
           id="item-name-fa"
           class="input"
@@ -454,7 +455,7 @@
         {/each}
       </div>
       <div class="field" class:has-error={fieldErrors('nameEn').length > 0}>
-        <label for="item-name-en">اسم انگلیسی</label>
+        <label for="item-name-en">{t('اسم انگلیسی')}</label>
         <input
           id="item-name-en"
           class="input ltr"
@@ -469,7 +470,7 @@
         {/each}
       </div>
       <div class="field ltr" class:has-error={fieldErrors('id').length > 0}>
-        <label class="ltr" for="item-id">شناسه (id)</label>
+        <label class="ltr" for="item-id">{t('شناسه (id)')}</label>
         <input
           id="item-id"
           class="input mono"
@@ -491,9 +492,9 @@
     <div class="divider"></div>
 
     <section class="group">
-      <h3><Icon name="texture" size={13} /> ظاهر و بافت</h3>
+      <h3><Icon name="texture" size={13} /> {t('ظاهر و بافت')}</h3>
       <div class="field">
-        <label for="item-texture">بافت</label>
+        <label for="item-texture">{t('بافت')}</label>
         <div class="row">
           {#if tex && tex.kind === 'texture'}
             <PixelSwatch pixels={tex.pixels} size={tex.size} display={36} label="" />

@@ -1,0 +1,92 @@
+{
+  "ok": true,
+  "focusRingOk": true,
+  "flowDebug": {
+    "focusedNewItem": true,
+    "created": true,
+    "undone": true,
+    "focusedSources": true,
+    "exported": true
+  },
+  "contrastOk": true,
+  "a11yOk": true,
+  "paletteOk": true,
+  "keyboardFlowOk": true,
+  "shortcutsOk": true,
+  "enOk": true,
+  "enLayout": {
+    "lang": "en",
+    "dir": "ltr",
+    "shellDir": "ltr",
+    "title": "Blockia",
+    "canvasShare": 0.9281,
+    "vertical": [],
+    "overflow": [],
+    "fontLoaded": true,
+    "hasObjects": true,
+    "hasCreator": true,
+    "hasPersianCreator": false
+  },
+  "contrastRows": [
+    {
+      "pair": "text on bg-0",
+      "fg": "#edf2f8",
+      "bg": "#0a0e14",
+      "ratio": 17.18
+    },
+    {
+      "pair": "text-soft on bg-0",
+      "fg": "#c3cfdd",
+      "bg": "#0a0e14",
+      "ratio": 12.24
+    },
+    {
+      "pair": "muted on bg-0",
+      "fg": "#8d9caf",
+      "bg": "#0a0e14",
+      "ratio": 6.91
+    },
+    {
+      "pair": "faint on bg-0",
+      "fg": "#7f8fa6",
+      "bg": "#0a0e14",
+      "ratio": 5.88
+    },
+    {
+      "pair": "accent on bg-0",
+      "fg": "#ffb454",
+      "bg": "#0a0e14",
+      "ratio": 10.97
+    },
+    {
+      "pair": "ok on bg-0",
+      "fg": "#66e0b0",
+      "bg": "#0a0e14",
+      "ratio": 11.84
+    },
+    {
+      "pair": "warn on bg-0",
+      "fg": "#ffd166",
+      "bg": "#0a0e14",
+      "ratio": 13.41
+    },
+    {
+      "pair": "danger on bg-0",
+      "fg": "#ff8585",
+      "bg": "#0a0e14",
+      "ratio": 8.24
+    },
+    {
+      "pair": "info on bg-0",
+      "fg": "#7cc7ff",
+      "bg": "#0a0e14",
+      "ratio": 10.56
+    },
+    {
+      "pair": "accent-ink on accent",
+      "fg": "#2a1704",
+      "bg": "#ffb454",
+      "ratio": 9.74
+    }
+  ]
+}

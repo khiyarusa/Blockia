@@ -32,6 +32,7 @@ export type ScreenName =
   | 'publish'
   | 'share'
   | 'perf'
+  | 'shortcuts'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -134,6 +135,7 @@ class AppStore {
           'publish',
           'share',
           'perf',
+          'shortcuts',
           'crops',
           'fluids',
           'commands',

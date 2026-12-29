@@ -40,6 +40,7 @@
   import PublishPanel from './components/PublishPanel.svelte';
   import SharePanel from './components/SharePanel.svelte';
   import PerfPanel from './components/PerfPanel.svelte';
+  import ShortcutsPanel from './components/ShortcutsPanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -50,6 +51,7 @@
   import ConfigPanel from './components/ConfigPanel.svelte';
   import DirectJavaPanel from './components/DirectJavaPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
+  import { initLocale, i18n, t, toggleLocale } from './lib/i18n.svelte';
   import type { Node, TextureNode, AgentCursor } from './lib/types';
 
   const rail: { id: ScreenName; icon: string; label: string }[] = [
@@ -119,6 +121,7 @@
     publish: { title: 'انتشار در Modrinth و CurseForge', icon: 'upload' },
     share: { title: 'اشتراک‌گذاری پروژه و قالب‌های آماده', icon: 'share' },
     perf: { title: 'کارایی، بودجه‌ها و لینت مود', icon: 'speed' },
+    shortcuts: { title: 'میانبرهای صفحه‌کلید', icon: 'keyboard' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -140,11 +143,15 @@
 
   let paletteOpen = $state(false);
   let paletteQuery = $state('');
+  let paletteIndex = $state(0);
+  let paletteInput: HTMLInputElement | undefined = $state();
   let mounted = $state(false);
   let agentCursor = $state<AgentCursor | null>(null);
 
   const paletteActions: { label: string; hint: string; icon: string; run: () => void }[] = [
     { label: 'رفتن به شیءها', hint: 'فهرست آیتم‌ها و بلوک‌ها', icon: 'cube', run: () => app.open('objects') },
+    { label: 'ساخت آیتم', hint: 'باز کردن سازندهٔ آیتم تازه', icon: 'item', run: () => app.open('item') },
+    { label: 'ساخت بلوک', hint: 'باز کردن سازندهٔ بلوک تازه', icon: 'block', run: () => app.open('block') },
     { label: 'باز کردن قلم‌موی بافت', hint: 'رنگ کردن پیکسل‌ها', icon: 'texture', run: () => app.open('painter') },
     { label: 'رفتن به دستور ساخت', hint: 'جدول ۳ در ۳', icon: 'recipe', run: () => app.open('recipe') },
     { label: 'دیدن تاریخچه', hint: 'برگرداندن و دوباره‌کاری', icon: 'history', run: () => app.open('history') },
@@ -166,6 +173,7 @@
     { label: 'انتشار مود', hint: 'payload آزمایشی، چنجلاگ، توکن در کیف کلید و آپلود با تأیید صریح', icon: 'upload', run: () => app.open('publish') },
     { label: 'اشتراک و قالب‌ها', hint: 'بستهٔ zip یا پوشه با پیش‌نمایش فایل‌ها و قالب‌های اصلی بلاکیا', icon: 'share', run: () => app.open('share') },
     { label: 'کارایی و لینت', hint: 'گزارش بودجه‌های ضعیف‌پی‌سی و هشدارهای lint با پیشنهاد رفع', icon: 'speed', run: () => app.open('perf') },
+    { label: 'میانبرها', hint: 'پنل میانبرهای صفحه‌کلید و مسیر کامل با کیبورد', icon: 'keyboard', run: () => app.open('shortcuts') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -184,9 +192,39 @@
     paletteActions.filter((a) => {
       const q = paletteQuery.trim().toLowerCase();
       if (!q) return true;
-      return a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q);
+      return t(a.label).toLowerCase().includes(q) || a.label.toLowerCase().includes(q) || t(a.hint).toLowerCase().includes(q) || a.hint.toLowerCase().includes(q);
     })
   );
+  $effect(() => {
+    if (paletteOpen) {
+      paletteIndex = 0;
+      queueMicrotask(() => paletteInput?.focus());
+    }
+  });
+  $effect(() => {
+    void paletteQuery;
+    if (paletteIndex >= paletteFiltered.length) paletteIndex = 0;
+  });
+  function runPaletteAction(action: { run: () => void }) {
+    action.run();
+    paletteOpen = false;
+  }
+  function onPaletteInputKeydown(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (paletteFiltered.length) paletteIndex = (paletteIndex + 1) % paletteFiltered.length;
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (paletteFiltered.length) paletteIndex = (paletteIndex - 1 + paletteFiltered.length) % paletteFiltered.length;
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const action = paletteFiltered[paletteIndex] ?? paletteFiltered[0];
+      if (action) runPaletteAction(action);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      paletteOpen = false;
+    }
+  }
 
   function textureOfSelected(): TextureNode | null {
     if (!app.snapshot || !app.selectedUuid) return null;
@@ -301,6 +339,7 @@
       e.preventDefault();
       paletteOpen = !paletteOpen;
       paletteQuery = '';
+      paletteIndex = 0;
       return;
     }
     if (paletteOpen && e.key === 'Escape') {
@@ -326,6 +365,7 @@
   }
 
   onMount(() => {
+    initLocale();
     app.init().finally(() => {
       mountSyncedCursor();
       mounted = true;
@@ -352,7 +392,8 @@
       },
       getSnapshot: () => app.snapshot,
       run: (command: unknown) => app.runCommand(command as never),
-      openPalette: () => (paletteOpen = true)
+      openPalette: () => (paletteOpen = true),
+      setLocale: (l: 'fa' | 'en') => { if (l === 'en' || l === 'fa') toggleLocale(); }
     };
     return () => {
       window.removeEventListener('keydown', onKeydown);
@@ -374,12 +415,13 @@
   const projectEmpty = $derived((app.snapshot && Object.keys(app.snapshot.project.nodes).length === 0) ?? true);
 </script>
 
-<div class="shell" dir="rtl">
+<div class="shell" dir={i18n.locale === 'fa' ? 'rtl' : 'ltr'}>
+  <a class="skip-link" href="#main-panel">{t('رفتن به پنل اصلی')}</a>
   <header class="topbar">
     <div class="cluster brand-cluster">
-      <div class="brand" title="بلاکیا">
+      <div class="brand" title={t('بلاکیا')}>
         <img src={logoUrl} alt="" width="21" height="21" />
-        <span>بلاکیا</span>
+        <span>{t('بلاکیا')}</span>
       </div>
       {#if app.snapshot}
         <div class="project-chip" title={app.snapshot.project.meta.nameEn}>
@@ -388,7 +430,7 @@
         </div>
         <span class="pill ok save-pill" title="Ctrl + S">
           <span class="dot"></span>
-          {app.saving ? 'داره ذخیره می‌شه…' : 'ذخیره شده'}
+          {app.saving ? t('داره ذخیره می‌شه…') : t('ذخیره شده')}
         </span>
       {/if}
     </div>
@@ -398,8 +440,8 @@
         class="icon-btn"
         disabled={!app.snapshot?.canUndo || app.busy}
         onclick={() => app.undo()}
-        aria-label="برگرداندن آخرین کار"
-        title="برگرد (Ctrl+Z)"
+        aria-label={t('برگرداندن آخرین کار')}
+        title={t('برگرد (Ctrl+Z)')}
         data-testid="undo"
       >
         <Icon name="undo" size={16} />
@@ -408,8 +450,8 @@
         class="icon-btn"
         disabled={!app.snapshot?.canRedo || app.busy}
         onclick={() => app.redo()}
-        aria-label="انجام دوباره"
-        title="دوباره (Ctrl+Y)"
+        aria-label={t('انجام دوباره')}
+        title={t('دوباره (Ctrl+Y)')}
         data-testid="redo"
       >
         <Icon name="redo" size={16} />
@@ -417,8 +459,8 @@
       <button
         class="icon-btn"
         onclick={() => app.save()}
-        aria-label="ذخیرهٔ پروژه"
-        title="ذخیره (Ctrl+S)"
+        aria-label={t('ذخیره (Ctrl+S)')}
+        title={t('ذخیره (Ctrl+S)')}
         data-testid="save"
       >
         <Icon name="save" size={16} />
@@ -434,29 +476,38 @@
         data-testid="open-agent"
       >
         <Icon name="agent" size={15} />
-        دستیار
+        {t('دستیار')}
+      </button>
+      <button
+        class="btn ghost top-btn"
+        onclick={toggleLocale}
+        aria-label={i18n.locale === 'fa' ? 'Switch UI to English' : 'تغییر زبان به فارسی'}
+        title={i18n.locale === 'fa' ? 'English UI' : 'رابط فارسی'}
+        data-testid="locale-toggle"
+      >
+        <span class="ltr mono">{i18n.locale === 'fa' ? 'EN' : 'فا'}</span>
       </button>
       <button class="btn primary top-btn" onclick={() => app.open('export')} data-testid="open-export">
         <Icon name="export" size={14} />
-        خروجی مود
+        {t('خروجی مود')}
       </button>
     </div>
   </header>
 
-  <aside class="rail" aria-label="نوار ابزار">
+  <nav class="rail" aria-label={t('ردیف ابزار')}>
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'shortcuts' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
-        aria-label={item.label}
+        aria-label={t(item.label)}
         aria-current={app.screen === item.id ? 'page' : undefined}
-        title={item.label}
+        title={t(item.label)}
         data-screen={item.id}
         data-testid={`rail-${item.id}`}
       >
         <Icon name={item.icon} size={18} />
-        <span class="tip">{item.label}</span>
+        <span class="tip">{t(item.label)}</span>
       </button>
     {/each}
     <span class="rail-spacer"></span>
@@ -477,7 +528,7 @@
         <span class="status-dot ok"></span>
       {/if}
     </button>
-  </aside>
+  </nav>
 
   <main class="stage-wrap">
     <section class="preview-stage" aria-label="بوم پیش‌نمایش">
@@ -498,9 +549,9 @@
               <Icon name="sparkle" size={16} />
               یه پروژهٔ نمونه باز کن
             </button>
-            <button class="btn big" onclick={() => app.open('settings')}>
+            <button class="btn big" onclick={() => app.open('shortcuts')} data-testid="open-shortcuts">
               <Icon name="keyboard" size={16} />
-              میانبرها
+              {t('میانبرها')}
             </button>
           </div>
         </div>
@@ -577,16 +628,16 @@
       {/if}
       <div class="creator" aria-label="سازنده">
         <img src={logoUrl} alt="" width="12" height="12" />
-        <span>ساختهٔ امین</span>
+        <span>{t('ساختهٔ امین')}</span>
       </div>
     </section>
 
     {#if app.snapshot}
-      <section class="panel" class:collapsed={app.panelCollapsed} aria-label={titles[app.screen].title}>
+      <section class="panel" id="main-panel" tabindex="-1" class:collapsed={app.panelCollapsed} aria-label={t(titles[app.screen].title)}>
         <header class="panel-head">
           <div class="panel-title">
             <span class="picon"><Icon name={titles[app.screen].icon} size={15} /></span>
-            <span>{titles[app.screen].title}</span>
+            <span>{t(titles[app.screen].title)}</span>
           </div>
           <div class="row">
             {#if app.screen !== 'objects'}
@@ -659,6 +710,8 @@
             <SharePanel />
           {:else if app.screen === 'perf'}
             <PerfPanel />
+          {:else if app.screen === 'shortcuts'}
+            <ShortcutsPanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}
@@ -715,35 +768,46 @@
 
   {#if paletteOpen}
     <div class="overlay" onclick={() => (paletteOpen = false)} role="presentation">
-      <div class="palette" onclick={(e) => e.stopPropagation()} role="dialog" aria-label="جست‌وجوی دستورها">
+      <div class="palette" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('جست‌وجوی دستورها')}>
         <div class="palette-search">
           <Icon name="search" size={16} />
           <input
             class="input"
-            placeholder="چی کار کنم؟"
+            placeholder={t('چی کار کنم؟')}
+            bind:this={paletteInput}
             bind:value={paletteQuery}
-            aria-label="جست‌وجوی دستور"
+            onkeydown={onPaletteInputKeydown}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-autocomplete="list"
+            aria-activedescendant={paletteFiltered[paletteIndex] ? `palette-opt-${paletteIndex}` : undefined}
+            aria-label={t('جست‌وجوی دستور')}
+            data-testid="palette-input"
           />
           <kbd class="ltr mono">Esc</kbd>
         </div>
-        <div class="palette-list">
-          {#each paletteFiltered as action (action.label)}
+        <div class="palette-list" id="palette-list" role="listbox">
+          {#each paletteFiltered as action, i (action.label)}
             <button
+              id={`palette-opt-${i}`}
               class="palette-item"
-              onclick={() => {
-                action.run();
-                paletteOpen = false;
-              }}
+              class:active={i === paletteIndex}
+              role="option"
+              aria-selected={i === paletteIndex}
+              onmouseenter={() => (paletteIndex = i)}
+              onclick={() => runPaletteAction(action)}
+              data-testid={`palette-option-${i}`}
             >
               <Icon name={action.icon} size={16} />
               <span class="grow">
-                <span class="p-label">{action.label}</span>
-                <span class="p-hint">{action.hint}</span>
+                <span class="p-label">{t(action.label)}</span>
+                <span class="p-hint">{t(action.hint)}</span>
               </span>
             </button>
           {/each}
           {#if paletteFiltered.length === 0}
-            <p class="no-palette">چیزی پیدا نشد.</p>
+            <p class="no-palette">{t('چیزی پیدا نشد.')}</p>
           {/if}
         </div>
       </div>
@@ -1345,7 +1409,8 @@
     background: transparent;
     color: var(--text-soft);
   }
-  .palette-item:hover {
+  .palette-item:hover,
+  .palette-item.active {
     background: var(--accent-soft);
     border-color: rgba(255, 180, 84, 0.28);
     color: var(--text);

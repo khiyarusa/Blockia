@@ -1989,3 +1989,37 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   visual job so budget regressions fail CI.
 - Screenshots `stage51-perf-1280x800.png`, `stage51-perf-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 52 — Accessibility and English UI
+
+- `frontend/src/lib/i18n.svelte.ts`: Persian-reference dictionary `t(fa)`
+  (missing keys fall back to Persian so new copy can never lose reference
+  language), reactive `i18n.locale`, localStorage persistence, `setLocale`
+  updates `<html lang/dir>` + title, `toggleLocale`; topbar `EN/فا` toggle
+  (`locale-toggle`) switches shell, rail/tooltips/aria labels, panel titles,
+  command palette, Objects/Item/Export/Validation/Settings key strings to
+  English and flips document direction RTL↔LTR without changing the canvas
+  layout law.
+- Accessibility: skip link «رفتن به پنل اصلی», `<nav class="rail">` with
+  translated aria-label, `aria-current="page"` on active rail button,
+  `aria-label`s on topbar controls/toast/panel, palette dialog
+  `role="dialog" aria-modal`, combobox/listbox/option semantics with
+  `aria-activedescendant`, ArrowUp/ArrowDown/Enter/Escape keyboard
+  navigation + auto-focused input + active option highlight; global
+  `:focus-visible` ring with high-contrast outline + glow; reduced-motion
+  media query; `.skip-link` visible on focus; `--faint` lightened from
+  #647286 to #7f8fa6 so all text/UI color pairs pass WCAG AA 4.5:1.
+- `ShortcutsPanel.svelte` screen «میانبرهای صفحه‌کلید» with general
+  shortcut table and complete keyboard-only path from new item to mod
+  export; palette actions `ساخت آیتم`/`ساخت بلوک`/`میانبرها` added.
+- `scripts/a11y-test.mjs` (`screenshots/a11y-metrics.json` ok:true):
+  contrast audit of all CSS color pairs (min 5.88:1, all >=4.5), a11y DOM
+  semantics, palette keyboard focused/arrow/escape, keyboard-only slice flow
+  using only Tab/Enter/Ctrl+K/Ctrl+Z/Ctrl+E (open item screen → fill new
+  item form → create `firecraft:keyboard_item` → undo → export sources
+  written), shortcuts panel render, English UI layout law test (lang=en,
+  dir=ltr, canvas 92.8%, 0 vertical/overflow, font loaded, translated
+  Objects/Export strings/Built by Amin); added to CI visual job.
+- `scripts/capture.mjs` supports `english` scenarios (LTR pass law) and
+  screenshots `stage52-en-objects-1280x800.png`,
+  `stage52-en-objects-1024x640.png` in `screenshots/visual-report.json`.

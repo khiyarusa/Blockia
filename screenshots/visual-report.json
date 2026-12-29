@@ -2463,5 +2463,41 @@
       "screen": "کارایی، بودجه‌ها و لینت مود"
     },
     "pass": true
+  },
+  {
+    "name": "stage52-en-objects-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": false,
+      "ltr": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "Blockia",
+      "appName": "Blockia",
+      "screen": "Mod objects"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage52-en-objects-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": false,
+      "ltr": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "Blockia",
+      "appName": "Blockia",
+      "screen": "Mod objects"
+    },
+    "pass": true
   }
 ]
