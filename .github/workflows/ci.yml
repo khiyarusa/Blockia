@@ -174,7 +174,6 @@ jobs:
           node scripts/neoforge-boot-test.mjs
           node scripts/migration-boot-test.mjs
           node scripts/share-boot-test.mjs
-          node scripts/onboarding-test.mjs
           node scripts/gametest-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
@@ -338,6 +337,7 @@ jobs:
           node scripts/a11y-test.mjs
           node scripts/help-test.mjs
           node scripts/gametest-test.mjs
+          node scripts/onboarding-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs

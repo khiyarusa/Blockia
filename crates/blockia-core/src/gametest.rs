@@ -226,11 +226,13 @@ mod tests {
         for kind in ["block", "mob", "machine", "loot_table"] {
             assert!(tests.iter().any(|t| t.node_kind == kind), "missing {kind}");
         }
-        let mut boot = BootView::default();
-        boot.state = "failed".to_string();
-        boot.machines_ok = false;
+        let boot = BootView {
+            state: "failed".to_string(),
+            machines_ok: false,
+            ..Default::default()
+        };
         let report = evaluate(&project, &boot);
-        assert!(!report.all_passed && report.failed >= 1 && report.passed >= 0);
+        assert!(!report.all_passed && report.failed >= 1 && report.passed < report.total);
         let machine_test = report
             .tests
             .iter()
