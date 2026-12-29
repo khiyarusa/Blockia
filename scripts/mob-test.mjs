@@ -342,8 +342,12 @@ async function main() {
     await page.locator('[data-testid="new-mob-en"]').fill('Second Golem');
     await page.locator('[data-testid="new-mob-id"]').fill('firecraft:ember_golem');
     await page.locator('[data-testid="create-mob-submit"]').click();
-    await page.locator('[data-testid="mob-create-card"] .field-error').waitFor({ timeout: 5000 });
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-testid="mob-create-card"] .field-error');
+      return Boolean(el && el.textContent?.includes('قبلاً'));
+    }, null, { timeout: 6000 });
     const dupUiText = await page.locator('[data-testid="mob-create-card"] .field-error').innerText();
+    await page.waitForTimeout(120);
     const dupUiOk =
       dupUiText.includes('قبلاً') &&
       dupUiText.includes('موجود') &&
