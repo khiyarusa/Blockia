@@ -31,6 +31,7 @@ export type ScreenName =
   | 'migration'
   | 'publish'
   | 'share'
+  | 'perf'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -132,6 +133,7 @@ class AppStore {
           'migration',
           'publish',
           'share',
+          'perf',
           'crops',
           'fluids',
           'commands',

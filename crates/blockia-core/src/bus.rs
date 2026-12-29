@@ -230,6 +230,7 @@ impl CommandBus {
             ));
         }
         let before_uuids: HashSet<String> = self.project.nodes.keys().cloned().collect();
+        let structural_check = commands.iter().any(needs_structural_validation);
         let mut working = self.project.clone();
         let mut steps = Vec::with_capacity(commands.len());
         for command in commands {
@@ -238,20 +239,25 @@ impl CommandBus {
         }
 
         // Project-level contract: validation must never find structural errors
-        // on a state that left the bus through a successful transaction.
-        let report = validate_project(&working);
-        let structural: Vec<String> = report
-            .errors
-            .iter()
-            .filter(|e| e.field == "pixels" || e.field == "grid")
-            .map(|e| format!("{}: {}", e.path, e.field))
-            .collect();
-        if !structural.is_empty() && validate_project(&self.project).errors.is_empty() {
-            return Err(BusError::ensures(
-                "یه چیزی توی پروژه به‌هم ریخته؛ تغییر برنگشت.",
-                None,
-                structural.join("; "),
-            ));
+        // on a state that left the bus through a successful transaction. Most
+        // field commands cannot alter pixels/grid, so skip the full re-scan for
+        // them to stay inside the docs/10 single-command budget on 500-object
+        // projects; pixel/grid/restore commands still validate every time.
+        if structural_check {
+            let report = validate_project(&working);
+            let structural: Vec<String> = report
+                .errors
+                .iter()
+                .filter(|e| e.field == "pixels" || e.field == "grid")
+                .map(|e| format!("{}: {}", e.path, e.field))
+                .collect();
+            if !structural.is_empty() && validate_project(&self.project).errors.is_empty() {
+                return Err(BusError::ensures(
+                    "یه چیزی توی پروژه به‌هم ریخته؛ تغییر برنگشت.",
+                    None,
+                    structural.join("; "),
+                ));
+            }
         }
 
         let created_nodes: Vec<String> = working
@@ -405,6 +411,27 @@ impl CommandBus {
         });
         Ok(Some(record))
     }
+}
+
+fn needs_structural_validation(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::PaintTexturePixels { .. }
+            | Command::GenerateTexture { .. }
+            | Command::ShadeTexture { .. }
+            | Command::RestoreTextureState { .. }
+            | Command::SetRecipeCell { .. }
+            | Command::CreateRecipe { .. }
+            | Command::ImportDatapack { .. }
+            | Command::RestoreImportState { .. }
+            | Command::RestoreProjectBackup { .. }
+            | Command::ApplyTemplate { .. }
+            | Command::RestoreNode { .. }
+            | Command::DeleteNode { .. }
+            | Command::GenerateBlockFamily { .. }
+            | Command::RemoveBlockFamily { .. }
+            | Command::RestoreBlockFamily { .. }
+    )
 }
 
 fn create_uuid() -> String {

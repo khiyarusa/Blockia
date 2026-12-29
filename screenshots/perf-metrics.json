@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "reportOk": true,
+  "lintOk": true,
+  "fixOk": true,
+  "undoOk": true,
+  "uiOk": true,
+  "projectObjects": 502,
+  "validationMs": 7.05,
+  "codegenMs": 255.49,
+  "commandApplyMs": 1.94,
+  "totalGeneratedBytes": 113210,
+  "lintCount": 2,
+  "metrics": [
+    {
+      "budget": 100,
+      "budgetLabelFa": "کمتر از ۱۰۰ میلی‌ثانیه",
+      "id": "validation",
+      "labelFa": "اعتبارسنجی کل پروژه",
+      "noteFa": "همهٔ قواعد روی پروژهٔ واقعی اجرا شد.",
+      "ok": true,
+      "unit": "ms",
+      "value": 7.05
+    },
+    {
+      "budget": 2000,
+      "budgetLabelFa": "کمتر از ۲ ثانیه",
+      "id": "codegen",
+      "labelFa": "تولید کد و فایل‌های مود",
+      "noteFa": "ساخت همهٔ فایل‌های Java/data/assets از IR.",
+      "ok": true,
+      "unit": "ms",
+      "value": 255.49
+    },
+    {
+      "budget": 5,
+      "budgetLabelFa": "کمتر از ۵ میلی‌ثانیه",
+      "id": "command",
+      "labelFa": "میانگین اجرای یک فرمان",
+      "noteFa": "۲۰ بار تنظیم متادیتا از مسیر Command Bus.",
+      "ok": true,
+      "unit": "ms",
+      "value": 1.94
+    },
+    {
+      "budget": 20971520,
+      "budgetLabelFa": "کمتر از ۲۰ مگابایت",
+      "id": "generated",
+      "labelFa": "حجم فایل‌های داده و بافت تولیدشده",
+      "noteFa": "data: 4 KB · assets: 106 KB",
+      "ok": true,
+      "unit": "KB",
+      "value": 113210
+    },
+    {
+      "budget": 120000,
+      "budgetLabelFa": "کمتر از ۱۲۰ ثانیه",
+      "id": "boot",
+      "labelFa": "زمان تست سرور واقعی",
+      "noteFa": "هنوز تست سرور واقعی اجرا نشده؛ این ردیف فقط بعد از تست پر می‌شه.",
+      "ok": true,
+      "unit": "ms",
+      "value": 0
+    }
+  ]
+}

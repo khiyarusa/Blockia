@@ -85,6 +85,7 @@ fn main() {
     let mut redstone_demo = false;
     let mut profession_demo = false;
     let mut migration_demo = false;
+    let mut perf_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -201,6 +202,9 @@ fn main() {
             "--migration-demo" => {
                 migration_demo = true;
             }
+            "--perf-demo" => {
+                perf_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -213,7 +217,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if migration_demo {
+    let mut bridge = if perf_demo {
+        Bridge::new_perf_demo()
+    } else if migration_demo {
         Bridge::new_migration_demo()
     } else if profession_demo {
         Bridge::new_profession_demo()

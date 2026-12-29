@@ -54,3 +54,13 @@ Stage 00 adds a `perf` script measuring startup/bundle/RAM on CI-class
 hardware; visual stages record preview fps in PROGRESS.md; budget regressions
 block the stage. Numbers in this doc change only with Amin's approval and a
 recorded reason.
+
+
+## Stage 51 measurement enforcement
+
+`scripts/perf-test.mjs` runs the kitchen-sink fixture (`perf_project`, 502
+objects) through the real Rust validation/codegen/Command Bus and fails CI
+when any docs/10 budget is exceeded: validation < 100 ms, codegen < 2 s,
+single command apply < 5 ms, generated data+assets < 20 MB, boot < 120 s.
+Textures/audio/food/model/loot/feature perf traps emit Persian lint warnings
+with fix instructions and safe undoable auto-fixes.

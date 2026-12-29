@@ -2651,3 +2651,66 @@ pub fn migration_project() -> ModProject {
     };
     project
 }
+
+/// Stage 51 kitchen-sink fixture: 500+ objects (slice + many valid items +
+/// one oversized texture + one large loot table) for perf/lint measurements.
+pub fn perf_project() -> ModProject {
+    use crate::ir::{
+        ItemNode, LootContext, LootEntry, LootPool, LootTableNode, Node, Rarity, TextureNode,
+    };
+    let mut project = slice_project();
+    let texture_uuid = fixed_texture_uuid();
+    let existing_provenance = project
+        .texture(&texture_uuid)
+        .map(|t| t.provenance.clone())
+        .unwrap_or_default();
+    for i in 0..495u32 {
+        let item = ItemNode {
+            uuid: format!("pf000000-0000-4000-8000-{i:012}"),
+            id: format!("firecraft:perf_item_{i}"),
+            name_fa: format!("آیتم تست {i}"),
+            name_en: format!("Perf Item {i}"),
+            max_stack: 64,
+            rarity: Rarity::Common,
+            glint: false,
+            fire_resistant: false,
+            lore: Vec::new(),
+            tooltip_color: None,
+            texture_ref: Some(texture_uuid.clone()),
+            model_ref: None,
+            creative_tab: "firecraft".to_string(),
+        };
+        project.nodes.insert(item.uuid.clone(), Node::Item(item));
+    }
+    let big = TextureNode {
+        uuid: "pf000001-0000-4000-8000-000000000001".to_string(),
+        id: "firecraft:perf_big_texture".to_string(),
+        size: 128,
+        pixels: vec![180; 128 * 128 * 4],
+        palette: vec!["#ffb454".to_string()],
+        provenance: existing_provenance,
+    };
+    project.nodes.insert(big.uuid.clone(), Node::Texture(big));
+    let mut entries = Vec::new();
+    for i in 0..30u32 {
+        let mut e = LootEntry::default_for("firecraft:ember_shard");
+        e.weight = 1 + (i % 3);
+        entries.push(e);
+    }
+    let loot = LootTableNode {
+        uuid: "pf000002-0000-4000-8000-000000000002".to_string(),
+        id: "firecraft:perf_loot".to_string(),
+        name_fa: "لوت تست".to_string(),
+        name_en: "Perf Loot".to_string(),
+        context: LootContext::Chest,
+        pools: vec![LootPool {
+            rolls_min: 1,
+            rolls_max: 2,
+            entries,
+        }],
+    };
+    project
+        .nodes
+        .insert(loot.uuid.clone(), Node::LootTable(loot));
+    project
+}

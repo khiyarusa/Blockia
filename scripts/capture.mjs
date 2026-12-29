@@ -1552,6 +1552,30 @@ const scenarios = [
       const el = document.querySelector('[data-testid="share-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage51-perf-1280x800',
+    width: 1280,
+    height: 800,
+    perf: true,
+    screen: 'perf',
+    actions: [{ wait: 900 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="perf-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage51-perf-1024x640',
+    width: 1024,
+    height: 640,
+    perf: true,
+    screen: 'perf',
+    actions: [{ wait: 900 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="perf-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -1588,6 +1612,7 @@ async function startServer(mode, port) {
   if (mode === 'redstone') args.push('--redstone-demo');
   if (mode === 'profession') args.push('--profession-demo');
   if (mode === 'migration') args.push('--migration-demo');
+  if (mode === 'perf') args.push('--perf-demo');
   if (mode === 'config') args.push('--config-demo');
   if (mode === 'java') args.push('--java-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
@@ -1665,7 +1690,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.migration ? 'migration' : s.profession ? 'profession' : s.redstone ? 'redstone' : s.standalone ? 'standalone' : s.java ? 'java' : s.config ? 'config' : s.dimension ? 'dimension' : s.advancement ? 'advancement' : s.command ? 'command' : s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.perf ? 'perf' : s.migration ? 'migration' : s.profession ? 'profession' : s.redstone ? 'redstone' : s.standalone ? 'standalone' : s.java ? 'java' : s.config ? 'config' : s.dimension ? 'dimension' : s.advancement ? 'advancement' : s.command ? 'command' : s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;

@@ -66,6 +66,7 @@
     gui: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8.2h18M7 12h4M7 15h6M14 12h3"/>`,
     java: `<path d="M9.5 3.5h5l4.2 4.2v11.8a1 1 0 0 1-1 1H6.3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h3.2Z"/><path d="M14.5 3.5v4.2h4.2M9 11.2c-.8.7-1.2 1.5-1.2 2.4M14.8 10.5c.8.7 1.2 1.5 1.2 2.4M9.5 16.8c1.7.8 3.3.8 5 0" opacity=".75"/>`,
     config: `<path d="M4 7h16M4 12h16M4 17h16" opacity=".4"/><circle cx="8" cy="7" r="2.1"/><circle cx="15" cy="12" r="2.1"/><circle cx="10" cy="17" r="2.1"/><path d="M18.5 4.2v2.2M17.4 5.3h2.2" opacity=".8"/>`,
+    speed: `<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.4"/><path d="M5 19h14" opacity=".55"/>`,
     share: `<circle cx="6" cy="12" r="2.4"/><circle cx="17" cy="6" r="2.4"/><circle cx="17" cy="18" r="2.4"/><path d="M8.2 10.8l6.6-3.6M8.2 13.2l6.6 3.6"/>`,
     upload: `<path d="M12 16V4M7.8 8.2 12 4l4.2 4.2"/><path d="M4 15v5h16v-5"/>`,
     import: `<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v2.5h16V17"/>`,

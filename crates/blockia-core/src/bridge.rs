@@ -146,6 +146,9 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_perf_demo() -> Self {
+        Self::with_project(crate::fixture::perf_project())
+    }
     pub fn new_migration_demo() -> Self {
         Self::with_project(crate::fixture::migration_project())
     }
@@ -1527,6 +1530,24 @@ impl Bridge {
             }
             ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("GET", "/api/perf/report") => {
+                let boot_ms = if self.boot.state == "passed" && self.boot.duration_ms > 0 {
+                    Some(self.boot.duration_ms)
+                } else {
+                    None
+                };
+                let report = crate::perf::report(self.bus.project(), boot_ms);
+                let message_fa = report.summary_fa.clone();
+                (
+                    200,
+                    serde_json::to_value(crate::perf::PerfReportResponse {
+                        ok: true,
+                        message_fa,
+                        report,
+                    })
+                    .unwrap(),
+                )
+            }
             ("POST", "/api/share/export") => self.handle_share_export(body),
             ("POST", "/api/templates/apply") => self.handle_template_apply(body),
             ("POST", "/api/publish/token") => self.handle_publish_token(body),

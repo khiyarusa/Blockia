@@ -38,6 +38,7 @@ pub mod machine;
 pub mod migration;
 pub mod neoforge;
 pub mod particle;
+pub mod perf;
 pub mod profession;
 pub mod project_io;
 pub mod publish;

@@ -1953,3 +1953,39 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   counted in server message).
 - Screenshots `stage50-share-1280x800.png`, `stage50-share-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 51 — Performance profiler and mod lint
+
+- `perf.rs` real profiler report (`PerfReport` / `PerfMetric` /
+  `LintIssue` / `PerfReportResponse`): measures actual
+  `validate_project` time, `codegen::project_files` time, average single
+  Command Bus apply (20 rounds) and generated data/asset bytes for the
+  kitchen-sink fixture `fixture::perf_project()` (502 objects: slice + 495
+  items + 128×128 texture + 30-entry loot table), plus last real boot
+  duration when available; budgets from docs/10 (`validation < 100ms`,
+  `codegen < 2s`, `single command < 5ms`, generated data+assets < 20MB,
+  boot < 120s) with `budget_ok` gate.
+- Mod perf lint in Persian with exact fix suggestions + safe auto-fix
+  commands (reusing `ValidationFix`/Command Bus/undo):
+  `perf.lint_oversized_texture` (≥128 texture, text fix), `perf.lint_large_loot_table`
+  (>24 entries, auto-fix truncates pools undoably), `perf.lint_model_elements`
+  (>24 elements, auto-fix RemoveElement), `perf.lint_food_effects` (>8
+  effects, auto-fix truncate), `perf.lint_long_sound` (>15s, auto-fix
+  TrimSound via command), `perf.lint_feature_density` (>64/chunk, auto-fix
+  clamp); each carries Persian title/message/fix instructions and optional
+  one-click fix.
+- Command Bus perf fix: structural full-project validation now runs only
+  when a transaction can change pixels/grid/restore/template/delete nodes,
+  keeping single-command apply inside 5 ms on 500-object projects while
+  still enforcing structural invariants for all risky commands.
+- Bridge `GET /api/perf/report`; devserver `--perf-demo` kitchen-sink
+  fixture; `PerfPanel.svelte` screen «کارایی، بودجه‌ها و لینت مود» with live
+  budget pill/bar rows, measured values, lint cards with «پیشنهاد رفع» and
+  undoable fix buttons, generated-size breakdown; `scripts/perf-test.mjs`
+  (`screenshots/perf-metrics.json` ok:true + budget regression exits CI on
+  any `ok:false` metric: 502 objects, validation ~7ms, codegen ~255ms,
+  command ~1.9ms, 113210 bytes generated, 2 Persian lint warnings, auto-fix
+  applied/undo restored, UI metric rows/lint fix/message); added to CI
+  visual job so budget regressions fail CI.
+- Screenshots `stage51-perf-1280x800.png`, `stage51-perf-1024x640.png` in
+  `screenshots/visual-report.json`.

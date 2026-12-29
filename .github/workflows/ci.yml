@@ -328,6 +328,7 @@ jobs:
           node scripts/migration-test.mjs
           node scripts/publish-test.mjs
           node scripts/share-test.mjs
+          node scripts/perf-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs
