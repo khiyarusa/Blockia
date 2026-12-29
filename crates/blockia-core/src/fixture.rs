@@ -2526,3 +2526,113 @@ pub fn redstone_project() -> ModProject {
         .insert(observer.uuid.clone(), Node::Redstone(observer));
     project
 }
+
+pub fn fixed_profession_smith_uuid() -> String {
+    "c4500001-1111-4111-8111-111111111111".to_string()
+}
+pub fn fixed_profession_wanderer_uuid() -> String {
+    "c4500002-1111-4111-8111-111111111111".to_string()
+}
+
+/// Stage 45 fixture: vanilla-safe slice block as workstation plus a custom
+/// villager profession with level 1/2 trades and a wandering trader offer set.
+pub fn profession_project() -> ModProject {
+    use crate::ir::{ProfessionKind, ProfessionNode, TradePool, VillagerTradeOffer};
+    let mut project = slice_project();
+    let smith = ProfessionNode {
+        uuid: fixed_profession_smith_uuid(),
+        id: "firecraft:ember_smith".to_string(),
+        name_fa: "سازندهٔ اخگر".to_string(),
+        name_en: "Ember Smith".to_string(),
+        profession_kind: ProfessionKind::Villager,
+        workstation_block: "firecraft:ember_block".to_string(),
+        work_sound: "minecraft:entity.villager.work_toolsmith".to_string(),
+        trade_set_amount: 2,
+        trades: vec![
+            VillagerTradeOffer {
+                id: "shards_for_emerald".to_string(),
+                pool: TradePool::Level1,
+                wants_item: "firecraft:ember_shard".to_string(),
+                wants_count: 4,
+                additional_wants_item: String::new(),
+                additional_wants_count: 1,
+                gives_item: "minecraft:emerald".to_string(),
+                gives_count: 1,
+                max_uses: 16,
+                xp: 2,
+                reputation_discount: 0.05,
+            },
+            VillagerTradeOffer {
+                id: "coal_for_emerald".to_string(),
+                pool: TradePool::Level1,
+                wants_item: "minecraft:coal".to_string(),
+                wants_count: 12,
+                additional_wants_item: String::new(),
+                additional_wants_count: 1,
+                gives_item: "minecraft:emerald".to_string(),
+                gives_count: 1,
+                max_uses: 16,
+                xp: 2,
+                reputation_discount: 0.05,
+            },
+            VillagerTradeOffer {
+                id: "emerald_for_shards".to_string(),
+                pool: TradePool::Level2,
+                wants_item: "minecraft:emerald".to_string(),
+                wants_count: 1,
+                additional_wants_item: String::new(),
+                additional_wants_count: 1,
+                gives_item: "firecraft:ember_shard".to_string(),
+                gives_count: 2,
+                max_uses: 12,
+                xp: 10,
+                reputation_discount: 0.05,
+            },
+        ],
+    };
+    project
+        .nodes
+        .insert(smith.uuid.clone(), Node::Profession(smith));
+    let wanderer = ProfessionNode {
+        uuid: fixed_profession_wanderer_uuid(),
+        id: "firecraft:ember_wanderer".to_string(),
+        name_fa: "مسافر اخگر".to_string(),
+        name_en: "Ember Wanderer".to_string(),
+        profession_kind: ProfessionKind::WanderingTrader,
+        workstation_block: String::new(),
+        work_sound: String::new(),
+        trade_set_amount: 2,
+        trades: vec![
+            VillagerTradeOffer {
+                id: "emerald_for_amber".to_string(),
+                pool: TradePool::WanderingCommon,
+                wants_item: "minecraft:emerald".to_string(),
+                wants_count: 1,
+                additional_wants_item: String::new(),
+                additional_wants_count: 1,
+                gives_item: "firecraft:ember_shard".to_string(),
+                gives_count: 1,
+                max_uses: 4,
+                xp: 1,
+                reputation_discount: 0.05,
+            },
+            VillagerTradeOffer {
+                id: "shards_for_emerald".to_string(),
+                pool: TradePool::WanderingBuying,
+                wants_item: "firecraft:ember_shard".to_string(),
+                wants_count: 8,
+                additional_wants_item: String::new(),
+                additional_wants_count: 1,
+                gives_item: "minecraft:emerald".to_string(),
+                gives_count: 1,
+                max_uses: 2,
+                xp: 0,
+                reputation_discount: 0.05,
+            },
+        ],
+    };
+    project
+        .nodes
+        .insert(wanderer.uuid.clone(), Node::Profession(wanderer));
+    project
+}

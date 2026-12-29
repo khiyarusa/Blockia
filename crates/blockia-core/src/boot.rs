@@ -720,6 +720,7 @@ pub fn run_boot_test(
         let mut sounds_ok = true;
         let mut machines_ok = true;
         let mut redstones_ok = true;
+        let mut professions_ok = true;
         let mut crops_ok = true;
         let mut fluids_ok = true;
         let mut commands_ok = true;
@@ -2458,6 +2459,107 @@ pub fn run_boot_test(
                 tested += 1;
             }
         }
+        // Profession/trade harness: place the custom workstation and run the
+        // generated probe that asserts every trade / trade_set / profession /
+        // POI key loaded into the real server registries.
+        if !project.professions().is_empty() {
+            let mut expected_keys = 0usize;
+            let mut total_keys = 0usize;
+            for (idx, prof) in project.professions().iter().enumerate() {
+                if prof.profession_kind == crate::ir::ProfessionKind::Villager {
+                    let x = 2 + (idx as i32 % 4) * 3;
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("setblock {x} 100 10 {}", prof.workstation_block.trim()),
+                        Duration::from_secs(30),
+                    );
+                    expected_keys += 1; // profession key
+                    expected_keys += 1; // POI key
+                    let mut levels: Vec<u8> =
+                        prof.trades.iter().filter_map(|t| t.pool.level()).collect();
+                    levels.sort();
+                    levels.dedup();
+                    expected_keys += levels.len(); // trade_set keys
+                    expected_keys += prof
+                        .trades
+                        .iter()
+                        .filter(|t| !t.pool.is_wandering())
+                        .count();
+                } else {
+                    expected_keys += prof.trades.iter().filter(|t| t.pool.is_wandering()).count();
+                }
+                total_keys += prof.trades.len();
+            }
+            let _ = total_keys;
+            let probe = send_command(
+                &mut stdin,
+                &rx,
+                &mut log_lines,
+                "blockia_profession_probe",
+                Duration::from_secs(30),
+            )
+            .unwrap_or_default();
+            let expected_piece =
+                format!("Blockia professions probe: {expected_keys}/{expected_keys}");
+            let log_ok = log_lines
+                .iter()
+                .any(|l| l.contains("Blockia professions:") && l.contains("firecraft:ember_smith"));
+            let mut villager_ok = true;
+            if let Some(prof) = project
+                .professions()
+                .iter()
+                .find(|p| p.profession_kind == crate::ir::ProfessionKind::Villager)
+            {
+                let tag = "blockia_profession_villager";
+                let summon = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!(
+                        "summon villager 6 100 10 {{PersistenceRequired:1b,Tags:[\"{tag}\"],VillagerData:{{type:\"minecraft:plains\",profession:\"{}\",level:1}},Xp:0b}}",
+                        prof.id
+                    ),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let data = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("data get entity @e[tag={tag},limit=1] VillagerData.profession"),
+                    Duration::from_secs(30),
+                )
+                .unwrap_or_default();
+                let _ = send_command(
+                    &mut stdin,
+                    &rx,
+                    &mut log_lines,
+                    &format!("kill @e[tag={tag}]"),
+                    Duration::from_secs(30),
+                );
+                villager_ok = summon.contains("Summoned") && data.contains(&prof.id);
+                if !villager_ok {
+                    failures.push(format!(
+                        "{}: villager profession summon failed ({} | {})",
+                        prof.id,
+                        summon.trim(),
+                        data.trim()
+                    ));
+                }
+            }
+            if !probe.contains(&expected_piece) || !log_ok || !villager_ok {
+                professions_ok = false;
+                failures.push(format!(
+                    "profession probe failed (wanted={} got={} log={} villager={})",
+                    expected_piece,
+                    probe.trim(),
+                    log_ok,
+                    villager_ok
+                ));
+            }
+        }
         // Redstone harness: place a lever next to a lamp, toggle the lever,
         // and assert the lamp lights only with sufficient real signal.
         let redstone_nodes = project.redstones();
@@ -2726,6 +2828,7 @@ pub fn run_boot_test(
             && guis_ok
             && machines_ok
             && redstones_ok
+            && professions_ok
             && crops_ok
             && fluids_ok
             && commands_ok
@@ -2783,6 +2886,9 @@ pub fn run_boot_test(
             if !redstones_ok {
                 problems.push("اهرم/چراغ ردستون سیگنال درست ندادن".to_string());
             }
+            if !professions_ok {
+                problems.push("شغل یا معامله‌های روستایی توی سرور لود نشدن".to_string());
+            }
             if !dimensions_ok {
                 problems.push("بعد سفارشی لود نشد یا دستور توش اجرا نشد".to_string());
             }
@@ -2814,6 +2920,7 @@ pub fn run_boot_test(
             guis_ok,
             machines_ok,
             redstones_ok,
+            professions_ok,
             crops_ok,
             fluids_ok,
             commands_ok,

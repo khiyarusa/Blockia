@@ -1724,3 +1724,58 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `scripts/redstone-boot-test.mjs` (`boot-logs/stage44-redstone-boot.json`/
   `.log`); screenshots `stage44-redstone-1280x800.png`,
   `stage44-redstone-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 45 — villager professions and trades
+
+- `ProfessionNode` IR (`profession_kind` villager/wandering_trader,
+  workstation block id, vanilla work sound id, `trade_set_amount` 1..=10,
+  `trades: VillagerTradeOffer[]` with id, `TradePool` level 1..5 or
+  wandering common/uncommon/buying, wants item/count, optional additional
+  wants item/count, gives item/count, max uses, xp, reputation discount)
+  with `CreateProfession`/`SetProfessionField` (`ProfessionFieldUpdate`)/
+  `RestoreProfessionState` typed commands (requires/ensures/inverse,
+  Persian history labels; kind switch clears villager-only workstation for
+  wandering trader; agent aliases `create_profession`/`set_profession_field`).
+- `profession.rs` shared exact-field Persian validation: identity/namespace/
+  id conflict, villager workstation required + existing project block
+  reference, work sound whitelist of 12 vanilla villager work sounds,
+  trade pool vs kind mismatch, trade slug/duplicate, item id syntax plus
+  custom mod-namespace item reference check (`reference.profession_trade_item`
+  against project items/blocks/machines/redstone/seeds/buckets/eggs),
+  wants/additional/gives counts 1..=64, max uses 1..=64, xp 0..=1000,
+  discount 0..=1, `profession.no_trades`, generous-economy warning,
+  missing-level warning; deterministic 16×16 profession emblem pixels,
+  level/amount counts, Persian workstation linking explanation and
+  `Snapshot.professionPreview`.
+- Codegen: `data/<mod>/villager_trade/<prof>/<level>/<trade>.json` (pinned
+  26.4.1 `wants`/`additional_wants`/`gives`/`max_uses`/`xp`/
+  `reputation_discount` schema), `data/<mod>/tags/villager_trade/<prof>/
+  level_<n>.json`, `data/<mod>/trade_set/<prof>/level_<n>.json` (amount +
+  random sequence + tag link), wandering trader trades under
+  `villager_trade/wandering_trader/` + `tags/villager_trade/wandering_trader/
+  {common,uncommon,buying}.json`, `data/minecraft/tags/point_of_interest_type/
+  acquirable_job_site.json`, `registry/ModProfessions.java` (26.4.1
+  `PoiType` from workstation block states, `TradeSet` resource keys,
+  `VillagerProfession` registration with work sound and level trade map,
+  `blockia_profession_probe` command verifying every registry key,
+  `Blockia professions:` summary log), main initializer call, lang
+  `entity.<mod>.villager.<path>`, `BLOCKIA-APIS.md` entries, golden
+  `golden/profession-mod`; fixture `profession_project()` adds
+  `firecraft:ember_smith` (levels 1/2, 3 trades, `ember_block` workstation)
+  and `firecraft:ember_wanderer` (2 wandering offers).
+- `boot.rs` profession harness: places each villager workstation, runs
+  probe asserting 9/9 trade/trade_set/profession/POI keys loaded, summons a
+  real villager with the custom profession and reads back its
+  `VillagerData.profession` (`BootView.professionsOk`).
+- `ProfessionPanel.svelte` screen «شغل‌ها، ایستگاه کار و معامله‌ها»: create
+  form (kind/workstation), Persian workstation linking & wandering notes,
+  emblem swatch, level trade/amount grid, trade preview rows with discount/
+  xp/max uses, full trade editor with add/remove and exact Persian field
+  errors, amount/workstation/work sound/kind editors, duplicate/delete +
+  undo, export file list; `Preview3D` lit profession diorama (villager/
+  wandering trader figure, workstation, trade cards, glowing emblem) with
+  `getProfessionVisual()`; `scripts/profession-test.mjs`
+  (`screenshots/profession-metrics.json`) and
+  `scripts/profession-boot-test.mjs` (`boot-logs/stage45-profession-boot
+  .json`/`.log`); screenshots `stage45-profession-1280x800.png`,
+  `stage45-profession-1024x640.png` in `screenshots/visual-report.json`.

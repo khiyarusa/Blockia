@@ -156,6 +156,7 @@ pub struct BootView {
     pub guis_ok: bool,
     pub machines_ok: bool,
     pub redstones_ok: bool,
+    pub professions_ok: bool,
     pub crops_ok: bool,
     pub fluids_ok: bool,
     pub commands_ok: bool,
@@ -380,6 +381,9 @@ pub struct Snapshot {
     pub machine_preview: std::collections::BTreeMap<String, crate::machine::MachinePreview>,
     /// Derived redstone wiring/comparator/texture preview per redstone uuid (view only).
     pub redstone_preview: std::collections::BTreeMap<String, crate::redstone::RedstonePreview>,
+    /// Derived profession workstation/trade table preview per profession uuid.
+    pub profession_preview:
+        std::collections::BTreeMap<String, crate::profession::ProfessionPreview>,
     /// Derived crop stage textures/blockstate/loot preview per crop uuid (view only).
     pub crop_preview: std::collections::BTreeMap<String, crate::crop::CropPreview>,
     /// Derived fluid animation frames/bucket/limits preview per fluid uuid (view only).

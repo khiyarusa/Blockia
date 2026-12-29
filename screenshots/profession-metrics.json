@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "fixtureOk": true,
+  "rejectsOk": true,
+  "previewEditOk": true,
+  "undoOk": true,
+  "amountOk": true,
+  "tradeCrudOk": true,
+  "createOk": true,
+  "deleteUndoOk": true,
+  "exportOk": true,
+  "exportFilesOk": true,
+  "preview3dOk": true,
+  "uiOk": true,
+  "traderUiOk": true,
+  "traderTradeOk": true,
+  "createUiOk": true,
+  "preview3d": {
+    "active": true,
+    "kind": "villager",
+    "trades": 3,
+    "levels": 2,
+    "workstation": "ember_block",
+    "parts": 12
+  },
+  "uiDebug": {
+    "section": true,
+    "note": true,
+    "levels": true,
+    "trade": true,
+    "amountErr": true,
+    "counts": [
+      3,
+      4,
+      3
+    ]
+  }
+}

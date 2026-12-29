@@ -833,6 +833,7 @@ fn screen_for_node(node: &Node) -> &'static str {
         Node::GuiScreen(_) => "guis",
         Node::Machine(_) => "machines",
         Node::Redstone(_) => "redstone",
+        Node::Profession(_) => "professions",
         Node::Crop(_) => "crops",
         Node::Fluid(_) => "fluids",
         Node::Command(_) => "commands",
@@ -868,6 +869,7 @@ fn describe_node(node: &Node) -> String {
         Node::GuiScreen(g) => format!("gui:{}", g.id),
         Node::Machine(m) => format!("machine:{}", m.id),
         Node::Redstone(r) => format!("redstone:{}", r.id),
+        Node::Profession(p) => format!("profession:{}", p.id),
         Node::Crop(c) => format!("crop:{}", c.id),
         Node::Fluid(f) => format!("fluid:{}", f.id),
         Node::Command(c) => format!("command:{}", c.id),
@@ -2446,6 +2448,12 @@ fn project_context(bridge: &Bridge) -> String {
                 "comparatorMode": r.comparator_mode, "pistonMovable": r.piston_movable,
                 "behaviorSentence": r.behavior_sentence
             }),
+            Node::Profession(p) => json!({
+                "kind": "profession", "uuid": p.uuid, "id": p.id, "nameFa": p.name_fa,
+                "professionKind": p.profession_kind, "workstationBlock": p.workstation_block,
+                "workSound": p.work_sound, "tradeSetAmount": p.trade_set_amount,
+                "trades": p.trades.len()
+            }),
             Node::Crop(c) => json!({
                 "kind": "crop", "uuid": c.uuid, "id": c.id, "nameFa": c.name_fa,
                 "stages": c.stages, "growthSpeed": c.growth_speed,
@@ -2528,6 +2536,8 @@ pub fn parse_tool_call(name: &str, arguments: &str) -> Result<AgentTool, String>
         ("create_machine", "CreateMachine"),
         ("create_redstone", "CreateRedstone"),
         ("set_redstone_field", "SetRedstoneField"),
+        ("create_profession", "CreateProfession"),
+        ("set_profession_field", "SetProfessionField"),
         ("create_mob", "CreateMob"),
         ("create_biome", "CreateBiome"),
         ("create_feature", "CreateFeature"),

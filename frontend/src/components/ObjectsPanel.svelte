@@ -12,7 +12,7 @@
   let hits = $state<{ uuid: string; id: string; scoreOrder: number }[] | null>(null);
   let searchMs = $state(0);
   let searchSeq = 0;
-  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'crop' | 'fluid' | 'command' | 'advancement' | 'dimension' | 'config_key' | 'direct_java' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
+  let filter = $state<'all' | 'item' | 'mob' | 'biome' | 'feature' | 'structure' | 'enchantment' | 'effect' | 'particle' | 'sound' | 'gui_screen' | 'machine' | 'profession' | 'crop' | 'fluid' | 'command' | 'advancement' | 'dimension' | 'config_key' | 'direct_java' | 'armor_set' | 'model' | 'block' | 'texture' | 'recipe' | 'loot_table' | 'tag_set'>('all');
   let creatingArmor = $state(false);
   let armorFa = $state('');
   let armorEn = $state('');
@@ -42,6 +42,7 @@
     { id: 'sound', label: 'صداها' },
     { id: 'gui_screen', label: 'صفحه‌های رابط' },
     { id: 'machine', label: 'ماشین‌ها' },
+    { id: 'profession', label: 'شغل‌ها و معامله‌ها' },
     { id: 'crop', label: 'گیاه‌ها' },
     { id: 'fluid', label: 'مایع‌ها' },
     { id: 'command', label: 'دستورها' },
@@ -256,6 +257,8 @@
         return 'ماشین';
       case 'redstone':
         return 'ردستون';
+      case 'profession':
+        return 'شغل و معامله';
       case 'crop':
         return 'گیاه';
       case 'fluid':
@@ -294,6 +297,7 @@
     else if (node.kind === 'sound') app.open('sounds');
     else if (node.kind === 'gui_screen') app.open('guis');
     else if (node.kind === 'machine') app.open('machines');
+    else if (node.kind === 'profession') app.open('professions');
     else if (node.kind === 'crop') app.open('crops');
     else if (node.kind === 'fluid') app.open('fluids');
     else if (node.kind === 'command') app.open('commands');

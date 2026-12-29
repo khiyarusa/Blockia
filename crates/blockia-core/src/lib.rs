@@ -36,6 +36,7 @@ pub mod language;
 pub mod loot;
 pub mod machine;
 pub mod particle;
+pub mod profession;
 pub mod project_io;
 pub mod redstone;
 pub mod search;

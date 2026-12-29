@@ -26,6 +26,7 @@ export type ScreenName =
   | 'guis'
   | 'machines'
   | 'redstone'
+  | 'professions'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -122,6 +123,7 @@ class AppStore {
           'guis',
           'machines',
           'redstone',
+          'professions',
           'crops',
           'fluids',
           'commands',

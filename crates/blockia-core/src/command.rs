@@ -471,6 +471,18 @@ pub enum RedstoneFieldUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ProfessionFieldUpdate {
+    NameFa(String),
+    NameEn(String),
+    Kind(crate::ir::ProfessionKind),
+    WorkstationBlock(String),
+    WorkSound(String),
+    TradeSetAmount(u8),
+    Trades(Vec<crate::ir::VillagerTradeOffer>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
     NameFa(String),
     NameEn(String),
@@ -770,6 +782,21 @@ pub enum Command {
     /// Internal inverse patch: restore a redstone component verbatim.
     RestoreRedstoneState {
         redstone: crate::ir::RedstoneNode,
+    },
+    CreateProfession {
+        id: String,
+        name_fa: String,
+        name_en: String,
+        kind: Option<crate::ir::ProfessionKind>,
+        workstation_block: Option<String>,
+    },
+    SetProfessionField {
+        uuid: String,
+        update: ProfessionFieldUpdate,
+    },
+    /// Internal inverse patch: restore a profession node verbatim.
+    RestoreProfessionState {
+        profession: crate::ir::ProfessionNode,
     },
     CreateCrop {
         id: String,
@@ -1637,6 +1664,40 @@ impl Command {
                 label_fa: "قطعهٔ ردستون برگشت",
                 requires: vec!["redstone uuid matches"],
                 ensures: vec!["exact previous redstone restored"],
+            },
+            Command::CreateProfession { .. } => CommandSpec {
+                name_en: "CreateProfession",
+                label_fa: "شغل و معامله‌ها ساخته شد",
+                requires: vec![
+                    "valid registry id (namespace = mod id)",
+                    "unique profession id and no node id conflict",
+                    "fa or en name",
+                    "villager kind links an existing project workstation block",
+                ],
+                ensures: vec![
+                    "profession node exists with trade table defaults",
+                    "inverse deletes profession node",
+                ],
+            },
+            Command::SetProfessionField { .. } => CommandSpec {
+                name_en: "SetProfessionField",
+                label_fa: "تنظیم شغل عوض شد",
+                requires: vec![
+                    "profession exists",
+                    "trade pool matches kind",
+                    "trade item ids valid and counts 1..=64, uses 1..=64, xp 0..=1000, discount 0..=1",
+                    "workstation block exists in project when villager kind",
+                ],
+                ensures: vec![
+                    "profession field updated",
+                    "inverse restores previous profession",
+                ],
+            },
+            Command::RestoreProfessionState { .. } => CommandSpec {
+                name_en: "RestoreProfessionState",
+                label_fa: "شغل برگشت",
+                requires: vec!["profession uuid matches"],
+                ensures: vec!["exact previous profession restored"],
             },
             Command::CreateCrop { .. } => CommandSpec {
                 name_en: "CreateCrop",
@@ -2719,6 +2780,42 @@ impl Command {
             }
             Command::RestoreRedstoneState { redstone } => {
                 format!("قطعهٔ ردستون «{}» برگشت", redstone.display_name())
+            }
+            Command::CreateProfession {
+                name_fa,
+                name_en,
+                id,
+                ..
+            } => {
+                let name = if name_fa.trim().is_empty() {
+                    if name_en.trim().is_empty() {
+                        id.clone()
+                    } else {
+                        name_en.clone()
+                    }
+                } else {
+                    name_fa.clone()
+                };
+                format!("شغل «{name}» ساخته شد")
+            }
+            Command::SetProfessionField { uuid, update } => {
+                let name = project
+                    .profession(uuid)
+                    .map(|p| p.display_name())
+                    .unwrap_or_default();
+                let field = match update {
+                    ProfessionFieldUpdate::NameFa(_) => "اسم فارسی",
+                    ProfessionFieldUpdate::NameEn(_) => "اسم انگلیسی",
+                    ProfessionFieldUpdate::Kind(_) => "نوع شغل",
+                    ProfessionFieldUpdate::WorkstationBlock(_) => "بلوک ایستگاه کار",
+                    ProfessionFieldUpdate::WorkSound(_) => "صدای کار",
+                    ProfessionFieldUpdate::TradeSetAmount(_) => "تعداد معامله‌های هر سطح",
+                    ProfessionFieldUpdate::Trades(_) => "معامله‌ها",
+                };
+                format!("{field} شغل «{name}» عوض شد")
+            }
+            Command::RestoreProfessionState { profession } => {
+                format!("شغل «{}» برگشت", profession.display_name())
             }
             Command::SetMachineField { uuid, update } => {
                 let name = project

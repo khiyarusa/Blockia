@@ -1153,6 +1153,10 @@ fn main_mod_java(project: &ModProject) -> String {
     if has_machines {
         calls.push_str("\t\tModMachineBlocks.register();\n\t\tModMachines.register();\n");
     }
+    let has_professions = !project.professions().is_empty();
+    if has_professions {
+        calls.push_str("\t\tModProfessions.register();\n");
+    }
     let has_redstone = !project.redstones().is_empty();
     if has_redstone {
         calls.push_str("\t\tModRedstoneBlocks.register();\n");
@@ -1228,6 +1232,9 @@ fn main_mod_java(project: &ModProject) -> String {
     }
     if has_redstone {
         imports.push_str(&format!("import {pkg}.registry.ModRedstoneBlocks;\n"));
+    }
+    if has_professions {
+        imports.push_str(&format!("import {pkg}.registry.ModProfessions;\n"));
     }
     if has_crops {
         imports.push_str(&format!("import {pkg}.registry.ModCrops;\n"));
@@ -2559,6 +2566,17 @@ fn api_notes(project: &ModProject) -> String {
             "`assets/<mod>/models/` JSON — custom box elements, per-face UV, rotation and display transforms"
                 .to_string(),
         );
+    }
+    if !project.professions().is_empty() {
+        for api in [
+            "`net.minecraft.world.entity.npc.villager.VillagerProfession` + `BuiltInRegistries.VILLAGER_PROFESSION` — custom data-driven profession registered at mod init",
+            "`net.minecraft.world.entity.ai.village.poi.PoiType` + `BuiltInRegistries.POINT_OF_INTEREST_TYPE` — workstation job-site POI matching the linked block states",
+            "`net.minecraft.world.item.trading.VillagerTrade`, `TradeSet` + `Registries.VILLAGER_TRADE` / `Registries.TRADE_SET` — 26.4.1 data-driven trade offers and level pools",
+            "`data/<mod>/villager_trade/`, `trade_set/`, `tags/` + `data/minecraft/tags/point_of_interest_type/acquirable_job_site.json` — trade tables, level sets and job-site tag",
+            "`net.minecraft.sounds.SoundEvents` — vanilla villager work sound holder",
+        ] {
+            apis.push(api.to_string());
+        }
     }
     if !project.crops().is_empty() {
         for api in [
@@ -5588,6 +5606,305 @@ pub fn redstone_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>,
     Ok(files)
 }
 
+fn trade_cost_json(item: &str, count: u8) -> serde_json::Value {
+    let mut obj = serde_json::Map::new();
+    obj.insert("id".to_string(), serde_json::json!(item.trim()));
+    if count != 1 {
+        obj.insert("count".to_string(), serde_json::json!(count));
+    }
+    serde_json::Value::Object(obj)
+}
+
+fn profession_trade_json(trade: &crate::ir::VillagerTradeOffer) -> serde_json::Value {
+    let mut obj = serde_json::Map::new();
+    obj.insert(
+        "wants".to_string(),
+        trade_cost_json(&trade.wants_item, trade.wants_count),
+    );
+    if !trade.additional_wants_item.trim().is_empty() {
+        obj.insert(
+            "additional_wants".to_string(),
+            trade_cost_json(&trade.additional_wants_item, trade.additional_wants_count),
+        );
+    }
+    obj.insert(
+        "gives".to_string(),
+        trade_cost_json(&trade.gives_item, trade.gives_count),
+    );
+    obj.insert("max_uses".to_string(), serde_json::json!(trade.max_uses));
+    if trade.xp > 0 {
+        obj.insert("xp".to_string(), serde_json::json!(trade.xp));
+    }
+    let discount = ((trade.reputation_discount as f64) * 1000.0).round() / 1000.0;
+    obj.insert(
+        "reputation_discount".to_string(),
+        serde_json::json!(discount),
+    );
+    serde_json::Value::Object(obj)
+}
+
+pub fn profession_files(project: &ModProject) -> BTreeMap<String, Vec<u8>> {
+    let mod_id = &project.meta.mod_id;
+    let mut files = BTreeMap::new();
+    let mut poi_values: Vec<String> = Vec::new();
+    let mut wandering_tags: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for node in project.professions() {
+        let prof_path = registry_path(&node.id).unwrap_or(&node.id);
+        match node.profession_kind {
+            crate::ir::ProfessionKind::Villager => {
+                let mut by_level: BTreeMap<u8, Vec<String>> = BTreeMap::new();
+                for trade in &node.trades {
+                    let Some(level) = trade.pool.level() else {
+                        continue;
+                    };
+                    let id = format!("{mod_id}:{prof_path}/{level}/{}", trade.id.trim());
+                    by_level.entry(level).or_default().push(id);
+                    files.insert(
+                        format!(
+                            "data/{mod_id}/villager_trade/{prof_path}/{level}/{}.json",
+                            trade.id.trim()
+                        ),
+                        pretty_json(&profession_trade_json(trade)),
+                    );
+                }
+                for (level, trade_ids) in &by_level {
+                    let mut sorted = trade_ids.clone();
+                    sorted.sort();
+                    files.insert(
+                        format!("data/{mod_id}/tags/villager_trade/{prof_path}/level_{level}.json"),
+                        pretty_json(&serde_json::json!({
+                            "replace": false,
+                            "values": sorted
+                        })),
+                    );
+                    let amount = node.trade_set_amount.min(sorted.len() as u8).max(1);
+                    files.insert(
+                        format!("data/{mod_id}/trade_set/{prof_path}/level_{level}.json"),
+                        pretty_json(&serde_json::json!({
+                            "amount": amount,
+                            "random_sequence": format!("{mod_id}:trade_set/{prof_path}/level_{level}"),
+                            "trades": format!("#{mod_id}:{prof_path}/level_{level}")
+                        })),
+                    );
+                }
+                poi_values.push(format!("{mod_id}:{prof_path}_workstation"));
+            }
+            crate::ir::ProfessionKind::WanderingTrader => {
+                for trade in &node.trades {
+                    if !trade.pool.is_wandering() {
+                        continue;
+                    }
+                    let id = format!("{mod_id}:wandering_trader/{}", trade.id.trim());
+                    wandering_tags
+                        .entry(trade.pool.wandering_tag().to_string())
+                        .or_default()
+                        .push(id);
+                    files.insert(
+                        format!(
+                            "data/{mod_id}/villager_trade/wandering_trader/{}.json",
+                            trade.id.trim()
+                        ),
+                        pretty_json(&profession_trade_json(trade)),
+                    );
+                }
+            }
+        }
+    }
+    if !poi_values.is_empty() {
+        poi_values.sort();
+        poi_values.dedup();
+        files.insert(
+            "data/minecraft/tags/point_of_interest_type/acquirable_job_site.json".to_string(),
+            pretty_json(&serde_json::json!({
+                "replace": false,
+                "values": poi_values
+            })),
+        );
+    }
+    for (tag, mut ids) in wandering_tags {
+        ids.sort();
+        ids.dedup();
+        files.insert(
+            format!("data/minecraft/tags/villager_trade/wandering_trader/{tag}.json"),
+            pretty_json(&serde_json::json!({
+                "replace": false,
+                "values": ids
+            })),
+        );
+    }
+    files
+}
+
+fn mod_professions_java(project: &ModProject) -> String {
+    let mod_id = &project.meta.mod_id;
+    let pkg = java_package(mod_id);
+    let main = main_class(mod_id);
+    let nodes = project.professions();
+    let mut fields = String::new();
+    let mut profession_keys: Vec<String> = Vec::new();
+    let mut trade_set_keys: Vec<String> = Vec::new();
+    let mut trade_keys: Vec<String> = Vec::new();
+    let mut poi_keys: Vec<String> = Vec::new();
+    // Static registration order matters: POI/trade sets/professions are all
+    // class-load registered while the mod initializer calls register().
+    for node in &nodes {
+        let prof_path = registry_path(&node.id).unwrap_or(&node.id);
+        let field = upper_snake(prof_path);
+        match node.profession_kind {
+            crate::ir::ProfessionKind::Villager => {
+                let block_field = project
+                    .block_by_id(node.workstation_block.trim())
+                    .map(|b| upper_snake(&block_path(b)))
+                    .unwrap_or_else(|| "EMBER_BLOCK".to_string());
+                let poi_path = format!("{prof_path}_workstation");
+                poi_keys.push(format!(
+                    "ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, {main}.id(\"{poi_path}\"))"
+                ));
+                fields.push_str(&format!(
+                    "\tpublic static final ResourceKey<PoiType> {field}_POI_KEY = ResourceKey.create(Registries.POINT_OF_INTEREST_TYPE, {main}.id(\"{poi_path}\"));\n\
+\tpublic static final PoiType {field}_POI = Registry.register(BuiltInRegistries.POINT_OF_INTEREST_TYPE, {field}_POI_KEY, new PoiType(Set.copyOf(ModBlocks.{block_field}.getStateDefinition().getPossibleStates()), 1, 1));\n"
+                ));
+                let mut levels: Vec<u8> =
+                    node.trades.iter().filter_map(|t| t.pool.level()).collect();
+                levels.sort();
+                levels.dedup();
+                let mut puts = String::new();
+                for level in &levels {
+                    let set_path = format!("{prof_path}/level_{level}");
+                    trade_set_keys.push(format!(
+                        "ResourceKey.create(Registries.TRADE_SET, {main}.id(\"{set_path}\"))"
+                    ));
+                    puts.push_str(&format!("\t\tmap.put({level}, {field}_LEVEL_{level});\n"));
+                    let trade_ids: Vec<String> = node
+                        .trades
+                        .iter()
+                        .filter(|t| t.pool.level() == Some(*level))
+                        .map(|t| {
+                            format!(
+                                "ResourceKey.create(Registries.VILLAGER_TRADE, {main}.id(\"{prof_path}/{level}/{}\"))",
+                                t.id.trim()
+                            )
+                        })
+                        .collect();
+                    for id in &trade_ids {
+                        trade_keys.push(id.clone());
+                    }
+                    fields.push_str(&format!(
+                        "\tpublic static final ResourceKey<TradeSet> {field}_LEVEL_{level} = ResourceKey.create(Registries.TRADE_SET, {main}.id(\"{set_path}\"));\n"
+                    ));
+                }
+                let sound_const = crate::profession::work_sound_const(&node.work_sound)
+                    .unwrap_or("VILLAGER_WORK_TOOLSMITH");
+                let lang_key = format!("entity.{mod_id}.villager.{}", prof_path.replace('/', "."));
+                profession_keys.push(format!(
+                    "ResourceKey.create(Registries.VILLAGER_PROFESSION, {main}.id(\"{prof_path}\"))"
+                ));
+                // The trade map must be declared before the profession field:
+                // Java static initializers run in textual order.
+                fields.push_str(&format!(
+                    "\tprivate static final Int2ObjectMap<ResourceKey<TradeSet>> {field}_TRADES = build_{field}_Trades();\n\
+\tprivate static Int2ObjectMap<ResourceKey<TradeSet>> build_{field}_Trades() {{\n\
+\t\tInt2ObjectMap<ResourceKey<TradeSet>> map = new Int2ObjectOpenHashMap<>();\n\
+{puts}\t\treturn map;\n\t}}\n"
+                ));
+                fields.push_str(&format!(
+                    "\tpublic static final VillagerProfession {field}_PROFESSION = Registry.register(BuiltInRegistries.VILLAGER_PROFESSION, {main}.id(\"{prof_path}\"), new VillagerProfession(Component.translatable(\"{lang_key}\"), holder -> holder.is({field}_POI_KEY), holder -> holder.is({field}_POI_KEY), ImmutableSet.of(), ImmutableSet.of(), SoundEvents.{sound_const}, {field}_TRADES));\n"
+                ));
+            }
+            crate::ir::ProfessionKind::WanderingTrader => {
+                for trade in &node.trades {
+                    if !trade.pool.is_wandering() {
+                        continue;
+                    }
+                    let id_path = format!("wandering_trader/{}", trade.id.trim());
+                    trade_keys.push(format!(
+                        "ResourceKey.create(Registries.VILLAGER_TRADE, {main}.id(\"{id_path}\"))"
+                    ));
+                }
+            }
+        }
+    }
+    let entries: Vec<String> = nodes
+        .iter()
+        .map(|n| {
+            format!(
+                "\"{}\"",
+                escape_java_string(&crate::profession::profession_summary(n))
+            )
+        })
+        .collect();
+    let expected = profession_keys.len() + trade_set_keys.len() + trade_keys.len() + poi_keys.len();
+    let template = r#"package __PKG__.registry;
+
+import com.google.common.collect.ImmutableSet;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import java.util.Set;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.trading.TradeSet;
+import net.minecraft.world.item.trading.VillagerTrade;
+import __PKG__.registry.ModBlocks;
+import __PKG__.__MAIN__;
+
+/**
+* Data-driven villager trades and custom professions generated by Blockia.
+*/
+public final class ModProfessions {
+	private ModProfessions() {}
+	public static final String[] ENTRIES = {__ENTRIES__};
+	private static final int EXPECTED_PROBE_KEYS = __EXPECTED__;
+	private static final ResourceKey<PoiType>[] POI_KEYS = new ResourceKey[]{__POI_KEYS__};
+	private static final ResourceKey<TradeSet>[] TRADE_SET_KEYS = new ResourceKey[]{__SET_KEYS__};
+	private static final ResourceKey<VillagerTrade>[] TRADE_KEYS = new ResourceKey[]{__TRADE_KEYS__};
+	private static final ResourceKey<VillagerProfession>[] PROFESSION_KEYS = new ResourceKey[]{__PROF_KEYS__};
+__FIELDS__
+	public static void register() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+			dispatcher.register(Commands.literal("blockia_profession_probe").executes(context -> {
+				CommandSourceStack source = context.getSource();
+				var access = source.getServer().registryAccess();
+				int found = 0;
+				for (ResourceKey<VillagerTrade> key : TRADE_KEYS) {
+					if (access.lookupOrThrow(Registries.VILLAGER_TRADE).getValue(key) != null) found++;
+				}
+				for (ResourceKey<TradeSet> key : TRADE_SET_KEYS) {
+					if (access.lookupOrThrow(Registries.TRADE_SET).getValue(key) != null) found++;
+				}
+				for (ResourceKey<VillagerProfession> key : PROFESSION_KEYS) {
+					if (access.lookupOrThrow(Registries.VILLAGER_PROFESSION).getValue(key) != null) found++;
+				}
+				for (ResourceKey<PoiType> key : POI_KEYS) {
+					if (BuiltInRegistries.POINT_OF_INTEREST_TYPE.getValue(key) != null) found++;
+				}
+				source.sendSystemMessage(Component.literal("Blockia professions probe: " + found + "/" + EXPECTED_PROBE_KEYS));
+				return found;
+			})));
+		__MAIN__.LOGGER.info("Blockia professions: {}", ENTRIES.length == 0 ? "(none)" : String.join(";", ENTRIES));
+	}
+}
+"#;
+    template
+        .replace("__PKG__", &pkg)
+        .replace("__MAIN__", &main)
+        .replace("__ENTRIES__", &entries.join(", "))
+        .replace("__EXPECTED__", &expected.to_string())
+        .replace("__POI_KEYS__", &poi_keys.join(", "))
+        .replace("__SET_KEYS__", &trade_set_keys.join(", "))
+        .replace("__TRADE_KEYS__", &trade_keys.join(", "))
+        .replace("__PROF_KEYS__", &profession_keys.join(", "))
+        .replace("__FIELDS__", &fields)
+}
+
 pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mod_id = &project.meta.mod_id;
     let pkg = java_package(mod_id);
@@ -5801,6 +6118,15 @@ pub fn project_files(project: &ModProject) -> Result<BTreeMap<String, Vec<u8>>, 
             );
         }
         for (path, bytes) in machine_files(project)? {
+            files.insert(format!("src/main/resources/{path}"), bytes);
+        }
+    }
+    if !project.professions().is_empty() {
+        files.insert(
+            format!("{mod_path}/registry/ModProfessions.java"),
+            mod_professions_java(project).into_bytes(),
+        );
+        for (path, bytes) in profession_files(project) {
             files.insert(format!("src/main/resources/{path}"), bytes);
         }
     }
@@ -9691,6 +10017,68 @@ mod tests {
                 "src/main/resources/assets/firecraft/textures/block/ember_observer.png"
             )
         );
+        assert_eq!(project_files(&project).unwrap(), files);
+    }
+
+    #[test]
+    fn profession_project_matches_committed_golden_sources() {
+        let project = crate::fixture::profession_project();
+        let files = project_files(&project).unwrap();
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../golden/profession-mod");
+        if std::env::var("UPDATE_GOLDEN").is_ok() {
+            std::fs::create_dir_all(root).unwrap();
+            for (path, bytes) in &files {
+                let target = std::path::Path::new(root).join(path);
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(target, bytes).unwrap();
+            }
+            return;
+        }
+        for (path, bytes) in &files {
+            let target = std::path::Path::new(root).join(path);
+            let actual = std::fs::read(&target)
+                .unwrap_or_else(|_| panic!("missing profession golden {path}"));
+            assert_eq!(&actual, bytes, "profession golden drift in {path}");
+        }
+    }
+
+    #[test]
+    fn profession_trades_generate_expected_data_and_java() {
+        let project = crate::fixture::profession_project();
+        let files = project_files(&project).expect("profession files");
+        let get = |p: &str| String::from_utf8(files.get(p).expect(p).clone()).unwrap();
+        let reg = get("src/main/java/com/blockia/firecraft/registry/ModProfessions.java");
+        assert!(reg.contains("new VillagerProfession("));
+        assert!(reg.contains("Blockia professions:"));
+        assert!(reg.contains("blockia_profession_probe"));
+        assert!(reg.contains("EMBER_SMITH_LEVEL_1"));
+        assert!(reg.contains("VILLAGER_WORK_TOOLSMITH"));
+        let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
+        assert!(main.contains("ModProfessions.register();"));
+        let trade = get(
+            "src/main/resources/data/firecraft/villager_trade/ember_smith/1/shards_for_emerald.json",
+        );
+        assert!(trade.contains("\"wants\""));
+        assert!(trade.contains("\"firecraft:ember_shard\""));
+        assert!(trade.contains("\"max_uses\""));
+        let set = get("src/main/resources/data/firecraft/trade_set/ember_smith/level_1.json");
+        assert!(set.contains("#firecraft:ember_smith/level_1"));
+        let tag =
+            get("src/main/resources/data/firecraft/tags/villager_trade/ember_smith/level_1.json");
+        assert!(tag.contains("firecraft:ember_smith/1/shards_for_emerald"));
+        let poi = get(
+            "src/main/resources/data/minecraft/tags/point_of_interest_type/acquirable_job_site.json",
+        );
+        assert!(poi.contains("firecraft:ember_smith_workstation"));
+        let wandering = get(
+            "src/main/resources/data/firecraft/villager_trade/wandering_trader/emerald_for_amber.json",
+        );
+        assert!(wandering.contains("\"reputation_discount\""));
+        let fa = get("src/main/resources/assets/firecraft/lang/fa_ir.json");
+        assert!(fa.contains("entity.firecraft.villager.ember_smith"));
+        assert!(fa.contains("سازندهٔ اخگر"));
         assert_eq!(project_files(&project).unwrap(), files);
     }
 }

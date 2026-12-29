@@ -136,6 +136,9 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_profession_demo() -> Self {
+        Self::with_project(crate::fixture::profession_project())
+    }
     pub fn new_redstone_demo() -> Self {
         Self::with_project(crate::fixture::redstone_project())
     }
@@ -549,6 +552,13 @@ impl Bridge {
         for gui in project.guis() {
             gui_preview.insert(gui.uuid.clone(), crate::gui::gui_preview(project, gui));
         }
+        let mut profession_preview = std::collections::BTreeMap::new();
+        for node in project.professions() {
+            profession_preview.insert(
+                node.uuid.clone(),
+                crate::profession::profession_preview(project, node),
+            );
+        }
         let mut redstone_preview = std::collections::BTreeMap::new();
         for node in project.redstones() {
             redstone_preview.insert(node.uuid.clone(), crate::redstone::redstone_preview(node));
@@ -632,6 +642,7 @@ impl Bridge {
             gui_preview,
             machine_preview,
             redstone_preview,
+            profession_preview,
             crop_preview,
             fluid_preview,
             command_preview,

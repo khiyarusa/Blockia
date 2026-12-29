@@ -13,8 +13,8 @@ use crate::command::{
     DimensionFieldUpdate, EffectFieldUpdate, EnchantFieldUpdate, FeatureFieldUpdate,
     FluidFieldUpdate, FoodFieldUpdate, GuiFieldUpdate, ItemFieldUpdate, LootFieldUpdate,
     MachineFieldUpdate, MobFieldUpdate, ModelFieldUpdate, ParticleFieldUpdate, PixelPatch,
-    ProjectMetaUpdate, RedstoneFieldUpdate, SoundFieldUpdate, StructureFieldUpdate, TagFieldUpdate,
-    ToolFieldUpdate,
+    ProfessionFieldUpdate, ProjectMetaUpdate, RedstoneFieldUpdate, SoundFieldUpdate,
+    StructureFieldUpdate, TagFieldUpdate, ToolFieldUpdate,
 };
 use crate::ir::{
     AdvancementNode, ArmorSetNode, BiomeFeature, BiomeNode, BiomeSpawnEntry, BlockNode, BlockShape,
@@ -1210,6 +1210,42 @@ fn apply_command_update(command: &mut CommandNode, update: &CommandFieldUpdate) 
         CommandFieldUpdate::Literal(v) => command.literal = v.trim().to_ascii_lowercase(),
         CommandFieldUpdate::Permission(v) => command.permission = *v,
         CommandFieldUpdate::Branches(v) => command.branches = v.clone(),
+    }
+}
+
+fn validate_profession_core(
+    project: &ModProject,
+    node: &crate::ir::ProfessionNode,
+) -> Result<(), BusError> {
+    let issues = crate::profession::profession_issues(project, node);
+    for problem in issues {
+        if problem.severity == "error" {
+            let detail = problem.technical.clone();
+            let msg = problem.message_fa.clone();
+            let field = problem.field.clone();
+            return Err(BusError::requires(msg, Some(&field), detail).with_node(&node.uuid));
+        }
+    }
+    Ok(())
+}
+
+fn apply_profession_update(node: &mut crate::ir::ProfessionNode, update: &ProfessionFieldUpdate) {
+    match update {
+        ProfessionFieldUpdate::NameFa(v) => node.name_fa = v.trim().to_string(),
+        ProfessionFieldUpdate::NameEn(v) => node.name_en = v.trim().to_string(),
+        ProfessionFieldUpdate::Kind(v) => {
+            node.profession_kind = *v;
+            if *v == crate::ir::ProfessionKind::WanderingTrader {
+                node.workstation_block.clear();
+                node.work_sound.clear();
+            } else if node.work_sound.trim().is_empty() {
+                node.work_sound = "minecraft:entity.villager.work_toolsmith".to_string();
+            }
+        }
+        ProfessionFieldUpdate::WorkstationBlock(v) => node.workstation_block = v.trim().to_string(),
+        ProfessionFieldUpdate::WorkSound(v) => node.work_sound = v.trim().to_string(),
+        ProfessionFieldUpdate::TradeSetAmount(v) => node.trade_set_amount = *v,
+        ProfessionFieldUpdate::Trades(v) => node.trades = v.clone(),
     }
 }
 
@@ -3920,6 +3956,82 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::CreateProfession {
+            id,
+            name_fa,
+            name_en,
+            kind,
+            workstation_block,
+        } => {
+            unique_registry_id(project, "profession", &id, None)?;
+            require_mod_namespace(project, &id, "profession")?;
+            let kind = kind.unwrap_or(crate::ir::ProfessionKind::Villager);
+            let workstation = workstation_block.unwrap_or_default().trim().to_string();
+            let node = crate::profession::default_profession(
+                create_uuid(),
+                id.clone(),
+                name_fa.trim().to_string(),
+                name_en.trim().to_string(),
+                kind,
+                workstation,
+            );
+            validate_profession_core(project, &node)?;
+            let label_fa = forward.label_fa(project);
+            project
+                .nodes
+                .insert(node.uuid.clone(), Node::Profession(node.clone()));
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::DeleteNode {
+                    uuid: node.uuid.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::SetProfessionField { uuid, update } => {
+            let Some(existing) = project.profession(&uuid).cloned() else {
+                return Err(BusError::requires(
+                    "این شغل پیدا نشد؛ شاید حذف شده.",
+                    None,
+                    format!("profession {uuid} not found"),
+                )
+                .with_node(&uuid));
+            };
+            let mut next = existing.clone();
+            apply_profession_update(&mut next, &update);
+            validate_profession_core(project, &next)?;
+            project.nodes.insert(uuid.clone(), Node::Profession(next));
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreProfessionState {
+                    profession: existing,
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreProfessionState { profession } => {
+            let existing = project.profession(&profession.uuid).cloned();
+            let inverse = match existing {
+                Some(old) => Command::RestoreProfessionState { profession: old },
+                None => Command::DeleteNode {
+                    uuid: profession.uuid.clone(),
+                },
+            };
+            project.nodes.insert(
+                profession.uuid.clone(),
+                Node::Profession(profession.clone()),
+            );
+            let label_fa = format!("شغل «{}» برگشت", profession.display_name());
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse,
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCrop {
             id,
             name_fa,
@@ -4962,6 +5074,7 @@ fn apply_step_inner(
                 Node::GuiScreen(_) => "menu",
                 Node::Machine(_) => "block",
                 Node::Redstone(_) => "block",
+                Node::Profession(_) => "entity",
                 Node::Crop(_) => "block",
                 Node::Fluid(_) => "fluid",
                 Node::Command(_) => "command",
@@ -5003,6 +5116,7 @@ fn apply_step_inner(
                 Node::GuiScreen(n) => n.id = new_id.clone(),
                 Node::Machine(n) => n.id = new_id.clone(),
                 Node::Redstone(n) => n.id = new_id.clone(),
+                Node::Profession(n) => n.id = new_id.clone(),
                 Node::Crop(n) => n.id = new_id.clone(),
                 Node::Fluid(n) => n.id = new_id.clone(),
                 Node::Command(n) => n.id = new_id.clone(),

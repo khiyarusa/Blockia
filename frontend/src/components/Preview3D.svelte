@@ -61,6 +61,15 @@
   let redstoneLampMat: THREE.MeshStandardMaterial | null = null;
   let redstoneLeverArm: THREE.Mesh | null = null;
   let redstoneWireMeshes: THREE.Mesh[] = [];
+  let professionActive = false;
+  let professionGroup: THREE.Group | null = null;
+  let professionKind = 'villager';
+  let professionTrades = 0;
+  let professionLevels = 0;
+  let professionWorkstation = '';
+  let professionParts = 0;
+  let professionCoin: THREE.Mesh | null = null;
+  let professionEmblemMat: THREE.MeshStandardMaterial | null = null;
   let cropActive = false;
   let cropGroup: THREE.Group | null = null;
   let cropStems: THREE.Mesh[] = [];
@@ -329,6 +338,15 @@
     redstoneLampMat = null;
     redstoneLeverArm = null;
     redstoneWireMeshes = [];
+    professionActive = false;
+    professionGroup = null;
+    professionKind = 'villager';
+    professionTrades = 0;
+    professionLevels = 0;
+    professionWorkstation = '';
+    professionParts = 0;
+    professionCoin = null;
+    professionEmblemMat = null;
     cropActive = false;
     cropGroup = null;
     cropStems = [];
@@ -775,6 +793,114 @@
     machineSlotCount = machine.slotCount;
     machineProcesses = machine.processes.length;
     group.position.y = 0.05;
+    return group;
+  }
+
+  function buildProfessionVisual(node: Extract<Node, { kind: 'profession' }>): THREE.Group {
+    const group = new THREE.Group();
+    const isTrader = node.professionKind === 'wandering_trader';
+    const robe = isTrader ? 0x2f5e8c : 0x4a6b3e;
+    const robeAccent = isTrader ? 0x7fe6d8 : 0xe8b24a;
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(1.85, 0.12, 1.15),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.85, metalness: 0.1 })
+    );
+    deck.position.y = 0.06;
+    deck.receiveShadow = true;
+    group.add(deck);
+
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.42, 0.78, 10),
+      new THREE.MeshStandardMaterial({ color: robe, roughness: 0.7, metalness: 0.08 })
+    );
+    body.position.set(-0.38, 0.55, 0.08);
+    body.castShadow = true;
+    group.add(body);
+
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.38, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xc9a07a, roughness: 0.75 })
+    );
+    head.position.set(-0.38, 1.12, 0.08);
+    head.castShadow = true;
+    group.add(head);
+
+    const hat = new THREE.Mesh(
+      new THREE.BoxGeometry(isTrader ? 0.5 : 0.46, 0.14, isTrader ? 0.5 : 0.46),
+      new THREE.MeshStandardMaterial({ color: isTrader ? 0x24507a : robeAccent, roughness: 0.6, metalness: 0.12 })
+    );
+    hat.position.set(-0.38, 1.37, 0.08);
+    group.add(hat);
+
+    const nose = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.16, 0.15),
+      new THREE.MeshStandardMaterial({ color: 0xb08462, roughness: 0.8 })
+    );
+    nose.position.set(-0.38, 1.07, 0.31);
+    group.add(nose);
+
+    const emblemMat = new THREE.MeshStandardMaterial({
+      color: isTrader ? 0x6fe0d2 : 0x7be08e,
+      emissive: isTrader ? 0x2aa89a : 0x2c9c48,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+      metalness: 0.35
+    });
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 18), emblemMat);
+    coin.rotation.x = Math.PI / 2;
+    coin.position.set(0.34, 1.0, 0.32);
+    group.add(coin);
+    professionCoin = coin;
+    professionEmblemMat = emblemMat;
+
+    const cardCount = Math.min(4, Math.max(1, node.trades.length));
+    for (let i = 0; i < cardCount; i += 1) {
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.3, 0.035),
+        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xf1e3c2 : 0xdac59b, roughness: 0.8 })
+      );
+      card.position.set(-0.18 + i * 0.24, 0.3 + (i % 2) * 0.04, 0.42);
+      card.rotation.z = (i - (cardCount - 1) / 2) * 0.06;
+      group.add(card);
+    }
+
+    if (!isTrader) {
+      const station = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.62, 0.62),
+        new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.55, metalness: 0.25 })
+      );
+      station.position.set(0.54, 0.42, -0.12);
+      station.castShadow = true;
+      group.add(station);
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 0.1, 0.66),
+        new THREE.MeshStandardMaterial({ color: robeAccent, roughness: 0.4, metalness: 0.35 })
+      );
+      top.position.set(0.54, 0.78, -0.12);
+      group.add(top);
+    } else {
+      const sack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0x8a6b46, roughness: 0.9 })
+      );
+      sack.position.set(0.5, 0.36, -0.08);
+      sack.scale.set(1, 0.9, 1);
+      group.add(sack);
+    }
+
+    const glow = new THREE.PointLight(isTrader ? 0x6fe0d2 : 0xffc66d, 1.0, 3.0);
+    glow.position.set(0.34, 1.15, 0.55);
+    group.add(glow);
+
+    const levels = new Set(node.trades.filter((t) => t.pool.startsWith('level')).map((t) => t.pool));
+    professionActive = true;
+    professionGroup = group;
+    professionKind = node.professionKind;
+    professionTrades = node.trades.length;
+    professionLevels = levels.size;
+    professionWorkstation = node.workstationBlock.split(':').pop() ?? node.workstationBlock;
+    professionParts = group.children.length;
+    group.position.y = 0.12;
     return group;
   }
 
@@ -1721,6 +1847,17 @@
       return;
     }
 
+    if (node.kind === 'profession') {
+      const visual = buildProfessionVisual(node);
+      mesh = visual;
+      spin.add(visual);
+      if (accentLight) {
+        accentLight.intensity = node.professionKind === 'wandering_trader' ? 1.2 : 1.1;
+        accentLight.color.set(node.professionKind === 'wandering_trader' ? '#6fe0d2' : '#ffc66d');
+      }
+      return;
+    }
+
     if (node.kind === 'redstone') {
       const visual = buildRedstoneVisual(node);
       mesh = visual;
@@ -2346,6 +2483,14 @@
         slotCount: machineSlotCount,
         processes: machineProcesses
       }),
+      getProfessionVisual: () => ({
+        active: professionActive,
+        kind: professionKind,
+        trades: professionTrades,
+        levels: professionLevels,
+        workstation: professionWorkstation,
+        parts: professionParts
+      }),
       getRedstoneVisual: () => ({
         active: redstoneActive,
         preset: redstonePreset,
@@ -2654,6 +2799,14 @@
         machineGroup.rotation.y = Math.sin(elapsed * 0.6) * 0.14;
         for (const child of machineGroup.children) {
           if (child.userData.spin) child.rotation.z = elapsed * 1.4;
+        }
+      }
+      if (professionActive && professionGroup) {
+        professionGroup.position.y = 0.12 + Math.sin(elapsed * 1.8) * 0.03;
+        professionGroup.rotation.y = Math.sin(elapsed * 0.5) * 0.18;
+        if (professionCoin) professionCoin.rotation.z = elapsed * 1.7;
+        if (professionEmblemMat) {
+          professionEmblemMat.emissiveIntensity = 0.7 + Math.sin(elapsed * 3.6) * 0.22;
         }
       }
       if (redstoneActive && redstoneGroup) {

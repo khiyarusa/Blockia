@@ -83,6 +83,7 @@ fn main() {
     let mut import_demo = false;
     let mut standalone_demo = false;
     let mut redstone_demo = false;
+    let mut profession_demo = false;
     let mut project_dir: Option<PathBuf> = None;
     let mut test_memory_keyring = false;
     let args: Vec<String> = std::env::args().collect();
@@ -193,6 +194,9 @@ fn main() {
             "--redstone-demo" => {
                 redstone_demo = true;
             }
+            "--profession-demo" => {
+                profession_demo = true;
+            }
             "--test-memory-keyring" => {
                 test_memory_keyring = true;
             }
@@ -205,7 +209,9 @@ fn main() {
         i += 1;
     }
     let dist = Arc::new(dist.canonicalize().unwrap_or(dist));
-    let mut bridge = if redstone_demo {
+    let mut bridge = if profession_demo {
+        Bridge::new_profession_demo()
+    } else if redstone_demo {
         Bridge::new_redstone_demo()
     } else if standalone_demo {
         Bridge::new_standalone_demo()

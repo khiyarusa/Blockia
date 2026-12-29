@@ -64,6 +64,8 @@
         return 'ماشین';
       case 'redstone':
         return 'ردستون';
+      case 'profession':
+        return 'شغل و معامله';
       case 'crop':
         return 'گیاه';
       case 'fluid':
@@ -90,7 +92,7 @@
       return node.id;
     }
     if (node.kind === 'direct_java') return node.className;
-    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension' || node.kind === 'config_key') return node.nameFa || node.nameEn || (node.kind === 'config_key' ? node.key : '');
+    if (node.kind === 'creative_tab' || node.kind === 'mob' || node.kind === 'biome' || node.kind === 'feature' || node.kind === 'structure' || node.kind === 'enchantment' || node.kind === 'effect' || node.kind === 'particle' || node.kind === 'sound' || node.kind === 'gui_screen' || node.kind === 'machine' || node.kind === 'profession' || node.kind === 'crop' || node.kind === 'fluid' || node.kind === 'command' || node.kind === 'advancement' || node.kind === 'dimension' || node.kind === 'config_key') return node.nameFa || node.nameEn || (node.kind === 'config_key' ? node.key : '');
     if (node.kind === 'lang_entry') return node.key || 'متن زبان';
     if (node.kind === 'food_profile') {
       const parent = app.node(node.itemUuid);

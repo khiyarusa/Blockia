@@ -166,6 +166,7 @@ jobs:
           node scripts/agent-loop-test.mjs
           node scripts/standalone-boot-test.mjs
           node scripts/redstone-boot-test.mjs
+          node scripts/profession-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -241,6 +242,8 @@ jobs:
             boot-logs/stage43-standalone-boot.json
             boot-logs/stage44-redstone-boot.log
             boot-logs/stage44-redstone-boot.json
+            boot-logs/stage45-profession-boot.log
+            boot-logs/stage45-profession-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -305,6 +308,7 @@ jobs:
           node scripts/import-test.mjs
           node scripts/standalone-test.mjs
           node scripts/redstone-test.mjs
+          node scripts/profession-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs

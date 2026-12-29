@@ -2545,6 +2545,152 @@ impl RedstoneNode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ProfessionKind {
+    Villager,
+    WanderingTrader,
+}
+
+impl ProfessionKind {
+    pub const ALL: [ProfessionKind; 2] =
+        [ProfessionKind::Villager, ProfessionKind::WanderingTrader];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            ProfessionKind::Villager => "شغل روستایی",
+            ProfessionKind::WanderingTrader => "معامله‌های مسافر دوره‌گرد",
+        }
+    }
+    pub fn mc_name(self) -> &'static str {
+        match self {
+            ProfessionKind::Villager => "villager",
+            ProfessionKind::WanderingTrader => "wandering_trader",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TradePool {
+    Level1,
+    Level2,
+    Level3,
+    Level4,
+    Level5,
+    WanderingCommon,
+    WanderingUncommon,
+    WanderingBuying,
+}
+
+impl TradePool {
+    pub const ALL: [TradePool; 8] = [
+        TradePool::Level1,
+        TradePool::Level2,
+        TradePool::Level3,
+        TradePool::Level4,
+        TradePool::Level5,
+        TradePool::WanderingCommon,
+        TradePool::WanderingUncommon,
+        TradePool::WanderingBuying,
+    ];
+    pub fn label_fa(self) -> &'static str {
+        match self {
+            TradePool::Level1 => "سطح ۱ (تازه‌کار)",
+            TradePool::Level2 => "سطح ۲ (کارآموز)",
+            TradePool::Level3 => "سطح ۳ (استاد)",
+            TradePool::Level4 => "سطح ۴ (ماهر)",
+            TradePool::Level5 => "سطح ۵ (بزرگ)",
+            TradePool::WanderingCommon => "مسافر — معمولی",
+            TradePool::WanderingUncommon => "مسافر — کمیاب",
+            TradePool::WanderingBuying => "مسافر — خرید از بازیکن",
+        }
+    }
+    pub fn level(self) -> Option<u8> {
+        match self {
+            TradePool::Level1 => Some(1),
+            TradePool::Level2 => Some(2),
+            TradePool::Level3 => Some(3),
+            TradePool::Level4 => Some(4),
+            TradePool::Level5 => Some(5),
+            _ => None,
+        }
+    }
+    pub fn is_wandering(self) -> bool {
+        self.level().is_none()
+    }
+    pub fn wandering_tag(self) -> &'static str {
+        match self {
+            TradePool::WanderingCommon => "common",
+            TradePool::WanderingUncommon => "uncommon",
+            TradePool::WanderingBuying => "buying",
+            _ => "",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct VillagerTradeOffer {
+    pub id: String,
+    pub pool: TradePool,
+    pub wants_item: String,
+    pub wants_count: u8,
+    pub additional_wants_item: String,
+    pub additional_wants_count: u8,
+    pub gives_item: String,
+    pub gives_count: u8,
+    pub max_uses: u16,
+    pub xp: u16,
+    pub reputation_discount: f32,
+}
+
+impl VillagerTradeOffer {
+    pub fn display_fa(&self) -> String {
+        let extra = if self.additional_wants_item.trim().is_empty() {
+            String::new()
+        } else {
+            format!(
+                " + {} ×{}",
+                self.additional_wants_item.trim(),
+                self.additional_wants_count
+            )
+        };
+        format!(
+            "{} ×{}{} ← {} ×{}",
+            self.wants_item.trim(),
+            self.wants_count,
+            extra,
+            self.gives_item.trim(),
+            self.gives_count
+        )
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfessionNode {
+    pub uuid: NodeId,
+    pub id: String,
+    pub name_fa: String,
+    pub name_en: String,
+    pub profession_kind: ProfessionKind,
+    /// Project block id used as the job-site workstation (villager kind).
+    pub workstation_block: String,
+    pub work_sound: String,
+    pub trade_set_amount: u8,
+    pub trades: Vec<VillagerTradeOffer>,
+}
+
+impl ProfessionNode {
+    pub fn display_name(&self) -> String {
+        if self.name_fa.trim().is_empty() {
+            self.name_en.clone()
+        } else {
+            self.name_fa.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GuiSlot {
@@ -2622,6 +2768,7 @@ pub enum Node {
     GuiScreen(GuiScreenNode),
     Machine(MachineNode),
     Redstone(RedstoneNode),
+    Profession(ProfessionNode),
     Crop(CropNode),
     Fluid(FluidNode),
     Command(CommandNode),
@@ -2657,6 +2804,7 @@ impl Node {
             Node::GuiScreen(n) => &n.uuid,
             Node::Machine(n) => &n.uuid,
             Node::Redstone(n) => &n.uuid,
+            Node::Profession(n) => &n.uuid,
             Node::Crop(n) => &n.uuid,
             Node::Fluid(n) => &n.uuid,
             Node::Command(n) => &n.uuid,
@@ -2692,6 +2840,7 @@ impl Node {
             Node::GuiScreen(n) => &n.id,
             Node::Machine(n) => &n.id,
             Node::Redstone(n) => &n.id,
+            Node::Profession(n) => &n.id,
             Node::Crop(n) => &n.id,
             Node::Fluid(n) => &n.id,
             Node::Command(n) => &n.id,
@@ -2727,6 +2876,7 @@ impl Node {
             Node::GuiScreen(_) => "gui_screen",
             Node::Machine(_) => "machine",
             Node::Redstone(_) => "redstone",
+            Node::Profession(_) => "profession",
             Node::Crop(_) => "crop",
             Node::Fluid(_) => "fluid",
             Node::Command(_) => "command",
@@ -2762,6 +2912,7 @@ impl Node {
             Node::GuiScreen(_) => "صفحهٔ رابط",
             Node::Machine(_) => "ماشین",
             Node::Redstone(_) => "قطعهٔ ردستون",
+            Node::Profession(_) => "شغل و معامله‌ها",
             Node::Crop(_) => "گیاه",
             Node::Fluid(_) => "مایع",
             Node::Command(_) => "دستور",
@@ -2809,6 +2960,7 @@ impl Node {
             Node::GuiScreen(n) => n.display_name(),
             Node::Machine(n) => n.display_name(),
             Node::Redstone(n) => n.display_name(),
+            Node::Profession(n) => n.display_name(),
             Node::Crop(n) => n.display_name(),
             Node::Fluid(n) => n.display_name(),
             Node::Command(n) => n.display_name(),
@@ -3150,6 +3302,26 @@ impl ModProject {
 
     pub fn gui_by_id(&self, id: &str) -> Option<&GuiScreenNode> {
         self.guis().into_iter().find(|g| g.id == id)
+    }
+
+    pub fn profession(&self, uuid: &str) -> Option<&ProfessionNode> {
+        match self.nodes.get(uuid) {
+            Some(Node::Profession(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    pub fn professions(&self) -> Vec<&ProfessionNode> {
+        let mut out: Vec<&ProfessionNode> = self
+            .nodes
+            .values()
+            .filter_map(|n| match n {
+                Node::Profession(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
     }
 
     pub fn redstone(&self, uuid: &str) -> Option<&RedstoneNode> {
@@ -3643,6 +3815,18 @@ impl ModProject {
                         map.insert(
                             format!("block.{}.{}", self.meta.mod_id, path.replace('/', ".")),
                             (r.name_fa.clone(), r.name_en.clone()),
+                        );
+                    }
+                }
+                Node::Profession(p) => {
+                    if let Some(path) = registry_path(&p.id) {
+                        map.insert(
+                            format!(
+                                "entity.{}.villager.{}",
+                                self.meta.mod_id,
+                                path.replace('/', ".")
+                            ),
+                            (p.name_fa.clone(), p.name_en.clone()),
                         );
                     }
                 }

@@ -1,0 +1,11 @@
+{
+  "gives": {
+    "id": "firecraft:ember_shard"
+  },
+  "max_uses": 4,
+  "reputation_discount": 0.05,
+  "wants": {
+    "id": "minecraft:emerald"
+  },
+  "xp": 1
+}
