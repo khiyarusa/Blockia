@@ -2151,3 +2151,18 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   and asserts report state passed, asset checks ok, isolated world outside
   user saves, missing jar rejected, missing models/textures = failure;
   screenshots `stage56-playtest-1280x800.png` / `1024x640.png`.
+
+## Stage 57 — Release packaging
+
+- `scripts/release-package.mjs`: builds unsigned `release/blockia-<version>-linux-x64.tar.gz`
+  with release `blockia` binary, built `dist/`, `launch.sh`, README/CHANGELOG/
+  RELEASES/LICENSE/INSTALL.txt; writes `.sha256`, `SHA256SUMS` and
+  `release-manifest.json` with per-file sizes/hashes and `signed:false`.
+- `scripts/release-test.mjs`: validates checksums/manifest/signing honesty,
+  extracts tarball to fresh temp dir, spawns packaged binary with fresh empty
+  workspace, asserts `/api/health`, UI shell, `/api/snapshot` first-run state
+  (appName Blockia, target 26.4.1, publish/share views) and install guidance;
+  writes `screenshots/release-metrics.json`.
+- CI `release-package` job builds frontend + release Rust binary, packages,
+  runs fresh-install test and uploads `release-package` artifact.
+- `docs/08` records MIT license decision and unsigned install/update honesty.

@@ -122,3 +122,10 @@ never claims rights over user mods.
 
 Verified by `scripts/java-test.mjs`: `index-*.js` contains no `cm-scroller` or
 `@codemirror`, while the separate `javaEditor-*.js` chunk contains the editor.
+
+## Stage 57 release packaging decision
+
+- Blockia repo license: MIT (see `LICENSE`; matches workspace `MIT OR Apache-2.0` intent for v1 public release, decided here so packaging is not blocked).
+- Linux x64 package: unsigned tarball containing `blockia` release binary, built `dist/`, `launch.sh`, README/CHANGELOG/RELEASES/LICENSE/INSTALL.txt, verified by `scripts/release-test.mjs` (fresh workspace first-run health/UI/API) in CI `release-package` job artifact.
+- Signing status is honest: `signed:false` in `release-manifest.json` and INSTALL.txt; no code signing certificates exist, so no signed installer is claimed. Tauri updater remains check-only-notify until signed artifacts exist; no self-update is performed.
+- Checksums: SHA-256 per artifact (`*.sha256` and `SHA256SUMS`) plus `release-manifest.json` with per-file hashes and sizes.
