@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "previewOk": true,
+  "templatesOk": true,
+  "zipOk": true,
+  "folderOk": true,
+  "applyOk": true,
+  "dupOk": true,
+  "unknownOk": true,
+  "undoOk": true,
+  "uiOk": true,
+  "zipPath": "/tmp/blockia-share-test-out/share-firecraft-1.0.0.zip",
+  "folderPath": "/tmp/blockia-share-test-out/share-firecraft-1.0.0",
+  "lastPath": "/tmp/blockia-share-test-project/share/share-firecraft-1.0.0.zip"
+}

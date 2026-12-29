@@ -29,6 +29,10 @@ import type { PublishDryRunRequest } from './generated/PublishDryRunRequest';
 import type { PublishUploadRequest } from './generated/PublishUploadRequest';
 import type { PublishScreenshotRequest } from './generated/PublishScreenshotRequest';
 import type { PublishResponse } from './generated/PublishResponse';
+import type { ShareExportRequest } from './generated/ShareExportRequest';
+import type { ShareExportResponse } from './generated/ShareExportResponse';
+import type { TemplateApplyRequest } from './generated/TemplateApplyRequest';
+import type { TemplateApplyResponse } from './generated/TemplateApplyResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
@@ -105,6 +109,8 @@ export const api = {
   publishDryRun: (req: PublishDryRunRequest) => request<PublishResponse>('POST', '/publish/dry-run', req),
   publishUpload: (req: PublishUploadRequest) => request<PublishResponse>('POST', '/publish/upload', req),
   publishScreenshot: (req: PublishScreenshotRequest) => request<PublishResponse>('POST', '/publish/screenshot', req),
+  shareExport: (req: ShareExportRequest) => request<ShareExportResponse>('POST', '/share/export', req),
+  templateApply: (req: TemplateApplyRequest) => request<TemplateApplyResponse>('POST', '/templates/apply', req),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),

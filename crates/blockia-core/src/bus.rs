@@ -4956,6 +4956,34 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::ApplyTemplate { template_id } => {
+            let nodes = crate::share::template_nodes(project, &template_id).map_err(|msg| {
+                BusError::requires(msg, Some("templateId"), format!("template {template_id}"))
+            })?;
+            let previous = project.clone();
+            for node in nodes {
+                project.nodes.insert(node.uuid().to_string(), node);
+            }
+            let report = validate_project(project);
+            if let Some(issue) = report.errors.first() {
+                *project = previous;
+                return Err(BusError::requires(
+                    format!("این قالب با پروژهٔ فعلی جور در نیومد: {}", issue.message_fa),
+                    Some("templateId"),
+                    format!(
+                        "template validation error {:?} {}",
+                        issue.code, issue.technical
+                    ),
+                ));
+            }
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreProjectBackup { project: previous },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::SetProjectMeta { update } => {
             let meta = project.meta.clone();
             let inverse_update = match &update {

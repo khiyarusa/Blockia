@@ -352,6 +352,8 @@ pub struct Snapshot {
     pub migration_plan: crate::migration::MigrationPlan,
     /// Stage 49 publish flow view (metadata/changelog/payload/token presence only).
     pub publish: crate::publish::PublishView,
+    /// Stage 50 sharing inclusion preview + original template gallery.
+    pub share: crate::share::ShareView,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,

@@ -1915,3 +1915,41 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   PNG 133194 bytes real capture); docs/08 already records Modrinth/CurseForge
   API use; screenshots `stage49-publish-1280x800.png`,
   `stage49-publish-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 50 — Project sharing and templates
+
+- `share.rs` project share builder: `share_files()` deterministic bundle
+  containing `project.json` (canonical IR), `share-manifest.json` (file
+  list/size/FNV hash/`secretsIncluded:false`), `README.md` (Persian/English
+  open-in-Blockia guide), `PROVENANCE.md` (all texture + sound provenance
+  with source/author/license/date/note and explicit no-Mojang-assets line),
+  `.gitignore`; `ShareFilePreview` inclusion preview with Persian reason per
+  file + explicit excluded-secrets notes (keyring/API tokens, migration
+  backups, publish screenshot); zip and folder export with zip-slip-safe
+  simple deflate writer and validation pre-check; `ShareView` on Snapshot.
+- Original Blockia template gallery `template_cards()` (3 templates:
+  `ember_lantern_tpl`, `camp_bite_tpl`, `ember_tiles_tpl`) with original
+  procedural 16×16 textures provenance `source=blockia-template`,
+  `author=تیم بلاکیا`, `license=CC0-1.0`, no Mojang assets; template node
+  builders add self-contained texture/item/block/recipe nodes with unique
+  project-namespace ids; `Command::ApplyTemplate { template_id }` on shared
+  Command Bus requires valid template/unique ids/validation and adds all
+  nodes in ONE transaction with inverse `RestoreProjectBackup` (full undo).
+- Bridge routes `POST /api/share/export` (zip/folder default project
+  share dir) and `POST /api/templates/apply`; `ShareResponse` /
+  `TemplateApplyResponse`; `SharePanel.svelte` screen «اشتراک‌گذاری پروژه و
+  قالب‌های آماده»: inclusion preview rows with kind/path/reason/size/hash,
+  excluded-secrets card, zip/folder export buttons + saved path, 3-card
+  template gallery with accent swatch/provenance/apply buttons + message.
+- `scripts/share-test.mjs` (`screenshots/share-metrics.json` ok:true:
+  inclusion preview all 5 files + excluded notes, 3 templates provenance,
+  zip/folder exports with exact entries and no keyring secret in zip/files/
+  logs, template apply one history transaction + nodes + validation clean,
+  duplicate/unknown Persian rejects, undo restores exact project, UI file
+  rows/template apply/zip export/path); `scripts/share-boot-test.mjs`
+  (`boot-logs/stage50-share-boot.json` + per-template `.log`: all 3 templates
+  apply → Gradle build → real headless Fabric 26.4.1 boot passed with
+  registries/recipe/cleanShutdown true, template nodes registered and
+  counted in server message).
+- Screenshots `stage50-share-1280x800.png`, `stage50-share-1024x640.png` in
+  `screenshots/visual-report.json`.

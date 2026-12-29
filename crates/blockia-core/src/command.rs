@@ -937,6 +937,11 @@ pub enum Command {
     RestoreProjectBackup {
         project: crate::ir::ModProject,
     },
+    /// Stage 50: apply one original Blockia starter template as a single
+    /// undoable transaction.
+    ApplyTemplate {
+        template_id: String,
+    },
     SetLangEntry {
         key: String,
         fa: String,
@@ -1987,6 +1992,19 @@ impl Command {
                 label_fa: "هدف قبلی پروژه برگشت",
                 requires: vec!["project exists"],
                 ensures: vec!["exact previous target pins restored"],
+            },
+            Command::ApplyTemplate { .. } => CommandSpec {
+                name_en: "ApplyTemplate",
+                label_fa: "قالب اعمال شد",
+                requires: vec![
+                    "template id exists in the original Blockia gallery",
+                    "template registry ids do not conflict with the project",
+                    "template nodes validate after insertion",
+                ],
+                ensures: vec![
+                    "all template nodes added in one undoable transaction",
+                    "inverse restores the exact previous project snapshot",
+                ],
             },
             Command::RestoreProjectBackup { .. } => CommandSpec {
                 name_en: "RestoreProjectBackup",
@@ -3161,6 +3179,9 @@ impl Command {
             }
             Command::RestoreProjectBackup { project } => {
                 format!("نسخهٔ پشتیبان پروژهٔ «{}» برگشت", project.meta.name_fa)
+            }
+            Command::ApplyTemplate { template_id } => {
+                format!("قالب «{}» اعمال شد", template_id)
             }
             Command::SetProjectMeta { update } => {
                 let field = match update {

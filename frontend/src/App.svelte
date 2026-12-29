@@ -38,6 +38,7 @@
   import TargetPanel from './components/TargetPanel.svelte';
   import MigrationPanel from './components/MigrationPanel.svelte';
   import PublishPanel from './components/PublishPanel.svelte';
+  import SharePanel from './components/SharePanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -73,6 +74,7 @@
     { id: 'loaders', icon: 'target', label: 'سازگاری لودرها' },
     { id: 'migration', icon: 'refresh', label: 'مهاجرت نسخه' },
     { id: 'publish', icon: 'upload', label: 'انتشار مود' },
+    { id: 'share', icon: 'share', label: 'اشتراک و قالب‌ها' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
@@ -113,6 +115,7 @@
     loaders: { title: 'سازگاری لودرها و ماتریس قابلیت', icon: 'target' },
     migration: { title: 'مهاجرت نسخه و هدف خروجی', icon: 'refresh' },
     publish: { title: 'انتشار در Modrinth و CurseForge', icon: 'upload' },
+    share: { title: 'اشتراک‌گذاری پروژه و قالب‌های آماده', icon: 'share' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -158,6 +161,7 @@
     { label: 'سازگاری لودرها', hint: 'ماتریس قابلیت Fabric و NeoForge و چیزهایی که هنوز پشتیبانی نمی‌شن', icon: 'target', run: () => app.open('loaders') },
     { label: 'مهاجرت نسخه', hint: 'هدف قدیمی پروژه، گزارش تغییرهای شکسته و پشتیبان قبل از مهاجرت', icon: 'refresh', run: () => app.open('migration') },
     { label: 'انتشار مود', hint: 'payload آزمایشی، چنجلاگ، توکن در کیف کلید و آپلود با تأیید صریح', icon: 'upload', run: () => app.open('publish') },
+    { label: 'اشتراک و قالب‌ها', hint: 'بستهٔ zip یا پوشه با پیش‌نمایش فایل‌ها و قالب‌های اصلی بلاکیا', icon: 'share', run: () => app.open('share') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -439,7 +443,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -647,6 +651,8 @@
             <MigrationPanel />
           {:else if app.screen === 'publish'}
             <PublishPanel />
+          {:else if app.screen === 'share'}
+            <SharePanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}

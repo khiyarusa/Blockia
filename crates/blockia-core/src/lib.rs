@@ -43,6 +43,7 @@ pub mod project_io;
 pub mod publish;
 pub mod redstone;
 pub mod search;
+pub mod share;
 pub mod sound;
 pub mod spawn;
 pub mod standalone;

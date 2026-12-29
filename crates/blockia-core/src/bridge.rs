@@ -34,6 +34,9 @@ pub struct Bridge {
     pub(crate) publish_last_upload: Option<crate::publish::PublishUploadView>,
     pub(crate) publish_screenshot_path: Option<String>,
     pub(crate) publish_last_message: String,
+    pub(crate) share_last_path: Option<String>,
+    pub(crate) share_last_format: Option<String>,
+    pub(crate) share_last_message: String,
 }
 
 impl Bridge {
@@ -205,6 +208,9 @@ impl Bridge {
             publish_last_upload: None,
             publish_screenshot_path: None,
             publish_last_message: String::new(),
+            share_last_path: None,
+            share_last_format: None,
+            share_last_message: String::new(),
         }
     }
 
@@ -501,6 +507,126 @@ impl Bridge {
             Err(msg) => {
                 self.publish_last_message = msg.clone();
                 self.publish_response(false, msg)
+            }
+        }
+    }
+
+    pub(crate) fn handle_share_export(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::share::ShareExportRequest =
+            serde_json::from_str(body).unwrap_or(crate::share::ShareExportRequest {
+                dir: None,
+                format: None,
+            });
+        let format = req
+            .format
+            .as_deref()
+            .unwrap_or("zip")
+            .trim()
+            .to_ascii_lowercase();
+        if format != "zip" && format != "folder" {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::share::ShareExportResponse {
+                    ok: false,
+                    message_fa: "قالب خروجی اشتراک فقط zip یا folder می‌تونه باشه.".to_string(),
+                    path: None,
+                    files: crate::share::file_previews(self.bus.project()),
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        }
+        let dir = req
+            .dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.project_dir.join("share"));
+        match crate::share::export_share(self.bus.project(), &dir, &format) {
+            Ok((path, files)) => {
+                self.share_last_path = Some(path.clone());
+                self.share_last_format = Some(format.clone());
+                let msg = format!(
+                    "بستهٔ اشتراک ساخته شد: {} ({} فایل).",
+                    path,
+                    crate::export::to_fa_digits(files.len())
+                );
+                self.share_last_message = msg.clone();
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(crate::share::ShareExportResponse {
+                        ok: true,
+                        message_fa: msg,
+                        path: Some(path),
+                        files,
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+            Err(msg) => {
+                self.share_last_message = msg.clone();
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(crate::share::ShareExportResponse {
+                        ok: false,
+                        message_fa: msg,
+                        path: None,
+                        files: crate::share::file_previews(self.bus.project()),
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+        }
+    }
+
+    pub(crate) fn handle_template_apply(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::share::TemplateApplyRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        let outcome = self.bus.apply(
+            crate::command::Command::ApplyTemplate {
+                template_id: req.template_id.clone(),
+            },
+            crate::command::Actor::User,
+        );
+        match outcome {
+            Ok(applied) => {
+                let msg = format!(
+                    "قالب «{}» با {} شیء تازه توی یه تراکنش قابل برگشت اعمال شد.",
+                    req.template_id,
+                    crate::export::to_fa_digits(applied.created_nodes.len())
+                );
+                self.share_last_message = msg.clone();
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(crate::share::TemplateApplyResponse {
+                        ok: true,
+                        message_fa: msg,
+                        created_ids: applied.created_nodes,
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
+            }
+            Err(err) => {
+                self.share_last_message = err.message_fa.clone();
+                let snapshot = self.snapshot();
+                (
+                    200,
+                    serde_json::to_value(crate::share::TemplateApplyResponse {
+                        ok: false,
+                        message_fa: err.message_fa,
+                        created_ids: Vec::new(),
+                        snapshot,
+                    })
+                    .unwrap(),
+                )
             }
         }
     }
@@ -992,6 +1118,12 @@ impl Bridge {
             target_matrix: crate::target::capability_matrix_for(self.bus.project()),
             migration_plan: crate::migration::plan_migration(self.bus.project()),
             publish: self.publish_view_now(),
+            share: crate::share::build_view(
+                self.bus.project(),
+                self.share_last_path.clone(),
+                self.share_last_format.clone(),
+                self.share_last_message.clone(),
+            ),
             app_name: crate::APP_NAME.to_string(),
             agent: self.agent.clone(),
             export: self.export.clone(),
@@ -1395,6 +1527,8 @@ impl Bridge {
             }
             ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("POST", "/api/share/export") => self.handle_share_export(body),
+            ("POST", "/api/templates/apply") => self.handle_template_apply(body),
             ("POST", "/api/publish/token") => self.handle_publish_token(body),
             ("POST", "/api/publish/dry-run") => self.handle_publish_dry_run(body),
             ("POST", "/api/publish/upload") => self.handle_publish_upload(body),
