@@ -5014,6 +5014,7 @@ fn apply_step_inner(
         Command::SetProjectMeta { update } => {
             let meta = project.meta.clone();
             let inverse_update = match &update {
+                ProjectMetaUpdate::ModId(_) => ProjectMetaUpdate::ModId(meta.mod_id.clone()),
                 ProjectMetaUpdate::NameFa(_) => ProjectMetaUpdate::NameFa(meta.name_fa.clone()),
                 ProjectMetaUpdate::NameEn(_) => ProjectMetaUpdate::NameEn(meta.name_en.clone()),
                 ProjectMetaUpdate::DescriptionFa(_) => {
@@ -5029,6 +5030,34 @@ fn apply_step_inner(
             let _ = (&meta, &update);
             let mut next = meta.clone();
             match &update {
+                ProjectMetaUpdate::ModId(v) => {
+                    let id = v.trim();
+                    let valid = !id.is_empty()
+                        && id.len() <= 64
+                        && id
+                            .chars()
+                            .next()
+                            .map(|c| c.is_ascii_lowercase())
+                            .unwrap_or(false)
+                        && id
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+                    if !valid {
+                        return Err(BusError::requires(
+                            "شناسهٔ مود باید با حرف کوچک انگلیسی شروع بشه و فقط حرف کوچک، عدد و _ داشته باشه (مثل firecraft).",
+                            Some("modId"),
+                            format!("invalid modId {id:?}"),
+                        ));
+                    }
+                    if id != meta.mod_id && !project.nodes.is_empty() {
+                        return Err(BusError::requires(
+                            "بعد از ساختن شیءها نمی‌شه شناسهٔ مود رو عوض کرد؛ اول پروژهٔ خالی رو تنظیم کن.",
+                            Some("modId"),
+                            "cannot change modId on non-empty project",
+                        ));
+                    }
+                    next.mod_id = id.to_string();
+                }
                 ProjectMetaUpdate::NameFa(v) => next.name_fa = v.trim().to_string(),
                 ProjectMetaUpdate::NameEn(v) => next.name_en = v.trim().to_string(),
                 ProjectMetaUpdate::DescriptionFa(v) => next.description_fa = v.trim().to_string(),

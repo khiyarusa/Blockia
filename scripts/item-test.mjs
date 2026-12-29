@@ -35,6 +35,7 @@ async function main() {
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'fa-IR', reducedMotion: 'reduce' });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
+  await page.addInitScript(() => localStorage.setItem('blockia.onboarded', '1'));
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
   await page.evaluate(() => window.__blockiaApp.openScreen('item'));

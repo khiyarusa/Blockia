@@ -1604,6 +1604,102 @@ const scenarios = [
       const el = document.querySelector('.panel-body');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage53-wizard-1280x800',
+    width: 1280,
+    height: 800,
+    wizard: true,
+    onboarding: true,
+    screen: 'objects',
+    actions: [{ wait: 500 }],
+    eval: () => {}
+  },
+  {
+    name: 'stage53-wizard-1024x640',
+    width: 1024,
+    height: 640,
+    wizard: true,
+    onboarding: true,
+    screen: 'objects',
+    actions: [{ wait: 500 }],
+    eval: () => {}
+  },
+  {
+    name: 'stage53-tutorial-1280x800',
+    width: 1280,
+    height: 800,
+    tutorial: true,
+    screen: 'tutorial',
+    select: 'firecraft:ember_block',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="tutorial-panel"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage53-tutorial-1024x640',
+    width: 1024,
+    height: 640,
+    tutorial: true,
+    screen: 'tutorial',
+    select: 'firecraft:ember_block',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="tutorial-panel"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage53-help-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'help',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="help-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage53-help-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'help',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="help-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage54-gametest-1280x800',
+    width: 1280,
+    height: 800,
+    gametest: true,
+    screen: 'gametests',
+    select: 'firecraft:ember_furnace',
+    actions: [{ wait: 700 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="gametest-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage54-gametest-1024x640',
+    width: 1024,
+    height: 640,
+    gametest: true,
+    screen: 'gametests',
+    select: 'firecraft:ember_furnace',
+    actions: [{ wait: 700 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="gametest-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -1641,6 +1737,8 @@ async function startServer(mode, port) {
   if (mode === 'profession') args.push('--profession-demo');
   if (mode === 'migration') args.push('--migration-demo');
   if (mode === 'perf') args.push('--perf-demo');
+  if (mode === 'tutorial') args.push('--tutorial-demo');
+  if (mode === 'gametest') args.push('--gametest-demo');
   if (mode === 'config') args.push('--config-demo');
   if (mode === 'java') args.push('--java-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {
@@ -1719,7 +1817,7 @@ async function run() {
     console.error(`no matching scenario: ${only.join(', ')}`);
     process.exit(2);
   }
-  const modeOf = (s) => (s.perf ? 'perf' : s.migration ? 'migration' : s.profession ? 'profession' : s.redstone ? 'redstone' : s.standalone ? 'standalone' : s.java ? 'java' : s.config ? 'config' : s.dimension ? 'dimension' : s.advancement ? 'advancement' : s.command ? 'command' : s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
+  const modeOf = (s) => (s.wizard ? 'onboarding' : s.gametest ? 'gametest' : s.tutorial ? 'tutorial' : s.perf ? 'perf' : s.migration ? 'migration' : s.profession ? 'profession' : s.redstone ? 'redstone' : s.standalone ? 'standalone' : s.java ? 'java' : s.config ? 'config' : s.dimension ? 'dimension' : s.advancement ? 'advancement' : s.command ? 'command' : s.fluid ? 'fluid' : s.crop ? 'crop' : s.machine ? 'machine' : s.gui ? 'gui' : s.sound ? 'sound' : s.particle ? 'particle' : s.effect ? 'effect' : s.enchant ? 'enchant' : s.worldgen ? 'worldgen' : s.biome ? 'biome' : s.spawn ? 'spawn' : s.tabs ? 'tabs' : s.behavior ? 'behavior' : s.mobModel ? 'mob-model' : s.mob ? 'mob' : s.tags ? 'tags' : s.loot ? 'loot' : s.model ? 'model' : s.family ? 'family' : s.armor ? 'armor' : s.tools ? 'tools' : s.food ? 'food' : s.demo ? 'demo' : 'empty');
   const modes = [...new Set(selected.map(modeOf))];
   const servers = new Map();
   let port = 4310;
@@ -1753,6 +1851,7 @@ async function run() {
       if (msg.type() === 'error') console.error(`[${sc.name}] console: ${msg.text()}`);
     });
     if (sc.english) await page.addInitScript(() => localStorage.setItem('blockia.locale', 'en'));
+    if (!sc.onboarding) await page.addInitScript(() => localStorage.setItem('blockia.onboarded', '1'));
     await page.goto(`http://127.0.0.1:${portForMode}/`, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__blockiaReady === true, null, { timeout: 15000 });
 

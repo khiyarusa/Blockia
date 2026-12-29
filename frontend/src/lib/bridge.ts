@@ -34,6 +34,7 @@ import type { ShareExportResponse } from './generated/ShareExportResponse';
 import type { TemplateApplyRequest } from './generated/TemplateApplyRequest';
 import type { TemplateApplyResponse } from './generated/TemplateApplyResponse';
 import type { PerfReportResponse } from './generated/PerfReportResponse';
+import type { GameTestReportResponse } from './generated/GameTestReportResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
@@ -113,6 +114,7 @@ export const api = {
   shareExport: (req: ShareExportRequest) => request<ShareExportResponse>('POST', '/share/export', req),
   templateApply: (req: TemplateApplyRequest) => request<TemplateApplyResponse>('POST', '/templates/apply', req),
   perfReport: () => request<PerfReportResponse>('GET', '/perf/report'),
+  gametestReport: () => request<GameTestReportResponse>('GET', '/gametest/report'),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),

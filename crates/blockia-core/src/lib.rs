@@ -29,6 +29,7 @@ pub mod export;
 pub mod family;
 pub mod fixture;
 pub mod fluid;
+pub mod gametest;
 pub mod gui;
 pub mod import;
 pub mod ir;

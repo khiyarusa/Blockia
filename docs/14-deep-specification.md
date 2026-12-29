@@ -2023,3 +2023,71 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - `scripts/capture.mjs` supports `english` scenarios (LTR pass law) and
   screenshots `stage52-en-objects-1280x800.png`,
   `stage52-en-objects-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 53 — Onboarding and in-tool help
+
+- First-run wizard `OnboardingWizard.svelte` (shown automatically on an empty
+  project until `blockia.onboarded` is stored): mod id (validated lowercase
+  slug), Persian/English mod names, first item Persian/English/id; creates
+  project meta + first item through ONE Command Bus transaction (undoable)
+  using new `ProjectMetaUpdate::ModId` (validates slug and refuses changing
+  mod id once nodes exist), then opens the interactive tutorial panel.
+- Interactive tutorial `TutorialPanel.svelte` screen «آموزش گام‌به‌گام ساخت
+  مود»: five live project-derived steps (item, texture attached, block,
+  recipe, exported jar + real server boot) with progress bar, one-click undoable
+  helpers (create 16×16 CC0 tutorial texture and attach, create tutorial
+  block, create 2×2 tutorial recipe), and «ساخت jar و تست سرور واقعی» button
+  calling export build + boot test with elapsed time and live pass pill;
+  original `fixture::tutorial_project()` + devserver `--tutorial-demo`.
+- Offline help `HelpPanel.svelte` screen «راهنمای داخل برنامه»: 8 searchable
+  Persian topics (quick start, objects/textures, recipes/loot, export/server
+  test, history/undo/assistant, publish/share, migration, offline/weak PC),
+  accordion, offline badge, shortcuts link, `open-help` topbar button; all
+  content bundled locally with zero network requests.
+- `scripts/onboarding-test.mjs` (`screenshots/onboarding-metrics.json`
+  ok:true): wizard on empty project creates exactly `wizardmod:first_item`
+  in one history transaction + tutorial opens; tutorial fixture shows 4/5
+  steps done, clicking timed build reaches real exported jar + headless
+  Fabric boot passed under 240s budget (`elapsedMs` measured); writes
+  `boot-logs/stage53-tutorial-boot.json`/`.log` (doneSeen/modLoaded/
+  registriesOk/recipeOk/cleanShutdown true, jar path); `scripts/help-test.mjs`
+  (`screenshots/help-metrics.json` ok:true: 8 topics, offline
+  `context.setOffline(true)` search «خروجی» filters to export topic, empty
+  search message, shortcuts link, zero failed network requests); item-test
+  sets onboarded flag so existing empty-project tests remain deterministic.
+- Capture scenarios `stage53-wizard-*`, `stage53-tutorial-*`,
+  `stage53-help-1280x800.png`/`1024x640` in `screenshots/visual-report.json`.
+
+## Stage 54 — GameTest harness deep
+
+- `gametest.rs` GameTest-style in-world assertion planner for the
+  kitchen-sink fixture `fixture::gametest_project()` (slice block/recipe +
+  GUI + machine + mob + loot table): generates per-object tests for every
+  block (`block_place_*`), mob (`mob_spawn_*`), machine (`machine_run_*`)
+  and loot table (`loot_table_*`) with Persian title/assertion/failure copy
+  tied to exact IR uuid/kind/id/name; `evaluate(project, boot)` fills real
+  pass/fail from the real Fabric boot flags (blocks: registries+components,
+  mobs: mobsOk, machines: machinesOk, loot: recipeOk+modLoaded) and maps any
+  failure to the IR object in Persian; `harness_source()` generates
+  `gametest/BlockiaGameTests.java` (FabricGameTest + @GameTest helpers,
+  BLOCKIA-GAMETEST-HARNESS marker, explicit NOT part of user export jar);
+  report exposes `harnessExcludedFromJar` and unit tests assert
+  `project_files()` never contains gametest/BlockiaGameTests paths.
+- Bridge `GET /api/gametest/report`; devserver `--gametest-demo`; new fixture
+  `fixture::gametest_project()` merges machine/mob/loot kitchen-sink content.
+- `GametestPanel.svelte` screen «تست‌های درون‌دنیایی (GameTest)»: summary
+  pills (total/passed/failed + harness excluded badge), per-object cards with
+  kind pill, title, IR id, assertion, pass/pending/fail status and Persian
+  failure block when boot ran, harness source preview + exclusion note,
+  refresh button.
+- `scripts/gametest-test.mjs` (`screenshots/gametest-metrics.json` ok:true:
+  4 tests covering block/mob/machine/loot_table, Persian failure mapping
+  contains node id/name/«رد شد», harness source @GameTest/TEST_COUNT,
+  export folder 55 files with no gametest harness path, UI cards/harness/
+  exclusion); `scripts/gametest-boot-test.mjs` (`boot-logs/stage54-gametest-
+  boot.json`/`.log`: real Gradle build + headless Fabric 26.4.1 boot of
+  kitchen-sink, 4/4 tests passed with mobsOk/machinesOk/componentsOk/
+  registriesOk/recipeOk/cleanShutdown true, jarNoHarness true and
+  harnessExcluded true); added to CI boot/visual jobs; screenshots
+  `stage54-gametest-1280x800.png`, `stage54-gametest-1024x640.png` in
+  `screenshots/visual-report.json`.

@@ -484,6 +484,7 @@ pub enum ProfessionFieldUpdate {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(tag = "field", content = "value", rename_all = "camelCase")]
 pub enum ProjectMetaUpdate {
+    ModId(String),
     NameFa(String),
     NameEn(String),
     DescriptionFa(String),
@@ -3185,6 +3186,7 @@ impl Command {
             }
             Command::SetProjectMeta { update } => {
                 let field = match update {
+                    ProjectMetaUpdate::ModId(_) => "شناسهٔ مود",
                     ProjectMetaUpdate::NameFa(_) => "اسم فارسی مود",
                     ProjectMetaUpdate::NameEn(_) => "اسم انگلیسی مود",
                     ProjectMetaUpdate::DescriptionFa(_) => "توضیح فارسی مود",

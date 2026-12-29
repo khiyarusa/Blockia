@@ -2714,3 +2714,43 @@ pub fn perf_project() -> ModProject {
         .insert(loot.uuid.clone(), Node::LootTable(loot));
     project
 }
+
+/// Stage 53 fixture: original Blockia tutorial mod that boots clean and is
+/// used by the interactive onboarding tutorial.
+pub fn tutorial_project() -> ModProject {
+    let mut project = slice_project();
+    project.meta.name_fa = "مود آموزشی بلاکیا".to_string();
+    project.meta.name_en = "Blockia Tutorial Mod".to_string();
+    project.meta.description_fa =
+        "یه مود کوچیک آموزشی که آیتم، بلوک، بافت و دستور ساخت آماده داره.".to_string();
+    project.meta.description_en =
+        "A small tutorial mod with an item, block, texture and recipe ready.".to_string();
+    project
+}
+
+/// Stage 54 kitchen-sink fixture: block + recipe (slice), GUI + machine,
+/// a mob, and a loot table for in-world GameTest-style assertions.
+pub fn gametest_project() -> ModProject {
+    use crate::ir::{LootContext, LootEntry, LootPool, LootTableNode, Node};
+    let mut project = machine_project();
+    let mob_project = mob_project();
+    if let Some(node) = mob_project.nodes.get(&fixed_mob_uuid()) {
+        project.nodes.insert(fixed_mob_uuid(), node.clone());
+    }
+    let loot = LootTableNode {
+        uuid: "g4000001-4444-4444-8444-444444444444".to_string(),
+        id: "firecraft:gametest_loot".to_string(),
+        name_fa: "لوت تست درون‌دنیایی".to_string(),
+        name_en: "GameTest Loot".to_string(),
+        context: LootContext::Chest,
+        pools: vec![LootPool {
+            rolls_min: 1,
+            rolls_max: 2,
+            entries: vec![LootEntry::default_for("firecraft:ember_shard")],
+        }],
+    };
+    project
+        .nodes
+        .insert(loot.uuid.clone(), Node::LootTable(loot));
+    project
+}

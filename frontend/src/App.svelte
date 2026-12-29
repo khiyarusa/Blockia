@@ -41,6 +41,10 @@
   import SharePanel from './components/SharePanel.svelte';
   import PerfPanel from './components/PerfPanel.svelte';
   import ShortcutsPanel from './components/ShortcutsPanel.svelte';
+  import OnboardingWizard from './components/OnboardingWizard.svelte';
+  import TutorialPanel from './components/TutorialPanel.svelte';
+  import HelpPanel from './components/HelpPanel.svelte';
+  import GametestPanel from './components/GametestPanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -79,6 +83,7 @@
     { id: 'publish', icon: 'upload', label: 'انتشار مود' },
     { id: 'share', icon: 'share', label: 'اشتراک و قالب‌ها' },
     { id: 'perf', icon: 'speed', label: 'کارایی و لینت' },
+    { id: 'gametests', icon: 'gametest', label: 'تست درون‌دنیایی' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
@@ -122,6 +127,9 @@
     share: { title: 'اشتراک‌گذاری پروژه و قالب‌های آماده', icon: 'share' },
     perf: { title: 'کارایی، بودجه‌ها و لینت مود', icon: 'speed' },
     shortcuts: { title: 'میانبرهای صفحه‌کلید', icon: 'keyboard' },
+    tutorial: { title: 'آموزش گام‌به‌گام ساخت مود', icon: 'sparkle' },
+    help: { title: 'راهنمای داخل برنامه', icon: 'info' },
+    gametests: { title: 'تست‌های درون‌دنیایی (GameTest)', icon: 'gametest' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -147,6 +155,7 @@
   let paletteInput: HTMLInputElement | undefined = $state();
   let mounted = $state(false);
   let agentCursor = $state<AgentCursor | null>(null);
+  let showOnboarding = $state(false);
 
   const paletteActions: { label: string; hint: string; icon: string; run: () => void }[] = [
     { label: 'رفتن به شیءها', hint: 'فهرست آیتم‌ها و بلوک‌ها', icon: 'cube', run: () => app.open('objects') },
@@ -174,6 +183,9 @@
     { label: 'اشتراک و قالب‌ها', hint: 'بستهٔ zip یا پوشه با پیش‌نمایش فایل‌ها و قالب‌های اصلی بلاکیا', icon: 'share', run: () => app.open('share') },
     { label: 'کارایی و لینت', hint: 'گزارش بودجه‌های ضعیف‌پی‌سی و هشدارهای lint با پیشنهاد رفع', icon: 'speed', run: () => app.open('perf') },
     { label: 'میانبرها', hint: 'پنل میانبرهای صفحه‌کلید و مسیر کامل با کیبورد', icon: 'keyboard', run: () => app.open('shortcuts') },
+    { label: 'آموزش گام‌به‌گام', hint: 'از آیتم اول تا jar و تست سرور واقعی', icon: 'sparkle', run: () => app.open('tutorial') },
+    { label: 'راهنمای آفلاین', hint: 'همهٔ راهنماها بدون اینترنت', icon: 'info', run: () => app.open('help') },
+    { label: 'تست درون‌دنیایی', hint: 'تست‌های GameTest برای بلوک، موجود، ماشین و لوت', icon: 'gametest', run: () => app.open('gametests') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -367,6 +379,9 @@
   onMount(() => {
     initLocale();
     app.init().finally(() => {
+      let onboarded = false;
+      try { onboarded = localStorage.getItem('blockia.onboarded') === '1'; } catch {}
+      showOnboarding = !onboarded && Boolean(app.snapshot) && Object.keys(app.snapshot?.project.nodes ?? {}).length === 0;
       mountSyncedCursor();
       mounted = true;
       (window as unknown as { __blockiaReady?: boolean }).__blockiaReady = true;
@@ -480,6 +495,15 @@
       </button>
       <button
         class="btn ghost top-btn"
+        onclick={() => app.open('help')}
+        aria-label={t('راهنمای آفلاین')}
+        title={t('راهنمای آفلاین')}
+        data-testid="open-help"
+      >
+        <Icon name="info" size={14} />
+      </button>
+      <button
+        class="btn ghost top-btn"
         onclick={toggleLocale}
         aria-label={i18n.locale === 'fa' ? 'Switch UI to English' : 'تغییر زبان به فارسی'}
         title={i18n.locale === 'fa' ? 'English UI' : 'رابط فارسی'}
@@ -498,7 +522,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'shortcuts' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'shortcuts' || app.screen === 'tutorial' || app.screen === 'help' || app.screen === 'gametests' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={t(item.label)}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -712,6 +736,12 @@
             <PerfPanel />
           {:else if app.screen === 'shortcuts'}
             <ShortcutsPanel />
+          {:else if app.screen === 'tutorial'}
+            <TutorialPanel />
+          {:else if app.screen === 'help'}
+            <HelpPanel />
+          {:else if app.screen === 'gametests'}
+            <GametestPanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}
@@ -814,8 +844,11 @@
     </div>
   {/if}
 
+  {#if showOnboarding}
+    <OnboardingWizard onDone={() => (showOnboarding = false)} />
+  {/if}
   {#if !mounted}
-    <div class="boot">بلاکیا داره آماده می‌شه…</div>
+    <div class="boot">{t('بلاکیا داره آماده می‌شه…')}</div>
   {/if}
 </div>
 

@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "planOk": true,
+  "noHarnessInExport": true,
+  "uiOk": true,
+  "total": 4,
+  "kinds": [
+    "block",
+    "machine",
+    "mob",
+    "loot_table"
+  ],
+  "exportFileCount": 55
+}

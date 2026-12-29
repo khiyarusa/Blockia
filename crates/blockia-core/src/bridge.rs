@@ -146,6 +146,12 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_gametest_demo() -> Self {
+        Self::with_project(crate::fixture::gametest_project())
+    }
+    pub fn new_tutorial_demo() -> Self {
+        Self::with_project(crate::fixture::tutorial_project())
+    }
     pub fn new_perf_demo() -> Self {
         Self::with_project(crate::fixture::perf_project())
     }
@@ -1530,6 +1536,19 @@ impl Bridge {
             }
             ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("GET", "/api/gametest/report") => {
+                let report = crate::gametest::evaluate(self.bus.project(), &self.boot);
+                let message_fa = report.summary_fa.clone();
+                (
+                    200,
+                    serde_json::to_value(crate::gametest::GameTestReportResponse {
+                        ok: true,
+                        message_fa,
+                        report,
+                    })
+                    .unwrap(),
+                )
+            }
             ("GET", "/api/perf/report") => {
                 let boot_ms = if self.boot.state == "passed" && self.boot.duration_ms > 0 {
                     Some(self.boot.duration_ms)
