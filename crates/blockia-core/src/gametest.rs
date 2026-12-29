@@ -243,21 +243,17 @@ mod tests {
         assert!(machine_test.failure_fa.contains(&machine_test.node_name_fa));
         assert!(report.harness_excluded_from_jar);
         assert!(report.harness_source.contains("@GameTest"));
-        assert!(
-            report
-                .harness_source
-                .contains("NOT part of the user export jar")
-        );
+        assert!(report
+            .harness_source
+            .contains("NOT part of the user export jar"));
     }
 
     #[test]
     fn harness_is_not_in_export_project_files() {
         let project = crate::fixture::gametest_project();
         let files = crate::codegen::project_files(&project).unwrap();
-        assert!(
-            !files
-                .keys()
-                .any(|k| k.contains("BlockiaGameTests") || k.split('/').any(|seg| seg == "gametest"))
-        );
+        assert!(!files
+            .keys()
+            .any(|k| k.contains("BlockiaGameTests") || k.split('/').any(|seg| seg == "gametest")));
     }
 }
