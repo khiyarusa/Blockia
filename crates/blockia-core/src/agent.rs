@@ -2148,7 +2148,7 @@ fn fix_boot_passed(view: &BootView) -> bool {
 fn fix_tail_nonempty(lines: &[String], max: usize) -> Vec<String> {
     let nonempty: Vec<&String> = lines.iter().filter(|l| !l.trim().is_empty()).collect();
     let src: Vec<String> = if nonempty.is_empty() {
-        lines.iter().cloned().collect()
+        lines.to_vec()
     } else {
         nonempty.into_iter().cloned().collect()
     };
@@ -2293,25 +2293,22 @@ fn ask_provider_for_fix(
         .unwrap_or("")
         .to_string();
     let mut tool = None;
-    if let Some(calls) = choice.get("tool_calls").and_then(|c| c.as_array()) {
-        for call in calls {
-            let fname = call
-                .pointer("/function/name")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let args_text = call
-                .pointer("/function/arguments")
-                .and_then(|v| v.as_str())
-                .unwrap_or("{}");
-            match parse_tool_call(fname, args_text) {
-                Ok(t) => {
-                    tool = Some(t);
-                    break;
-                }
-                Err(e) => {
-                    return Err(format!("ابزار پیشنهادی نامعتبر بود: {e}"));
-                }
-            }
+    if let Some(call) = choice
+        .get("tool_calls")
+        .and_then(|c| c.as_array())
+        .and_then(|c| c.first())
+    {
+        let fname = call
+            .pointer("/function/name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let args_text = call
+            .pointer("/function/arguments")
+            .and_then(|v| v.as_str())
+            .unwrap_or("{}");
+        match parse_tool_call(fname, args_text) {
+            Ok(t) => tool = Some(t),
+            Err(e) => return Err(format!("ابزار پیشنهادی نامعتبر بود: {e}")),
         }
     }
     Ok(FixProviderOutcome { tool, text, tokens })
