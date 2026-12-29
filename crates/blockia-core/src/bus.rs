@@ -114,7 +114,7 @@ pub struct AuditEntry {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyOutcome {
     pub transaction_id: String,
@@ -123,6 +123,18 @@ pub struct ApplyOutcome {
     pub label_en: String,
     pub created_nodes: Vec<String>,
     pub step_count: usize,
+    /// Reverse-ordered inverse commands for this transaction, ready to pass
+    /// back into `apply_transaction` to roll the change back. Kept out of
+    /// serialized wire/TS shapes since undo normally lives on the bus.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub inverse_steps: Vec<Command>,
+}
+
+impl ApplyOutcome {
+    pub fn inverse_steps(&self) -> Vec<Command> {
+        self.inverse_steps.clone()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
@@ -269,6 +281,11 @@ impl CommandBus {
 
         let seq = self.next_seq;
         self.next_seq += 1;
+        let inverse_steps: Vec<Command> = steps
+            .iter()
+            .rev()
+            .map(|step| step.inverse.clone())
+            .collect();
         let record = TransactionRecord {
             id: format!("tx-{seq}"),
             seq,
@@ -313,6 +330,7 @@ impl CommandBus {
             label_en,
             created_nodes,
             step_count: record.steps.len(),
+            inverse_steps,
         })
     }
 
