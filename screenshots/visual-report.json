@@ -5,6 +5,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -22,6 +23,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -39,6 +41,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -56,6 +59,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -73,6 +77,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -90,6 +95,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -107,6 +113,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -124,6 +131,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -141,6 +149,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -158,6 +167,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -175,6 +185,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -192,6 +203,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -209,6 +221,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -226,6 +239,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -243,6 +257,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -260,6 +275,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -277,6 +293,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -294,6 +311,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -311,6 +329,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -328,6 +347,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -345,6 +365,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -362,6 +383,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -379,6 +401,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -396,6 +419,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -413,6 +437,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -430,6 +455,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -447,6 +473,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -464,6 +491,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -481,6 +509,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -498,6 +527,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -515,6 +545,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -532,6 +563,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -549,6 +581,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -566,6 +599,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -583,6 +617,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -600,6 +635,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -617,6 +653,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -634,6 +671,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -651,6 +689,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -668,6 +707,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -685,6 +725,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -702,6 +743,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -719,6 +761,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -736,6 +779,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -753,6 +797,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -770,6 +815,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -787,6 +833,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -804,6 +851,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -821,6 +869,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -838,6 +887,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -855,6 +905,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -872,6 +923,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -889,6 +941,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -906,6 +959,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -923,6 +977,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -940,6 +995,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -957,6 +1013,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -974,6 +1031,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -991,6 +1049,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1008,6 +1067,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1025,6 +1085,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1042,6 +1103,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1059,6 +1121,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1076,6 +1139,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1093,6 +1157,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1110,6 +1175,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1127,6 +1193,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1144,6 +1211,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1161,6 +1229,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1178,6 +1247,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1195,6 +1265,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1212,6 +1283,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1229,6 +1301,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1246,6 +1319,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1263,6 +1337,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1280,6 +1355,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1297,6 +1373,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1314,6 +1391,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1331,6 +1409,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1348,6 +1427,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1365,6 +1445,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1382,6 +1463,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1399,6 +1481,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1416,6 +1499,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1433,6 +1517,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1450,6 +1535,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1467,6 +1553,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1484,6 +1571,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1501,6 +1589,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1518,6 +1607,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1535,6 +1625,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1552,6 +1643,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1569,6 +1661,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1586,6 +1679,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1603,6 +1697,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1620,6 +1715,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1637,6 +1733,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1654,6 +1751,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1671,6 +1769,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1688,6 +1787,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1705,6 +1805,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1722,6 +1823,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1739,6 +1841,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1756,6 +1859,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1773,6 +1877,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1790,6 +1895,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1807,6 +1913,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1824,6 +1931,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1841,6 +1949,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1858,6 +1967,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1875,6 +1985,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1892,6 +2003,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1909,6 +2021,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1926,6 +2039,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1943,6 +2057,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1960,6 +2075,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1977,6 +2093,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -1994,6 +2111,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2011,6 +2129,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2028,6 +2147,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2045,6 +2165,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2062,6 +2183,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2079,6 +2201,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2096,6 +2219,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2113,6 +2237,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2130,6 +2255,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2147,6 +2273,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2164,6 +2291,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2181,6 +2309,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2198,6 +2327,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2215,6 +2345,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2232,6 +2363,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2249,6 +2381,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2266,6 +2399,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2283,6 +2417,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2300,6 +2435,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2317,6 +2453,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2334,6 +2471,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2351,6 +2489,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2368,6 +2507,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2385,6 +2525,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2402,6 +2543,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2419,6 +2561,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2436,6 +2579,7 @@
     "checks": {
       "canvasShare": 0.9281,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2453,6 +2597,7 @@
     "checks": {
       "canvasShare": 0.9106,
       "rtl": true,
+      "ltr": false,
       "fontLoaded": true,
       "creatorCorner": true,
       "verticalText": [],
@@ -2677,6 +2822,42 @@
       "title": "بلاکیا",
       "appName": "Blockia",
       "screen": "تحلیل کرش و گزارش مشکل"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage56-playtest-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "ltr": false,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تست کلاینت و دنیای جدا"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage56-playtest-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "ltr": false,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تست کلاینت و دنیای جدا"
     },
     "pass": true
   }

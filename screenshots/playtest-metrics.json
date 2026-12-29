@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "exportOk": true,
+  "reportOk": true,
+  "checksOk": true,
+  "isolatedOk": true,
+  "modelMissingFail": true,
+  "missingJarOk": true,
+  "mode": "dev-server-asset-preflight",
+  "checkCount": 7,
+  "world": "/tmp/blockia-playtest-world/saves/blockia-playtest-world"
+}

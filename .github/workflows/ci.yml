@@ -265,6 +265,8 @@ jobs:
             boot-logs/stage53-tutorial-boot.json
             boot-logs/stage54-gametest-boot.log
             boot-logs/stage54-gametest-boot.json
+            screenshots/playtest-metrics.json
+            screenshots/gametest-metrics.json
 
   visual:
     runs-on: ubuntu-latest
