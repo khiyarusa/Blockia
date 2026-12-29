@@ -558,8 +558,8 @@ mod tests {
             let mut zw = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
             let opts = zip::write::SimpleFileOptions::default();
             for (name, data) in entries {
-                let mut f = zw.start_file(*name, opts).unwrap();
-                f.write_all(data).unwrap();
+                zw.start_file(*name, opts).unwrap();
+                zw.write_all(data).unwrap();
             }
             zw.finish().unwrap();
         }
