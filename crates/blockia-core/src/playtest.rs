@@ -84,10 +84,11 @@ fn expected_assets(project: &ModProject) -> (Vec<String>, Vec<String>) {
     let mut models = Vec::new();
     let mut textures = Vec::new();
     for key in files.keys() {
-        if key.contains("/models/") && key.ends_with(".json") {
-            models.push(key.clone());
-        } else if key.contains("/textures/") && key.ends_with(".png") {
-            textures.push(key.clone());
+        let path = key.strip_prefix("src/main/resources/").unwrap_or(key);
+        if path.contains("/models/") && path.ends_with(".json") {
+            models.push(path.to_string());
+        } else if path.contains("/textures/") && path.ends_with(".png") {
+            textures.push(path.to_string());
         }
     }
     models.sort();

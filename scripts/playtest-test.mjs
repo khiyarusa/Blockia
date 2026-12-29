@@ -45,7 +45,7 @@ async function main() {
     const checksOk = r.checks.every((c) => c.ok && c.labelFa.length > 3 && c.detailFa.length > 3);
     const isolatedOk = r.isolatedWorld && Boolean(r.isolatedWorldPath) && r.isolatedWorldPath.startsWith('/tmp/') &&
       existsSync(`${r.isolatedWorldPath}/.blockia-isolated-playtest`) &&
-      existsSync(`${r.isolatedWorldPath}/../options.txt`);
+      existsSync(`${r.isolatedWorldPath}/../../options.txt`);
     const modelMissingFail = r.missingModels.length === 0 && r.missingTextures.length === 0 && r.missingModelLogErrors === 0;
     const reportOk = exp.ok === true && Boolean(jarPath) && existsSync(jarPath) &&
       res.ok === true && r.state === 'passed' && r.mode === 'dev-server-asset-preflight' &&
