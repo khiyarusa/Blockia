@@ -2513,6 +2513,9 @@ pub fn run_boot_test(
                 .find(|p| p.profession_kind == crate::ir::ProfessionKind::Villager)
             {
                 let tag = "blockia_profession_villager";
+                // Give the summoned villager some XP: vanilla ResetProfession
+                // resets a profession at level 1 with 0 XP when no job-site
+                // memory is present yet, which made the readback race tick order.
                 let mut summon = String::new();
                 let mut data = String::new();
                 for attempt in 0..6u32 {
@@ -2521,7 +2524,7 @@ pub fn run_boot_test(
                         &rx,
                         &mut log_lines,
                         &format!(
-                            "summon villager 2 101 10 {{NoGravity:1b,PersistenceRequired:1b,Tags:[\"{tag}\"],VillagerData:{{type:\"minecraft:plains\",profession:\"{}\",level:1}},VillagerDataFinalized:1b,Xp:0}}",
+                            "summon villager 2 101 10 {{NoGravity:1b,PersistenceRequired:1b,Tags:[\"{tag}\"],VillagerData:{{type:\"minecraft:plains\",profession:\"{}\",level:1}},VillagerDataFinalized:1b,Xp:10}}",
                             prof.id
                         ),
                         Duration::from_secs(30),
