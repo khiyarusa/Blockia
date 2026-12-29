@@ -24,9 +24,14 @@ import type { RedstonePreview } from "./RedstonePreview";
 import type { SoundPreview } from "./SoundPreview";
 import type { SpawnPreview } from "./SpawnPreview";
 import type { StandaloneView } from "./StandaloneView";
+import type { TargetMatrix } from "./TargetMatrix";
 import type { ValidationReport } from "./ValidationReport";
 
-export type Snapshot = { project: ModProject, revision: number, validation: ValidationReport, history: Array<HistoryItem>, redo: Array<HistoryItem>, canUndo: boolean, canRedo: boolean, target: string, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
+export type Snapshot = { project: ModProject, revision: number, validation: ValidationReport, history: Array<HistoryItem>, redo: Array<HistoryItem>, canUndo: boolean, canRedo: boolean, target: string, 
+/**
+ * Loader target interface + per-kind capability matrix (stage 46).
+ */
+targetMatrix: TargetMatrix, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
 /**
  * UI navigation hint set by the Rust agent tools (open_screen/focus).
  */

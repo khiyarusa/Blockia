@@ -44,6 +44,7 @@ pub mod sound;
 pub mod spawn;
 pub mod standalone;
 pub mod suggest;
+pub mod target;
 pub mod texture;
 pub mod validate;
 pub mod worldgen;

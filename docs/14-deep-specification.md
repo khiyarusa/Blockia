@@ -1779,3 +1779,29 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `scripts/profession-boot-test.mjs` (`boot-logs/stage45-profession-boot
   .json`/`.log`); screenshots `stage45-profession-1280x800.png`,
   `stage45-profession-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 46 — NeoForge abstraction layer
+
+- New `target.rs` loader target interface: `TargetMatrix` + per-kind
+  `TargetCapabilityRow` (`shared_data`, `shared_assets`, `loader_java`,
+  `fabric_supported`, `neoforge_supported`, Persian `neoforge_status_fa`,
+  `unsupported_note_fa`) covering all 31 IR node kinds; pins mirror
+  `TARGET_*` constants; `NEOFORGE_GATE_PASSED` stays false until stage 47;
+  `Snapshot.targetMatrix` derived read-only view.
+- Committed `docs/TARGET-CAPABILITY-MATRIX.md` with per-kind shared data /
+  shared assets / loader Java split and Fabric reference vs NeoForge
+  «به‌زودی — منتظر تست پاریتی» status.
+- `TargetPanel.svelte` screen «سازگاری لودرها و ماتریس قابلیت»: Fabric
+  active card with pins, disabled NeoForge pending card, summary pills,
+  per-kind matrix table with shared-data/assets/loader-Java columns,
+  «به‌زودی» badges and explicit Persian unsupported notes, unsupported-kind
+  chip list; ExportPanel target card adds `NeoForge: به‌زودی` badge
+  (`export-neoforge-pending`) and never emits NeoForge metadata on Fabric
+  export.
+- `scripts/target-test.mjs` (`screenshots/target-metrics.json` ok:true:
+  matrix coverage all 31 kinds, separation flags, Fabric golden
+  `golden/slice-mod` 27 files byte-identical, no NeoForge metadata in
+  Fabric export, UI unsupported labels + disabled NeoForge control); golden
+  slice output unchanged.
+- Screenshots `stage46-loaders-1280x800.png`, `stage46-loaders-1024x640.png`
+  in `screenshots/visual-report.json`.

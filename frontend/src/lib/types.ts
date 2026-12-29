@@ -110,6 +110,8 @@ export type * from './generated/ProfessionFieldUpdate';
 export type * from './generated/ProfessionPreview';
 export type * from './generated/ProfessionTradePreview';
 export type * from './generated/ProfessionLevelCount';
+export type * from './generated/TargetMatrix';
+export type * from './generated/TargetCapabilityRow';
 export type * from './generated/MachinePreview';
 export type * from './generated/MachineSlotPreview';
 export type * from './generated/MachineProcessPreview';

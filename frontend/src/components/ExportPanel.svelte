@@ -105,6 +105,10 @@
         <span class="pill accent"><Icon name="cube" size={12} /> Fabric</span>
         <span class="pill ltr mono">Minecraft {target.minecraft}</span>
       </div>
+      <div class="row wrap" data-testid="export-loader-gate">
+        <span class="pill ok">Fabric فعال</span>
+        <span class="pill warn" data-testid="export-neoforge-pending">NeoForge: به‌زودی — منتظر تست پاریتی</span>
+      </div>
       <div class="pins ltr mono">
         <span>Loader {target.loader}</span>
         <span>API {target.fabricApi}</span>

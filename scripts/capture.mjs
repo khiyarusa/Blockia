@@ -1426,6 +1426,30 @@ const scenarios = [
       const el = document.querySelector('[data-testid="profession-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage46-loaders-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'loaders',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="target-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage46-loaders-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'loaders',
+    actions: [{ wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="target-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 

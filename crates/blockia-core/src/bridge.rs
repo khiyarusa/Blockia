@@ -622,6 +622,7 @@ impl Bridge {
             can_undo: self.bus.can_undo(),
             can_redo: self.bus.can_redo(),
             target: crate::target_summary(),
+            target_matrix: crate::target::capability_matrix(),
             app_name: crate::APP_NAME.to_string(),
             agent: self.agent.clone(),
             export: self.export.clone(),

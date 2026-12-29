@@ -309,6 +309,7 @@ jobs:
           node scripts/standalone-test.mjs
           node scripts/redstone-test.mjs
           node scripts/profession-test.mjs
+          node scripts/target-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs

@@ -35,6 +35,7 @@
   import MachinePanel from './components/MachinePanel.svelte';
   import RedstonePanel from './components/RedstonePanel.svelte';
   import ProfessionPanel from './components/ProfessionPanel.svelte';
+  import TargetPanel from './components/TargetPanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -67,6 +68,7 @@
     { id: 'machines', icon: 'machine', label: 'ماشین‌ها' },
     { id: 'redstone', icon: 'redstone', label: 'ردستون' },
     { id: 'professions', icon: 'profession', label: 'شغل‌ها و معامله‌ها' },
+    { id: 'loaders', icon: 'target', label: 'سازگاری لودرها' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
@@ -104,6 +106,7 @@
     machines: { title: 'ماشین‌ها و بلوک‌های موجودیت‌دار', icon: 'machine' },
     redstone: { title: 'قطعه‌های ردستون و سیم‌کشی', icon: 'redstone' },
     professions: { title: 'شغل‌ها، ایستگاه کار و معامله‌ها', icon: 'profession' },
+    loaders: { title: 'سازگاری لودرها و ماتریس قابلیت', icon: 'target' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -146,6 +149,7 @@
     { label: 'ماشین‌ها', hint: 'کوره، خردکن، صندوق و مخزن با پردازش و ذخیره‌سازی', icon: 'machine', run: () => app.open('machines') },
     { label: 'قطعه‌های ردستون', hint: 'اهرم، دکمه، چراغ و ناظر با قدرت سیگنال و پیش‌نمایش سیم‌کشی', icon: 'redstone', run: () => app.open('redstone') },
     { label: 'شغل‌ها و معامله‌ها', hint: 'شغل روستایی، ایستگاه کار، جدول معامله و مسافر دوره‌گرد', icon: 'profession', run: () => app.open('professions') },
+    { label: 'سازگاری لودرها', hint: 'ماتریس قابلیت Fabric و NeoForge و چیزهایی که هنوز پشتیبانی نمی‌شن', icon: 'target', run: () => app.open('loaders') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -427,7 +431,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={item.label}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -629,6 +633,8 @@
             <RedstonePanel />
           {:else if app.screen === 'professions'}
             <ProfessionPanel />
+          {:else if app.screen === 'loaders'}
+            <TargetPanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}

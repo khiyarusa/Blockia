@@ -345,6 +345,8 @@ pub struct Snapshot {
     pub can_undo: bool,
     pub can_redo: bool,
     pub target: String,
+    /// Loader target interface + per-kind capability matrix (stage 46).
+    pub target_matrix: crate::target::TargetMatrix,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,

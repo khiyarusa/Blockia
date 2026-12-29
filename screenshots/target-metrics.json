@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "matrixOk": true,
+  "separationOk": true,
+  "fabricGoldenOk": true,
+  "gateOk": true,
+  "uiOk": true,
+  "goldenFileCount": 27,
+  "goldenDiff": [],
+  "rowCount": 31,
+  "unsupportedCount": 31,
+  "exportPending": "NeoForge: به‌زودی — منتظر تست پاریتی"
+}
