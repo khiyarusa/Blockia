@@ -1,0 +1,22 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "datapackEnabled": true,
+  "reloaded": true,
+  "advancementsLoaded": true,
+  "enchantmentsOk": true,
+  "featuresOk": true,
+  "dimensionsOk": true,
+  "cleanLog": true,
+  "cleanShutdown": true,
+  "durationMs": 18414,
+  "packZipName": "firecraft-1.0.0-standalone-datapack.zip",
+  "datapackFormat": 129,
+  "resourcepackFormat": 104,
+  "zipOk": true,
+  "rpZipOk": true,
+  "included": {
+    "enchantments": true
+  },
+  "messageFa": "تست سرور وانیلا درست بود: بستهٔ داده فعال شد، reload جواب داد، دستاورد/طلسم/فیچر/بعد لود شدن و سرور تمیز خاموش شد."
+}

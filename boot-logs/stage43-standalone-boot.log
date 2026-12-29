@@ -1,0 +1,60 @@
+Unpacking 26.4.1/server-26.4.1.jar (versions:26.4.1) to versions/26.4.1/server-26.4.1.jar
+Starting net.minecraft.server.Main
+[stderr] WARNING: A restricted method in java.lang.foreign.SymbolLookup has been called
+[stderr] WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:/tmp/blockia-standalone-boot-10910-1798518039916732866/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+[stderr] WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[stderr] WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+[stderr] 
+[stderr] WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+[stderr] WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/tmp/blockia-standalone-boot-10910-1798518039916732866/libraries/org/joml/joml/1.10.9/joml-1.10.9.jar)
+[stderr] WARNING: Please consider reporting this to the maintainers of class org.joml.MemUtil$MemUtilUnsafe
+[stderr] WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[04:20:45] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[04:20:46] [ServerMain/INFO]: Found new data pack file/firecraft-1.0.0-standalone-datapack.zip, loading it automatically
+[04:20:46] [Worker-Main-2/INFO]: No existing world data, creating new world
+[04:20:47] [Worker-Main-3/INFO]: Loaded 1920 advancements
+[04:20:47] [Server thread/INFO]: Starting minecraft server version 26.4.1
+[04:20:47] [Server thread/INFO]: Loading properties
+[04:20:47] [Server thread/INFO]: Default game type: SURVIVAL
+[04:20:47] [Server thread/INFO]: Starting Minecraft server on *:34955
+[04:20:47] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[04:20:47] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[04:20:47] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[04:20:47] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[04:20:47] [Server thread/INFO]: Preparing level "world"
+[04:20:48] [Server thread/INFO]: Selecting global world spawn...
+[04:20:50] [Server thread/INFO]: Loading 0 persistent chunks...
+[04:20:50] [Server thread/INFO]: Preparing spawn area: 100%
+[04:20:50] [Server thread/INFO]: Time elapsed: 2357 ms
+[04:20:50] [Server thread/INFO]: Done (2.530s)! For help, type "help"
+[04:20:50] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[04:20:50] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[04:20:50] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[04:20:50] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/firecraft:vanilla_realm
+[04:20:50] [Server thread/INFO]: System chat: There are 2 data pack(s) enabled: [vanilla (built-in)], [file/firecraft-1.0.0-standalone-datapack.zip (world)]
+[04:20:50] [Server thread/INFO]: System chat: Reloading!
+[04:20:50] [Worker-Main-1/INFO]: Loaded 1920 advancements
+[04:20:54] [Server thread/INFO]: System chat: Marked chunk [0, 0] in minecraft:overworld to be force loaded
+[04:20:55] [Server thread/INFO]: System chat: Summoned new Zombie
+[04:20:55] [Server thread/INFO]: System chat: No entity was found
+[04:20:55] [Server thread/INFO]: System chat: No entity was found
+[04:20:55] [Server thread/INFO]: System chat: Applied enchantment enchantment.firecraft.vanilla_touch II to Zombie's item
+[04:20:55] [Server thread/INFO]: System chat: Zombie has the following entity data: {mainhand: {components: {"minecraft:enchantments": {"firecraft:vanilla_touch": 2}}, count: 1, id: "minecraft:iron_sword"}}
+[04:20:55] [Server thread/INFO]: System chat: Killed Zombie
+[04:20:55] [Server thread/INFO]: System chat: Successfully filled 9847 block(s)
+[04:20:56] [Server thread/INFO]: System chat: No blocks were filled
+[04:20:56] [Server thread/INFO]: System chat: Test passed
+[04:20:56] [Server thread/INFO]: System chat: Placed "firecraft:vanilla_ore" at 8, 40, 8
+[04:20:56] [Server thread/INFO]: System chat: Successfully filled 3 block(s)
+[04:20:56] [Server thread/INFO]: System chat: Successfully filled 15613 block(s)
+[04:20:57] [Server thread/INFO]: System chat: Marked chunk [0, 0] in firecraft:vanilla_realm to be force loaded
+[04:20:57] [Server thread/INFO]: System chat: Changed the block at 0, 128, 0
+[04:20:57] [Server thread/INFO]: System chat: Test passed
+[04:20:57] [Server thread/INFO]: System chat: Stopping the server
+[04:20:57] [Server thread/INFO]: Stopping server
+[04:20:57] [Server thread/INFO]: Saving players
+[04:20:57] [Server thread/INFO]: Saving worlds
+[04:20:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[04:20:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[04:20:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[04:20:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/firecraft:vanilla_realm
