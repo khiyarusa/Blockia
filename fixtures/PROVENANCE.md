@@ -10,3 +10,9 @@
 ## Stage 42 import test archives (2026-12-29)
 
 - `fixtures/sample-datapack.zip`, `fixtures/malicious-slip.zip`, `fixtures/malicious-abs.zip`: original synthetic archives authored in this repo (CC0-1.0, Amin/Blockia) solely for import tests; no Mojang files or real game assets are included.
+
+## Stage 55 crash log fixtures
+
+`fixtures/crash/*.log` are original synthetic log snippets written for Blockia
+(CC0-1.0, author: Blockia team) to test crash classification and secret/path
+sanitization. They contain no real user paths or credentials.

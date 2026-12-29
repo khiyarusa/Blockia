@@ -354,6 +354,9 @@ pub struct Snapshot {
     pub publish: crate::publish::PublishView,
     /// Stage 50 sharing inclusion preview + original template gallery.
     pub share: crate::share::ShareView,
+    /// Stage 55 last crash/log analysis (sanitized bundle preview).
+    #[serde(default)]
+    pub crash_analysis: Option<crate::crash::CrashAnalysis>,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,

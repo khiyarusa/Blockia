@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "fixtureSeedOk": true,
+  "classificationsOk": true,
+  "unknownOk": true,
+  "rejectsOk": true,
+  "fixedOk": true,
+  "undoOk": true,
+  "bundleOk": true,
+  "uiOk": true,
+  "classified": {
+    "missing_dependency": true,
+    "java_version": true,
+    "out_of_memory": true,
+    "mod_init": true,
+    "missing_asset": true,
+    "map_color": true
+  },
+  "causeCount": 2
+}

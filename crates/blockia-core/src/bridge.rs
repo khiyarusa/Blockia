@@ -37,6 +37,7 @@ pub struct Bridge {
     pub(crate) share_last_path: Option<String>,
     pub(crate) share_last_format: Option<String>,
     pub(crate) share_last_message: String,
+    pub(crate) crash_analysis: Option<crate::crash::CrashAnalysis>,
 }
 
 impl Bridge {
@@ -146,6 +147,16 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_crash_demo() -> Self {
+        let mut bridge = Self::with_project(crate::fixture::crash_project());
+        let analysis = crate::crash::analyze(
+            bridge.bus.project(),
+            "map_color.log",
+            include_str!("../../../fixtures/crash/map_color.log"),
+        );
+        bridge.crash_analysis = Some(analysis);
+        bridge
+    }
     pub fn new_gametest_demo() -> Self {
         Self::with_project(crate::fixture::gametest_project())
     }
@@ -220,6 +231,7 @@ impl Bridge {
             share_last_path: None,
             share_last_format: None,
             share_last_message: String::new(),
+            crash_analysis: None,
         }
     }
 
@@ -518,6 +530,111 @@ impl Bridge {
                 self.publish_response(false, msg)
             }
         }
+    }
+
+    pub(crate) fn handle_crash_analyze(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::crash::CrashAnalyzeRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return (400, json!({"error": e.to_string()})),
+        };
+        if req.content.len() > 512 * 1024 {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::crash::CrashResponse {
+                    ok: false,
+                    message_fa:
+                        "حجم لاگ بیشتر از ۵۱۲ کیلوبایته؛ فقط چند خط آخر یا فایل crash-report رو بده."
+                            .to_string(),
+                    analysis: None,
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        }
+        if req.content.trim().is_empty() {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::crash::CrashResponse {
+                    ok: false,
+                    message_fa: "اول متن لاگ یا فایل crash-report رو بده تا تحلیل کنم.".to_string(),
+                    analysis: None,
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        }
+        let analysis = crate::crash::analyze(
+            self.bus.project(),
+            if req.file_name.trim().is_empty() {
+                "pasted-log"
+            } else {
+                req.file_name.trim()
+            },
+            &req.content,
+        );
+        let msg = analysis.summary_fa.clone();
+        self.crash_analysis = Some(analysis.clone());
+        let snapshot = self.snapshot();
+        (
+            200,
+            serde_json::to_value(crate::crash::CrashResponse {
+                ok: true,
+                message_fa: msg,
+                analysis: Some(analysis),
+                snapshot,
+            })
+            .unwrap(),
+        )
+    }
+
+    pub(crate) fn handle_crash_export_bundle(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::crash::CrashBundleExportRequest = serde_json::from_str(body)
+            .unwrap_or(crate::crash::CrashBundleExportRequest { dir: None });
+        let Some(analysis) = self.crash_analysis.clone() else {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::crash::CrashBundleExportResponse {
+                    ok: false,
+                    message_fa: "اول یه لاگ رو تحلیل کن، بعد گزارش مشکل رو ذخیره کن.".to_string(),
+                    path: None,
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        };
+        let dir = req
+            .dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.project_dir.clone());
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("crash-report.txt");
+        let result = std::fs::write(&path, analysis.bundle_preview.as_bytes());
+        let (ok, message_fa, path_str) = match result {
+            Ok(_) => (
+                true,
+                format!(
+                    "گزارش مشکل با مسیرها و توکن‌های پاک‌شده ذخیره شد: {}",
+                    path.display()
+                ),
+                Some(path.to_string_lossy().to_string()),
+            ),
+            Err(e) => (false, format!("ذخیرهٔ گزارش مشکل نشد: {e}"), None),
+        };
+        let snapshot = self.snapshot();
+        (
+            200,
+            serde_json::to_value(crate::crash::CrashBundleExportResponse {
+                ok,
+                message_fa,
+                path: path_str,
+                snapshot,
+            })
+            .unwrap(),
+        )
     }
 
     pub(crate) fn handle_share_export(&mut self, body: &str) -> (u16, serde_json::Value) {
@@ -1127,6 +1244,7 @@ impl Bridge {
             target_matrix: crate::target::capability_matrix_for(self.bus.project()),
             migration_plan: crate::migration::plan_migration(self.bus.project()),
             publish: self.publish_view_now(),
+            crash_analysis: self.crash_analysis.clone(),
             share: crate::share::build_view(
                 self.bus.project(),
                 self.share_last_path.clone(),
@@ -1536,6 +1654,8 @@ impl Bridge {
             }
             ("POST", "/api/export") => self.handle_export(body),
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("POST", "/api/crash/analyze") => self.handle_crash_analyze(body),
+            ("POST", "/api/crash/export") => self.handle_crash_export_bundle(body),
             ("GET", "/api/gametest/report") => {
                 let report = crate::gametest::evaluate(self.bus.project(), &self.boot);
                 let message_fa = report.summary_fa.clone();

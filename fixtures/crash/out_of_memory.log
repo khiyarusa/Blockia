@@ -1,0 +1,3 @@
+[12:00:03] [Server thread/ERROR]: java.lang.OutOfMemoryError: Java heap space
+	at net.minecraft.server.level.ServerChunkCache.tick(ServerChunkCache.java:412)
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1521)

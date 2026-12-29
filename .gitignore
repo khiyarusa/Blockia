@@ -5,6 +5,7 @@ dist/
 golden/slice-mod/build/
 *.log
 !boot-logs/*.log
+!fixtures/crash/*.log
 .env
 .env.*
 !.env.example

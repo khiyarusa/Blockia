@@ -2045,12 +2045,13 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   accordion, offline badge, shortcuts link, `open-help` topbar button; all
   content bundled locally with zero network requests.
 - `scripts/onboarding-test.mjs` (`screenshots/onboarding-metrics.json`
-  ok:true): wizard on empty project creates exactly `wizardmod:first_item`
-  in one history transaction + tutorial opens; tutorial fixture shows 4/5
-  steps done, clicking timed build reaches real exported jar + headless
-  Fabric boot passed under 240s budget (`elapsedMs` measured); writes
-  `boot-logs/stage53-tutorial-boot.json`/`.log` (doneSeen/modLoaded/
-  registriesOk/recipeOk/cleanShutdown true, jar path); `scripts/help-test.mjs`
+  ok:true, visual job with Playwright): wizard on empty project creates
+  exactly `wizardmod:first_item` in one history transaction + tutorial opens;
+  tutorial fixture shows 4/5 steps done, clicking timed build reaches real
+  exported jar + headless Fabric boot passed under 240s budget (`elapsedMs`
+  measured); writes `boot-logs/stage53-tutorial-boot.json`/`.log`
+  (doneSeen/modLoaded/registriesOk/recipeOk/cleanShutdown true, jar path);
+  `scripts/help-test.mjs`
   (`screenshots/help-metrics.json` ok:true: 8 topics, offline
   `context.setOffline(true)` search «خروجی» filters to export topic, empty
   search message, shortcuts link, zero failed network requests); item-test
@@ -2091,3 +2092,42 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   harnessExcluded true); added to CI boot/visual jobs; screenshots
   `stage54-gametest-1280x800.png`, `stage54-gametest-1024x640.png` in
   `screenshots/visual-report.json`.
+
+## Stage 55 — Crash log analyzer
+
+- `fixtures/crash/` original CC0 golden logs (`missing_dependency`,
+  `java_version`, `out_of_memory`, `mod_init`, `missing_asset`, `map_color`
+  with synthetic `/home/amin/...` path + `sk-...`/`ghp_...` secrets) +
+  provenance note; `crash_project()` fixture (slice with invalid block
+  map color so validation offers a real safe fix).
+- `crash.rs`: `CrashAnalysis` / `CrashDiagnosis` Persian classifier for
+  missing dependency, unsupported Java version, OOM/heap, missing
+  texture/model asset, mixin incompatibility, mod initializer exception,
+  block data/mapColor error, malformed JSON and unknown fallback; each
+  diagnosis has human Persian explanation + actionable guidance steps;
+  referenced project node ids (`firecraft:ember_block` etc) are matched and
+  validation-backed `ValidationFix` commands become `safeFix` only when
+  safe/undoable (no auto-delete/Destructive fixes); golden tests assert
+  missing_dependency/java_version/OOM/missing_asset have zero safe fixes,
+  map_color has exactly one `SetBlockField`-family fix that fixes + undo
+  restores; sanitized bundle builder redacts credential lines
+  (`<REDACTED>`) and absolute user paths (`<PATH>`) with counts, leaving
+  zero secrets/paths in preview/export; 512 KiB cap and empty-log Persian
+  rejects.
+- Bridge `POST /api/crash/analyze`, `POST /api/crash/export` (writes
+  `crash-report.txt`, never uploads anything); devserver `--crash-demo`
+  preloads map_color analysis; `Snapshot.crashAnalysis`.
+- `CrashPanel.svelte` screen «تحلیل کرش و گزارش مشکل»: real file input
+  (`.log/.txt/.crash`) + filename + paste textarea + analyze button,
+  diagnosis cards with severity/title/explanation/guidance/matched IR node,
+  safe-fix button only when present (runs Command Bus transaction, undoable)
+  + message, sanitized preview `<pre>` + redaction/path/safe-fix count
+  pills, export problem-report bundle button/path.
+- `scripts/crash-test.mjs` (`screenshots/crash-metrics.json` ok:true:
+  fixture seed map_color analysis with bundle `<REDACTED>`/`<PATH>` and no
+  `/home/amin`/`sk-secret`/`ghp_`; all 6 golden logs classified correctly
+  with exact safe-fix expectations; unknown fallback; empty/oversized
+  rejects; safe fix apply→stone/undo→weirdcolor; exported bundle file clean;
+  UI preload/file-upload analyze/OOM diagnosis/safe-fix/undo/bundle preview)
+  added to CI visual job; screenshots `stage55-crash-1280x800.png`,
+  `stage55-crash-1024x640.png` in `screenshots/visual-report.json`.

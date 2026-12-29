@@ -1,0 +1,5 @@
+[12:00:04] [main/ERROR]: Exception in thread "main" java.lang.RuntimeException: Error loading mod firecraft
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:190)
+Caused by: java.lang.NullPointerException: Cannot invoke "java.lang.String.length()" because "name" is null
+	at com.blockia.firecraft.custom.EmberHelper.init(EmberHelper.java:12)
+	at com.blockia.firecraft.FirecraftMod.onInitialize(FirecraftMod.java:18)

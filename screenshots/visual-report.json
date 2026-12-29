@@ -2643,5 +2643,41 @@
       "screen": "تست‌های درون‌دنیایی (GameTest)"
     },
     "pass": true
+  },
+  {
+    "name": "stage55-crash-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "ltr": false,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تحلیل کرش و گزارش مشکل"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage55-crash-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "ltr": false,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "تحلیل کرش و گزارش مشکل"
+    },
+    "pass": true
   }
 ]

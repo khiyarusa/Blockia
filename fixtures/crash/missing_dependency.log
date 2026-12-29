@@ -1,0 +1,3 @@
+[12:00:01] [main/ERROR]: net.fabricmc.loader.impl.FormattedException: Mod 'firecraft' (firecraft) 1.0.0 requires mod 'fabric-api' which is missing
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:190)
+Caused by: net.fabricmc.loader.impl.discovery.ModResolutionException: Mod 'firecraft' requires mod 'fabric-api' (>=0.170.1+26.4.1)

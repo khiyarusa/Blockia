@@ -2754,3 +2754,13 @@ pub fn gametest_project() -> ModProject {
         .insert(loot.uuid.clone(), Node::LootTable(loot));
     project
 }
+
+/// Stage 55 fixture: golden slice with one invalid block map color so crash
+/// analyzer has a real safe validation fix to offer and undo.
+pub fn crash_project() -> ModProject {
+    let mut project = slice_project();
+    if let Some(Node::Block(block)) = project.nodes.get_mut(&fixed_block_uuid()) {
+        block.map_color = "weirdcolor".to_string();
+    }
+    project
+}

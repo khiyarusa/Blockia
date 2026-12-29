@@ -1,0 +1,2 @@
+[12:00:06] [Render thread/ERROR]: Unable to load model: firecraft:block/ember_block
+Missing texture firecraft:block/ember_crystal referenced by model firecraft:block/ember_block

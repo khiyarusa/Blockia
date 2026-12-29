@@ -35,6 +35,10 @@ import type { TemplateApplyRequest } from './generated/TemplateApplyRequest';
 import type { TemplateApplyResponse } from './generated/TemplateApplyResponse';
 import type { PerfReportResponse } from './generated/PerfReportResponse';
 import type { GameTestReportResponse } from './generated/GameTestReportResponse';
+import type { CrashAnalyzeRequest } from './generated/CrashAnalyzeRequest';
+import type { CrashResponse } from './generated/CrashResponse';
+import type { CrashBundleExportRequest } from './generated/CrashBundleExportRequest';
+import type { CrashBundleExportResponse } from './generated/CrashBundleExportResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
@@ -115,6 +119,8 @@ export const api = {
   templateApply: (req: TemplateApplyRequest) => request<TemplateApplyResponse>('POST', '/templates/apply', req),
   perfReport: () => request<PerfReportResponse>('GET', '/perf/report'),
   gametestReport: () => request<GameTestReportResponse>('GET', '/gametest/report'),
+  crashAnalyze: (req: CrashAnalyzeRequest) => request<CrashResponse>('POST', '/crash/analyze', req),
+  crashExportBundle: (req: CrashBundleExportRequest) => request<CrashBundleExportResponse>('POST', '/crash/export', req),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),

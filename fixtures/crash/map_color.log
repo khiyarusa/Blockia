@@ -1,0 +1,4 @@
+[12:00:05] [Server thread/ERROR]: Failed to validate block firecraft:ember_block
+Unknown mapColor 'weirdcolor' for firecraft:ember_block
+log path: /home/amin/.minecraft/logs/latest.log
+debug api_key=sk-secret-1234567890abcdef token=ghp_abcdefghijklmnopqrstuvwxyz
