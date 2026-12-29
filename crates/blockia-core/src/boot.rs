@@ -2513,25 +2513,71 @@ pub fn run_boot_test(
                 .find(|p| p.profession_kind == crate::ir::ProfessionKind::Villager)
             {
                 let tag = "blockia_profession_villager";
-                let summon = send_command(
-                    &mut stdin,
-                    &rx,
-                    &mut log_lines,
-                    &format!(
-                        "summon villager 6 100 10 {{PersistenceRequired:1b,Tags:[\"{tag}\"],VillagerData:{{type:\"minecraft:plains\",profession:\"{}\",level:1}},Xp:0b}}",
-                        prof.id
-                    ),
-                    Duration::from_secs(30),
-                )
-                .unwrap_or_default();
-                let data = send_command(
-                    &mut stdin,
-                    &rx,
-                    &mut log_lines,
-                    &format!("data get entity @e[tag={tag},limit=1] VillagerData.profession"),
-                    Duration::from_secs(30),
-                )
-                .unwrap_or_default();
+                let mut summon = String::new();
+                let mut data = String::new();
+                for attempt in 0..6u32 {
+                    summon = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!(
+                            "summon villager 2 101 10 {{NoGravity:1b,PersistenceRequired:1b,Tags:[\"{tag}\"],VillagerData:{{type:\"minecraft:plains\",profession:\"{}\",level:1}},VillagerDataFinalized:1b,Xp:0}}",
+                            prof.id
+                        ),
+                        Duration::from_secs(30),
+                    )
+                    .unwrap_or_default();
+                    if !summon.contains("Summoned") {
+                        thread::sleep(Duration::from_millis(400));
+                        continue;
+                    }
+                    let mut exists = String::new();
+                    for _ in 0..8u32 {
+                        exists = send_command(
+                            &mut stdin,
+                            &rx,
+                            &mut log_lines,
+                            &format!("execute if entity @e[tag={tag},limit=1]"),
+                            Duration::from_secs(30),
+                        )
+                        .unwrap_or_default();
+                        if exists.contains("Test passed") {
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(250));
+                    }
+                    if exists.contains("Test passed") {
+                        for _ in 0..8u32 {
+                            data = send_command(
+                                &mut stdin,
+                                &rx,
+                                &mut log_lines,
+                                &format!(
+                                    "data get entity @e[tag={tag},limit=1] VillagerData.profession"
+                                ),
+                                Duration::from_secs(30),
+                            )
+                            .unwrap_or_default();
+                            if data.contains(&prof.id) {
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(250));
+                        }
+                    }
+                    if summon.contains("Summoned") && data.contains(&prof.id) {
+                        break;
+                    }
+                    let _ = send_command(
+                        &mut stdin,
+                        &rx,
+                        &mut log_lines,
+                        &format!("kill @e[tag={tag}]"),
+                        Duration::from_secs(30),
+                    );
+                    if attempt < 5 {
+                        thread::sleep(Duration::from_millis(500));
+                    }
+                }
                 let _ = send_command(
                     &mut stdin,
                     &rx,
