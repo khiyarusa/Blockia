@@ -349,3 +349,12 @@ jobs:
           path: |
             screenshots/visual-report.json
             screenshots/*.png
+      - name: Upload onboarding boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: onboarding-boot-log
+          path: |
+            boot-logs/stage53-tutorial-boot.json
+            boot-logs/stage53-tutorial-boot.log
+            screenshots/onboarding-metrics.json

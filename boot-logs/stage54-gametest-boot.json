@@ -1,0 +1,25 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "mobsOk": true,
+  "machinesOk": true,
+  "componentsOk": true,
+  "cleanShutdown": true,
+  "durationMs": 38985,
+  "gameTestsTotal": 4,
+  "gameTestsPassed": 4,
+  "gameTestsFailed": 0,
+  "testKinds": [
+    "block",
+    "machine",
+    "mob",
+    "loot_table"
+  ],
+  "harnessExcluded": true,
+  "jarNoHarness": true,
+  "jarPath": "/tmp/blockia-gametest-boot-export/build/libs/firecraft-1.0.0.jar",
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۲ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد."
+}
