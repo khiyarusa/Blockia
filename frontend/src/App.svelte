@@ -46,6 +46,7 @@
   import HelpPanel from './components/HelpPanel.svelte';
   import GametestPanel from './components/GametestPanel.svelte';
   import CrashPanel from './components/CrashPanel.svelte';
+  import PlaytestPanel from './components/PlaytestPanel.svelte';
   import CropPanel from './components/CropPanel.svelte';
   import FluidPanel from './components/FluidPanel.svelte';
   import CommandPanel from './components/CommandPanel.svelte';
@@ -86,6 +87,7 @@
     { id: 'perf', icon: 'speed', label: 'کارایی و لینت' },
     { id: 'gametests', icon: 'gametest', label: 'تست درون‌دنیایی' },
     { id: 'crash', icon: 'crash', label: 'تحلیل کرش' },
+    { id: 'playtest', icon: 'export', label: 'تست کلاینت' },
     { id: 'crops', icon: 'crop', label: 'گیاه‌ها و کشاورزی' },
     { id: 'fluids', icon: 'fluid', label: 'مایع‌ها' },
     { id: 'commands', icon: 'command', label: 'دستورها' },
@@ -133,6 +135,7 @@
     help: { title: 'راهنمای داخل برنامه', icon: 'info' },
     gametests: { title: 'تست‌های درون‌دنیایی (GameTest)', icon: 'gametest' },
     crash: { title: 'تحلیل کرش و گزارش مشکل', icon: 'crash' },
+    playtest: { title: 'تست کلاینت و دنیای جدا', icon: 'export' },
     crops: { title: 'گیاه‌ها، مراحل رشد و برداشت', icon: 'crop' },
     fluids: { title: 'مایع‌ها، انیمیشن و سطل', icon: 'fluid' },
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
@@ -190,6 +193,7 @@
     { label: 'راهنمای آفلاین', hint: 'همهٔ راهنماها بدون اینترنت', icon: 'info', run: () => app.open('help') },
     { label: 'تست درون‌دنیایی', hint: 'تست‌های GameTest برای بلوک، موجود، ماشین و لوت', icon: 'gametest', run: () => app.open('gametests') },
     { label: 'تحلیل کرش', hint: 'خواندن crash-report و latest.log با توضیح فارسی و گزارش پاک‌شده', icon: 'crash', run: () => app.open('crash') },
+    { label: 'تست کلاینت', hint: 'بررسی مدل‌ها و بافت‌های کلاینت توی jar و دنیای تست جدا', icon: 'export', run: () => app.open('playtest') },
     { label: 'گیاه‌ها', hint: 'گیاه با مراحل رشد، کود استخوانی و جایزهٔ هر مرحله', icon: 'crop', run: () => app.open('crops') },
     { label: 'مایع‌ها', hint: 'مایع با بافت متحرک، ویسکوزیته، سطل و بلوک مایع', icon: 'fluid', run: () => app.open('fluids') },
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
@@ -526,7 +530,7 @@
     {#each rail as item (item.id)}
       <button
         class="rail-btn"
-        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'shortcuts' || app.screen === 'tutorial' || app.screen === 'help' || app.screen === 'gametests' || app.screen === 'crash' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
+        class:active={app.screen === item.id || (item.id === 'objects' && (app.screen === 'item' || app.screen === 'armor' || app.screen === 'model' || app.screen === 'loot' || app.screen === 'tags' || app.screen === 'language' || app.screen === 'tabs' || app.screen === 'mobs' || app.screen === 'biomes' || app.screen === 'features' || app.screen === 'structures' || app.screen === 'enchantments' || app.screen === 'effects' || app.screen === 'particles' || app.screen === 'sounds' || app.screen === 'guis' || app.screen === 'machines' || app.screen === 'loaders' || app.screen === 'migration' || app.screen === 'publish' || app.screen === 'share' || app.screen === 'perf' || app.screen === 'shortcuts' || app.screen === 'tutorial' || app.screen === 'help' || app.screen === 'gametests' || app.screen === 'crash' || app.screen === 'playtest' || app.screen === 'crops' || app.screen === 'fluids' || app.screen === 'commands' || app.screen === 'block'))}
         onclick={() => app.open(item.id)}
         aria-label={t(item.label)}
         aria-current={app.screen === item.id ? 'page' : undefined}
@@ -748,6 +752,8 @@
             <GametestPanel />
           {:else if app.screen === 'crash'}
             <CrashPanel />
+          {:else if app.screen === 'playtest'}
+            <PlaytestPanel />
           {:else if app.screen === 'crops'}
             <CropPanel />
           {:else if app.screen === 'fluids'}

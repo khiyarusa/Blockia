@@ -357,6 +357,12 @@ pub struct Snapshot {
     /// Stage 55 last crash/log analysis (sanitized bundle preview).
     #[serde(default)]
     pub crash_analysis: Option<crate::crash::CrashAnalysis>,
+    /// Stage 56 client playtest preflight report and isolated world evidence.
+    #[serde(default)]
+    pub playtest: Option<crate::playtest::PlaytestReport>,
+    /// Stage 56 contextual note about next playtest step.
+    #[serde(default)]
+    pub playtest_note_fa: String,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,

@@ -1,0 +1,15 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "cleanShutdown": true,
+  "durationMs": 22131,
+  "jarPath": "/tmp/blockia-onboarding-tutorial/export/build/libs/firecraft-1.0.0.jar",
+  "elapsedMs": 65479,
+  "budgetMs": 240000,
+  "tutorialStepsDone": 5,
+  "wizardOk": true,
+  "tutorialBuildOk": true
+}

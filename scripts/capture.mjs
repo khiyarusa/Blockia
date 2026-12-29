@@ -1726,6 +1726,32 @@ const scenarios = [
       const el = document.querySelector('[data-testid="crash-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage56-playtest-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'playtest',
+    select: 'firecraft:ember_block',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="playtest-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage56-playtest-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'playtest',
+    select: 'firecraft:ember_block',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="playtest-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 

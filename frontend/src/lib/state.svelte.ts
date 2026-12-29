@@ -37,6 +37,7 @@ export type ScreenName =
   | 'help'
   | 'gametests'
   | 'crash'
+  | 'playtest'
   | 'crops'
   | 'fluids'
   | 'commands'
@@ -144,6 +145,7 @@ class AppStore {
           'help',
           'gametests',
           'crash',
+          'playtest',
           'crops',
           'fluids',
           'commands',

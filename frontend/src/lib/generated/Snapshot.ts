@@ -6,6 +6,7 @@ import type { BusError } from "./BusError";
 import type { CommandPreview } from "./CommandPreview";
 import type { ConfigPreview } from "./ConfigPreview";
 import type { CrashAnalysis } from "./CrashAnalysis";
+import type { PlaytestReport } from "./PlaytestReport";
 import type { CropPreview } from "./CropPreview";
 import type { DimensionPreview } from "./DimensionPreview";
 import type { DirectJavaPreview } from "./DirectJavaPreview";
@@ -51,7 +52,7 @@ share: ShareView,
 /**
  * Stage 55 last crash/log analysis (sanitized bundle preview).
  */
-crashAnalysis: CrashAnalysis | null, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
+crashAnalysis: CrashAnalysis | null, playtest: PlaytestReport | null, playtestNoteFa: string, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
 /**
  * UI navigation hint set by the Rust agent tools (open_screen/focus).
  */

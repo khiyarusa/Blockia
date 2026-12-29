@@ -38,6 +38,7 @@ pub struct Bridge {
     pub(crate) share_last_format: Option<String>,
     pub(crate) share_last_message: String,
     pub(crate) crash_analysis: Option<crate::crash::CrashAnalysis>,
+    pub(crate) playtest_report: Option<crate::playtest::PlaytestReport>,
 }
 
 impl Bridge {
@@ -232,6 +233,7 @@ impl Bridge {
             share_last_format: None,
             share_last_message: String::new(),
             crash_analysis: None,
+            playtest_report: None,
         }
     }
 
@@ -757,6 +759,51 @@ impl Bridge {
         }
     }
 
+    pub(crate) fn handle_playtest_run(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::playtest::PlaytestRequest = serde_json::from_str(body).unwrap_or_default();
+        let dir = req
+            .dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| crate::playtest::isolated_dir_for(&self.project_dir));
+        let jar = req
+            .jar_path
+            .as_ref()
+            .map(PathBuf::from)
+            .or_else(|| self.export.jar_path.as_ref().map(PathBuf::from))
+            .unwrap_or_else(|| dir.join("missing.jar"));
+        let result = crate::playtest::run_preflight(self.bus.project(), &dir, &jar);
+        let (ok, message_fa) = match result {
+            Ok(report) => {
+                let ok = report.state == "passed";
+                let msg = report.summary_fa.clone();
+                self.playtest_report = Some(report);
+                (ok, msg)
+            }
+            Err(msg) => {
+                self.playtest_report = Some(crate::playtest::PlaytestReport {
+                    state: "failed".to_string(),
+                    mode: "dev-server-asset-preflight".to_string(),
+                    summary_fa: msg.clone(),
+                    ..Default::default()
+                });
+                (false, msg)
+            }
+        };
+        let snapshot = self.snapshot();
+        let report = self.playtest_report.clone().unwrap_or_default();
+        (
+            200,
+            serde_json::to_value(crate::playtest::PlaytestResponse {
+                ok,
+                message_fa,
+                report,
+                snapshot,
+            })
+            .unwrap(),
+        )
+    }
+
     pub(crate) fn handle_migration_apply(&mut self, body: &str) -> (u16, serde_json::Value) {
         let req: crate::api::MigrationApplyRequest = serde_json::from_str(body).unwrap_or_default();
         let plan = crate::migration::plan_migration(self.bus.project());
@@ -1245,6 +1292,9 @@ impl Bridge {
             migration_plan: crate::migration::plan_migration(self.bus.project()),
             publish: self.publish_view_now(),
             crash_analysis: self.crash_analysis.clone(),
+            playtest: crate::playtest::build_view(self.playtest_report.clone(), &self.boot).0,
+            playtest_note_fa: crate::playtest::build_view(self.playtest_report.clone(), &self.boot)
+                .1,
             share: crate::share::build_view(
                 self.bus.project(),
                 self.share_last_path.clone(),
@@ -1656,6 +1706,7 @@ impl Bridge {
             ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
             ("POST", "/api/crash/analyze") => self.handle_crash_analyze(body),
             ("POST", "/api/crash/export") => self.handle_crash_export_bundle(body),
+            ("POST", "/api/playtest/run") => self.handle_playtest_run(body),
             ("GET", "/api/gametest/report") => {
                 let report = crate::gametest::evaluate(self.bus.project(), &self.boot);
                 let message_fa = report.summary_fa.clone();

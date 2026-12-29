@@ -2131,3 +2131,23 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   UI preload/file-upload analyze/OOM diagnosis/safe-fix/undo/bundle preview)
   added to CI visual job; screenshots `stage55-crash-1280x800.png`,
   `stage55-crash-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 56 — Client playtest orchestration
+
+- `crates/blockia-core/src/playtest.rs`: isolated test world under the temp
+  project directory (`saves/blockia-playtest-world` + `.blockia-isolated-playtest`
+  marker, `mods/` copy of the exported jar, `options.txt`), never touching the
+  user's real Minecraft saves. `run_preflight` opens the real exported jar,
+  asserts `fabric.mod.json`, client entrypoint, all expected models/textures
+  from `codegen::project_files`, fa/en lang files, GameTest harness exclusion,
+  and counts missing-model/texture log lines as failures.
+- `PlaytestReport`/`PlaytestCheck` on Snapshot plus `POST /api/playtest/run`
+  (`PlaytestRequest`/`PlaytestResponse`), Persian summaries and exact checks.
+- `PlaytestPanel.svelte` screen «تست کلاینت و دنیای جدا» with run button,
+  checklist rows, isolated world path, missing asset counts and honest note
+  that CI uses dev-server asset preflight while full graphics client launch is
+  local with the user's own Minecraft install.
+- `scripts/playtest-test.mjs` in boot-test job exports/boots the golden jar
+  and asserts report state passed, asset checks ok, isolated world outside
+  user saves, missing jar rejected, missing models/textures = failure;
+  screenshots `stage56-playtest-1280x800.png` / `1024x640.png`.

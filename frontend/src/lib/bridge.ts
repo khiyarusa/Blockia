@@ -37,6 +37,8 @@ import type { PerfReportResponse } from './generated/PerfReportResponse';
 import type { GameTestReportResponse } from './generated/GameTestReportResponse';
 import type { CrashAnalyzeRequest } from './generated/CrashAnalyzeRequest';
 import type { CrashResponse } from './generated/CrashResponse';
+import type { PlaytestRequest } from './generated/PlaytestRequest';
+import type { PlaytestResponse } from './generated/PlaytestResponse';
 import type { CrashBundleExportRequest } from './generated/CrashBundleExportRequest';
 import type { CrashBundleExportResponse } from './generated/CrashBundleExportResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
@@ -121,6 +123,7 @@ export const api = {
   gametestReport: () => request<GameTestReportResponse>('GET', '/gametest/report'),
   crashAnalyze: (req: CrashAnalyzeRequest) => request<CrashResponse>('POST', '/crash/analyze', req),
   crashExportBundle: (req: CrashBundleExportRequest) => request<CrashBundleExportResponse>('POST', '/crash/export', req),
+  playtestRun: (req: PlaytestRequest) => request<PlaytestResponse>('POST', '/playtest/run', req),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),
