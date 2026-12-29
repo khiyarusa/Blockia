@@ -4324,6 +4324,229 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::ImportDatapack { plan } => {
+            let mod_id = project.meta.mod_id.clone();
+            let map_id = |raw: &str| -> String {
+                let t = raw.trim();
+                if let Some((ns, path)) = t.split_once(':') {
+                    if ns == mod_id || ns == "minecraft" {
+                        t.to_string()
+                    } else {
+                        format!("{mod_id}:{path}")
+                    }
+                } else {
+                    format!("{mod_id}:{t}")
+                }
+            };
+            let mut id_to_uuid: std::collections::BTreeMap<String, String> =
+                std::collections::BTreeMap::new();
+            for node in project.nodes.values() {
+                match node {
+                    Node::Item(i) => {
+                        id_to_uuid.insert(i.id.clone(), i.uuid.clone());
+                    }
+                    Node::Block(b) => {
+                        id_to_uuid.insert(b.id.clone(), b.uuid.clone());
+                    }
+                    _ => {}
+                }
+            }
+            let mut created: Vec<String> = Vec::new();
+            for item in &plan.items {
+                let id = map_id(&item.id);
+                validate_registry_id(&id).map_err(|e| {
+                    BusError::requires(
+                        format!("شناسهٔ آیتم واردشده «{id}» درست نیست."),
+                        Some("plan"),
+                        format!("invalid imported item id: {e}"),
+                    )
+                })?;
+                if id_to_uuid.contains_key(&id) {
+                    continue;
+                }
+                let uuid = create_uuid();
+                let node = crate::ir::ItemNode {
+                    uuid: uuid.clone(),
+                    id: id.clone(),
+                    name_fa: if item.name_fa.trim().is_empty() {
+                        item.name_en.clone()
+                    } else {
+                        item.name_fa.clone()
+                    },
+                    name_en: if item.name_en.trim().is_empty() {
+                        item.name_fa.clone()
+                    } else {
+                        item.name_en.clone()
+                    },
+                    max_stack: 64,
+                    rarity: crate::ir::Rarity::Common,
+                    glint: false,
+                    fire_resistant: false,
+                    lore: Vec::new(),
+                    tooltip_color: None,
+                    texture_ref: None,
+                    model_ref: None,
+                    creative_tab: mod_id.clone(),
+                };
+                project.nodes.insert(uuid.clone(), Node::Item(node));
+                id_to_uuid.insert(id, uuid.clone());
+                created.push(uuid);
+            }
+            for r in &plan.recipes {
+                let id = map_id(&r.id);
+                validate_registry_id(&id).map_err(|e| {
+                    BusError::requires(
+                        format!("شناسهٔ دستور ساخت واردشده «{id}» درست نیست."),
+                        Some("plan"),
+                        format!("invalid imported recipe id: {e}"),
+                    )
+                })?;
+                if r.id.is_empty() {
+                    continue;
+                }
+                let result_id = map_id(&r.result);
+                let result_uuid = match id_to_uuid.get(&result_id) {
+                    Some(u) => u.clone(),
+                    None => {
+                        return Err(BusError::requires(
+                            format!("نتیجهٔ دستور ساخت واردشده «{result_id}» توی نقشهٔ ورود نبود."),
+                            Some("plan"),
+                            format!("missing imported result {result_id}"),
+                        ));
+                    }
+                };
+                let recipe_uuid = create_uuid();
+                let mut grid: Vec<Option<String>> = vec![None; 9];
+                for (i, cell) in r.cells.iter().take(9).enumerate() {
+                    if let Some(item_id) = cell {
+                        let mapped = map_id(item_id);
+                        let Some(u) = id_to_uuid.get(&mapped) else {
+                            return Err(BusError::requires(
+                                format!("مادهٔ دستور ساخت واردشده «{mapped}» پیدا نشد."),
+                                Some("plan"),
+                                format!("missing imported ingredient {mapped}"),
+                            ));
+                        };
+                        grid[i] = Some(u.clone());
+                    }
+                }
+                let node = crate::ir::RecipeNode {
+                    uuid: recipe_uuid.clone(),
+                    id,
+                    recipe_type: r.recipe_type,
+                    grid,
+                    result: Some(result_uuid),
+                    result_count: r.result_count.max(1),
+                    group: None,
+                };
+                project
+                    .nodes
+                    .insert(recipe_uuid.clone(), Node::Recipe(node));
+                created.push(recipe_uuid);
+            }
+            for t in &plan.tags {
+                let id = map_id(&t.id);
+                validate_registry_id(&id).map_err(|e| {
+                    BusError::requires(
+                        format!("شناسهٔ تگ واردشده «{id}» درست نیست."),
+                        Some("plan"),
+                        format!("invalid imported tag id: {e}"),
+                    )
+                })?;
+                let mut members: Vec<String> = t.members.iter().map(|m| map_id(m)).collect();
+                members.sort();
+                members.dedup();
+                let duplicate = project.nodes.values().any(|n| match n {
+                    Node::TagSet(existing) => existing.id == id && existing.registry == t.registry,
+                    _ => false,
+                });
+                if duplicate {
+                    return Err(BusError::requires(
+                        format!("تگ «{id}» از قبل توی پروژه هست؛ اول اون رو عوض کن یا حذف کن."),
+                        Some("plan"),
+                        format!("duplicate imported tag {id}"),
+                    ));
+                }
+                let uuid = create_uuid();
+                let node = crate::ir::TagSetNode {
+                    uuid: uuid.clone(),
+                    id,
+                    registry: t.registry,
+                    members,
+                    replace: t.replace,
+                };
+                project.nodes.insert(uuid.clone(), Node::TagSet(node));
+                created.push(uuid);
+            }
+            let mut old_lang: Vec<crate::ir::LangEntryNode> = Vec::new();
+            for l in &plan.lang {
+                if l.key.trim().is_empty() || (l.fa.trim().is_empty() && l.en.trim().is_empty()) {
+                    continue;
+                }
+                let existing = project.nodes.values().find_map(|n| match n {
+                    Node::LangEntry(x) if x.key == l.key => Some(x.clone()),
+                    _ => None,
+                });
+                if let Some(old) = existing {
+                    if !old_lang.iter().any(|x| x.uuid == old.uuid) {
+                        old_lang.push(old.clone());
+                    }
+                    let mut updated = old.clone();
+                    if !l.fa.trim().is_empty() {
+                        updated.fa = l.fa.clone();
+                    }
+                    if !l.en.trim().is_empty() {
+                        updated.en = l.en.clone();
+                    }
+                    project
+                        .nodes
+                        .insert(old.uuid.clone(), Node::LangEntry(updated));
+                } else {
+                    let uuid = create_uuid();
+                    project.nodes.insert(
+                        uuid.clone(),
+                        Node::LangEntry(crate::ir::LangEntryNode {
+                            uuid: uuid.clone(),
+                            key: l.key.clone(),
+                            fa: l.fa.clone(),
+                            en: l.en.clone(),
+                        }),
+                    );
+                    created.push(uuid);
+                }
+            }
+            let label_fa = format!("ورود آرشیو «{}» انجام شد", plan.file_name);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreImportState {
+                    created_uuids: created,
+                    old_lang,
+                    plan: plan.clone(),
+                },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreImportState {
+            created_uuids,
+            old_lang,
+            plan,
+        } => {
+            for uuid in created_uuids {
+                project.nodes.remove(&uuid);
+            }
+            for old in old_lang {
+                project
+                    .nodes
+                    .insert(old.uuid.clone(), Node::LangEntry(old.clone()));
+            }
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::ImportDatapack { plan: plan.clone() },
+                label_fa: "ورود آرشیو برگشت".to_string(),
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::CreateCreativeTab {
             id,
             name_fa,

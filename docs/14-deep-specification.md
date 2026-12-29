@@ -1573,3 +1573,38 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   `boot-logs/stage41-agent-loop-boot.json`/`.log`); screenshots
   `stage41-agent-loop-1280x800.png`, `stage41-agent-loop-1024x640.png` in
   `screenshots/visual-report.json`.
+
+
+## Stage 42 — import existing mod/datapack
+
+- `import.rs` zip analyzer reads user jar/datapack/resourcepack as inert data
+  with caps (8 MiB archive, 2 MiB per entry, 16 MiB total uncompressed, 512
+  entries) and rejects zip-slip (`..`), absolute paths, backslashes/NUL,
+  oversized entries and zip bombs with Persian security messages; never
+  executes Java and never copies `assets/minecraft/` or `data/minecraft/`
+  paths. Maps `data/<ns>/recipe/*.json` shaped/shapeless recipes with custom
+  items, `data/<ns>/tags/<registry>/*.json` block/item/entity tags and
+  `assets/<ns>/lang/*.json` fa/en entries into an `ImportPlan` (items,
+  recipes with 3x3 item-id cells, tags, lang, unmapped list, provenance,
+  summary); unsupported recipe kinds, vanilla ingredients, Java files,
+  Mojang-namespace assets and other unmapped files are listed honestly with
+  Persian reasons, never silently dropped.
+- `Command::ImportDatapack { plan: ImportPlan }` with requires/ensures and
+  inverse `RestoreImportState { createdUuids, oldLang, plan }` creates
+  editable IR items/recipes/tags/lang through the shared Command Bus
+  (agent/user history, single undo/redo, namespace mapping into project mod
+  id, lang override restore); `Snapshot.importReport` and
+  `POST /api/import/analyze` (`ImportAnalyzeRequest` fileName/dataBase64,
+  `ImportAnalyzeResponse` report/snapshot); `--import-demo` loads the
+  committed original CC0 `fixtures/sample-datapack.zip`; malicious fixtures
+  `fixtures/malicious-slip.zip` and `malicious-abs.zip` (provenance recorded
+  in `fixtures/PROVENANCE.md`).
+- `ImportPanel.svelte` screen «ورود آرشیو» (file picker, sandbox/security
+  human copy, report cards with mapped item/recipe/tag/lang rows, provenance
+  card, unmapped list showing Java + Mojang guard reasons, apply button via
+  `ImportDatapack` command and undo); `scripts/import-test.mjs`
+  (`screenshots/import-metrics.json` ok:true: golden datapack analysis +
+  editable apply + undo, malicious zip-slip/abs rejected in Persian, Java
+  reported, Mojang asset blocked, provenance, UI report/unmapped text);
+  screenshots `stage42-import-1280x800.png`, `stage42-import-1024x640.png`
+  in `screenshots/visual-report.json`.

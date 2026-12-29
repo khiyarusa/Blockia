@@ -25,6 +25,7 @@ pub struct Bridge {
     pub(crate) agent_keyring: std::sync::Arc<dyn crate::agent::AgentKeyring>,
     pub(crate) agent_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(crate) agent_base_url: String,
+    pub(crate) import_report: Option<crate::import::ImportReport>,
 }
 
 impl Bridge {
@@ -129,6 +130,11 @@ impl Bridge {
     pub fn new_fix_loop_demo() -> Self {
         Self::with_project(crate::fixture::fix_loop_project())
     }
+    pub fn new_import_demo() -> Self {
+        let mut bridge = Self::with_project(crate::fixture::slice_project());
+        bridge.load_sample_import();
+        bridge
+    }
 
     fn with_project(project: crate::ir::ModProject) -> Self {
         let project_dir = std::env::temp_dir().join("blockia-slice-project");
@@ -151,6 +157,7 @@ impl Bridge {
             agent_keyring: keyring,
             agent_stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             agent_base_url: "https://api.openai.com/v1/chat/completions".to_string(),
+            import_report: None,
         }
     }
 
@@ -615,8 +622,76 @@ impl Bridge {
             dimension_preview,
             config_preview,
             direct_java_preview,
+            import_report: self.import_report.clone(),
             last_error: self.last_error.clone(),
         }
+    }
+
+    pub fn load_sample_import(&mut self) {
+        let bytes = include_bytes!("../../../fixtures/sample-datapack.zip");
+        let report = crate::import::analyze_zip("sample-datapack.zip", bytes);
+        self.import_report = Some(report);
+    }
+
+    fn handle_import_analyze(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: ImportAnalyzeRequest = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = format!("درخواست ورود آرشیو خراب بود: {e}");
+                let report = crate::import::ImportReport {
+                    ok: false,
+                    message_fa: msg.clone(),
+                    plan: None,
+                };
+                self.import_report = Some(report.clone());
+                return (
+                    400,
+                    serde_json::to_value(ImportAnalyzeResponse {
+                        ok: false,
+                        message_fa: msg,
+                        report,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                );
+            }
+        };
+        let bytes = match crate::sound::decode_base64(&req.data_base64) {
+            Ok(b) => b,
+            Err(_) => {
+                let msg = "داده‌های فایل درست نبود (base64 خراب).".to_string();
+                let report = crate::import::ImportReport {
+                    ok: false,
+                    message_fa: msg.clone(),
+                    plan: None,
+                };
+                self.import_report = Some(report.clone());
+                return (
+                    200,
+                    serde_json::to_value(ImportAnalyzeResponse {
+                        ok: false,
+                        message_fa: msg,
+                        report,
+                        snapshot: self.snapshot(),
+                    })
+                    .unwrap(),
+                );
+            }
+        };
+        let report = crate::import::analyze_zip(&req.file_name, &bytes);
+        let ok = report.ok;
+        let msg = report.message_fa.clone();
+        self.import_report = Some(report.clone());
+        (
+            200,
+            serde_json::to_value(ImportAnalyzeResponse {
+                ok,
+                message_fa: msg,
+                report,
+                snapshot: self.snapshot(),
+            })
+            .unwrap(),
+        )
     }
 
     pub fn handle(&mut self, method: &str, path: &str, body: &str) -> (u16, String) {
@@ -819,6 +894,7 @@ impl Bridge {
                 }
                 Err(e) => (400, json!({"error": e.to_string()})),
             },
+            ("POST", "/api/import/analyze") => self.handle_import_analyze(body),
             ("GET", "/api/export/preview") => {
                 let preview = self.export_preview();
                 (200, serde_json::to_value(preview).unwrap())

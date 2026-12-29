@@ -1326,6 +1326,30 @@ const scenarios = [
       const el = document.querySelector('[data-testid="agent-fix-loop"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage42-import-1280x800',
+    width: 1280,
+    height: 800,
+    import: true,
+    screen: 'imports',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="import-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage42-import-1024x640',
+    width: 1024,
+    height: 640,
+    import: true,
+    screen: 'imports',
+    actions: [{ wait: 400 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="import-section"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 
@@ -1357,6 +1381,7 @@ async function startServer(mode, port) {
   if (mode === 'command') args.push('--command-demo');
   if (mode === 'advancement') args.push('--advancement-demo');
   if (mode === 'dimension') args.push('--dimension-demo');
+  if (mode === 'import') args.push('--import-demo');
   if (mode === 'config') args.push('--config-demo');
   if (mode === 'java') args.push('--java-demo');
   const proc = spawn(resolve(root, 'target/debug/blockia-devserver'), args, {

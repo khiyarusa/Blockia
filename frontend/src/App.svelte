@@ -38,6 +38,7 @@
   import CommandPanel from './components/CommandPanel.svelte';
   import AdvancementPanel from './components/AdvancementPanel.svelte';
   import DimensionPanel from './components/DimensionPanel.svelte';
+  import ImportPanel from './components/ImportPanel.svelte';
   import ConfigPanel from './components/ConfigPanel.svelte';
   import DirectJavaPanel from './components/DirectJavaPanel.svelte';
   import { app, registryId, type ScreenName } from './lib/state.svelte';
@@ -66,6 +67,7 @@
     { id: 'commands', icon: 'command', label: 'دستورها' },
     { id: 'advancements', icon: 'advancement', label: 'دستاوردها' },
     { id: 'dimensions', icon: 'dimension', label: 'بعدها' },
+    { id: 'imports', icon: 'import', label: 'ورود آرشیو' },
     { id: 'config', icon: 'config', label: 'تنظیمات' },
     { id: 'java', icon: 'java', label: 'جاوا' },
     { id: 'validation', icon: 'shield', label: 'بررسی پروژه' },
@@ -99,6 +101,7 @@
     commands: { title: 'دستورها، آرگومان‌ها و تکمیل خودکار', icon: 'command' },
     advancements: { title: 'دستاوردها، درخت والد و جایزه‌ها', icon: 'advancement' },
     dimensions: { title: 'بعدها، آسمان، پورتال و تولید زمین', icon: 'dimension' },
+    imports: { title: 'ورود آرشیو مود، دیتاپک و ریسورس‌پک', icon: 'import' },
     config: { title: 'تنظیمات، فایل کانفیگ و صفحهٔ داخل بازی', icon: 'config' },
     java: { title: 'ویرایشگر مستقیم جاوا', icon: 'java' },
     block: { title: 'ساخت بلوک', icon: 'block' },
@@ -137,6 +140,7 @@
     { label: 'دستورها', hint: 'دستور Brigadier با شاخه، آرگومان و پیش‌نمایش تکمیل', icon: 'command', run: () => app.open('commands') },
     { label: 'دستاوردها', hint: 'دستاورد با شرط، درخت والد، جایزه و باز کردن دستور ساخت', icon: 'advancement', run: () => app.open('advancements') },
     { label: 'بعدها', hint: 'بعد تازه با آسمان، مه، زمان، بلوک پورتال و تولید زمین', icon: 'dimension', run: () => app.open('dimensions') },
+    { label: 'ورود آرشیو', hint: 'خواندن jar، دیتاپک یا ریسورس‌پک و نگاشت داده‌ها به پروژه', icon: 'import', run: () => app.open('imports') },
     { label: 'خروجی گرفتن', hint: 'ساختن فایل jar', icon: 'export', run: () => app.open('export') },
     { label: 'باز کردن دستیار', hint: 'تغییر زنده با مرور', icon: 'agent', run: () => app.open('agent') },
     { label: 'ذخیرهٔ پروژه', hint: 'Ctrl + S', icon: 'save', run: () => app.save() },
@@ -615,6 +619,8 @@
             <AdvancementPanel />
           {:else if app.screen === 'dimensions'}
             <DimensionPanel />
+          {:else if app.screen === 'imports'}
+            <ImportPanel />
           {:else if app.screen === 'config'}
             <ConfigPanel />
           {:else if app.screen === 'java'}

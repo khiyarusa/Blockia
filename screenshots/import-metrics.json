@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "goldenOk": true,
+  "demoOk": true,
+  "appliedOk": true,
+  "undoOk": true,
+  "maliciousOk": true,
+  "javaReported": true,
+  "mojangGuard": true,
+  "provenanceOk": true,
+  "uiOk": true,
+  "planCounts": {
+    "items": 3,
+    "recipes": 1,
+    "tags": 1,
+    "lang": 3,
+    "unmapped": 2
+  }
+}

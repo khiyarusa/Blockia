@@ -30,6 +30,7 @@ pub mod family;
 pub mod fixture;
 pub mod fluid;
 pub mod gui;
+pub mod import;
 pub mod ir;
 pub mod language;
 pub mod loot;
@@ -162,6 +163,9 @@ mod tests {
         api::LangReport::export_all(&cfg).expect("export LangReport");
         api::LangPreviewRequest::export_all(&cfg).expect("export LangPreviewRequest");
         api::LangPreviewResponse::export_all(&cfg).expect("export LangPreviewResponse");
+        crate::import::ImportPlan::export_all(&cfg).expect("export ImportPlan");
+        api::ImportAnalyzeRequest::export_all(&cfg).expect("export ImportAnalyzeRequest");
+        api::ImportAnalyzeResponse::export_all(&cfg).expect("export ImportAnalyzeResponse");
         api::SearchRequest::export_all(&cfg).expect("export SearchRequest");
         api::SearchResponse::export_all(&cfg).expect("export SearchResponse");
     }

@@ -4,6 +4,7 @@ import type { AgentView } from "./AgentView";
 import type { ConfigPreview } from "./ConfigPreview";
 import type { DirectJavaPreview } from "./DirectJavaPreview";
 import type { DimensionPreview } from "./DimensionPreview";
+import type { ImportReport } from "./ImportReport";
 import type { BootView } from "./BootView";
 import type { BusError } from "./BusError";
 import type { CommandPreview } from "./CommandPreview";
@@ -110,4 +111,8 @@ configPreview: { [key in string]: ConfigPreview },
 /**
  * Derived direct-Java boundary/diagnostics preview per file uuid (view only).
  */
-directJavaPreview: { [key in string]: DirectJavaPreview }, lastError: BusError | null, };
+directJavaPreview: { [key in string]: DirectJavaPreview }, 
+/**
+ * Stage 42 import analysis report (view only).
+ */
+importReport: ImportReport | null, lastError: BusError | null, };

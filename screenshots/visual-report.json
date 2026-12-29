@@ -2123,5 +2123,39 @@
       "screen": "دستیار"
     },
     "pass": true
+  },
+  {
+    "name": "stage42-import-1280x800",
+    "size": "1280x800",
+    "checks": {
+      "canvasShare": 0.9281,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ورود آرشیو مود، دیتاپک و ریسورس‌پک"
+    },
+    "pass": true
+  },
+  {
+    "name": "stage42-import-1024x640",
+    "size": "1024x640",
+    "checks": {
+      "canvasShare": 0.9106,
+      "rtl": true,
+      "fontLoaded": true,
+      "creatorCorner": true,
+      "verticalText": [],
+      "overflow": [],
+      "emojiIcons": [],
+      "title": "بلاکیا",
+      "appName": "Blockia",
+      "screen": "ورود آرشیو مود، دیتاپک و ریسورس‌پک"
+    },
+    "pass": true
   }
 ]

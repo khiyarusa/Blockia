@@ -296,6 +296,7 @@ jobs:
           node scripts/command-test.mjs
           node scripts/advancement-test.mjs
           node scripts/dimension-test.mjs
+          node scripts/import-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs

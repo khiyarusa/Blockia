@@ -840,6 +840,16 @@ pub enum Command {
     RestoreDirectJavaState {
         direct_java: crate::ir::DirectJavaNode,
     },
+    /// Import mapped nodes (items/recipes/tags/lang) from a user archive plan.
+    ImportDatapack {
+        plan: crate::import::ImportPlan,
+    },
+    /// Internal inverse patch for ImportDatapack.
+    RestoreImportState {
+        created_uuids: Vec<String>,
+        old_lang: Vec<crate::ir::LangEntryNode>,
+        plan: crate::import::ImportPlan,
+    },
     CreateCreativeTab {
         id: String,
         name_fa: String,
@@ -1781,6 +1791,26 @@ impl Command {
                 label_fa: "فایل جاوا برگشت",
                 requires: vec!["direct Java uuid matches"],
                 ensures: vec!["exact previous file restored"],
+            },
+            Command::ImportDatapack { .. } => CommandSpec {
+                name_en: "ImportDatapack",
+                label_fa: "آرشیو وارد شد",
+                requires: vec![
+                    "import ids and references are valid",
+                    "no Mojang assets are copied",
+                    "plan only contains mapped inert data",
+                ],
+                ensures: vec![
+                    "items, recipes, tags and lang entries exist as editable IR",
+                    "unmapped files stay reported with provenance",
+                    "inverse removes created nodes and restores old lang entries",
+                ],
+            },
+            Command::RestoreImportState { .. } => CommandSpec {
+                name_en: "RestoreImportState",
+                label_fa: "ورود آرشیو برگشت",
+                requires: vec!["created uuids match imported nodes"],
+                ensures: vec!["created nodes removed and old lang restored"],
             },
             Command::CreateCreativeTab { .. } => CommandSpec {
                 name_en: "CreateCreativeTab",
@@ -2864,6 +2894,10 @@ impl Command {
             Command::RestoreDirectJavaState { direct_java } => {
                 format!("فایل جاوا «{}» برگشت", direct_java.display_name())
             }
+            Command::ImportDatapack { plan } => {
+                format!("ورود آرشیو «{}» انجام شد", plan.file_name)
+            }
+            Command::RestoreImportState { .. } => "ورود آرشیو برگشت".to_string(),
             Command::CreateCreativeTab { id, .. } => format!("تب کریتیو «{id}» ساخته شد"),
             Command::SetCreativeTabField { uuid, update } => {
                 let name = project

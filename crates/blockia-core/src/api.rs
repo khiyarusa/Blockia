@@ -188,6 +188,22 @@ pub struct LangReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+pub struct ImportAnalyzeRequest {
+    pub file_name: String,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportAnalyzeResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub report: crate::import::ImportReport,
+    pub snapshot: Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub struct DiagnoseJavaRequest {
     pub source: String,
 }
@@ -301,6 +317,8 @@ pub struct Snapshot {
     /// Derived direct-Java boundary/diagnostics preview per file uuid (view only).
     pub direct_java_preview:
         std::collections::BTreeMap<String, crate::direct_java::DirectJavaPreview>,
+    #[serde(default)]
+    pub import_report: Option<crate::import::ImportReport>,
     pub last_error: Option<BusError>,
 }
 
