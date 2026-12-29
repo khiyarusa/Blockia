@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "version": "0.1.0",
+  "target": "linux-x64",
+  "artifactBytes": 3309604,
+  "signed": false,
+  "shaOk": true,
+  "healthOk": true,
+  "firstRunOk": true,
+  "signingHonest": true,
+  "launchSh": true,
+  "files": 12
+}

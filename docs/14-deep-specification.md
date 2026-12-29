@@ -2166,3 +2166,16 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - CI `release-package` job builds frontend + release Rust binary, packages,
   runs fresh-install test and uploads `release-package` artifact.
 - `docs/08` records MIT license decision and unsigned install/update honesty.
+
+## Stage 58 — Beta program and feedback loop
+
+- `docs/BETA-PROGRAM.md`: closed beta artifact rules, weak-profile flags,
+  measured automated beginner path 65.5s vs 900s budget, intake fields,
+  crash-report triage statuses and first cycle (6 crash fixtures + 2 logged
+  feedback rows), known issues link, rollback plan and scope rule.
+- `docs/BETA-FEEDBACK-TEMPLATE.md` with B-001/B-002 cycle entries and intake
+  fields; `docs/KNOWN-ISSUES.md`; `docs/ROLLBACK.md`.
+- `scripts/beta-test.mjs` in release-package job asserts docs completeness,
+  triage/rollback text, manifest `signed:false`, fresh packaged install health
+  and weak-profile startup within 15-minute beginner budget; writes
+  `screenshots/beta-metrics.json` (uploaded in release artifact).
