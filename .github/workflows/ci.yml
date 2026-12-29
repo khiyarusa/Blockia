@@ -172,6 +172,7 @@ jobs:
           node scripts/redstone-boot-test.mjs
           node scripts/profession-boot-test.mjs
           node scripts/neoforge-boot-test.mjs
+          node scripts/migration-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -251,6 +252,8 @@ jobs:
             boot-logs/stage45-profession-boot.json
             boot-logs/stage47-neoforge-boot.log
             boot-logs/stage47-neoforge-boot.json
+            boot-logs/stage48-migration-boot.log
+            boot-logs/stage48-migration-boot.json
 
   visual:
     runs-on: ubuntu-latest
@@ -317,6 +320,7 @@ jobs:
           node scripts/redstone-test.mjs
           node scripts/profession-test.mjs
           node scripts/target-test.mjs
+          node scripts/migration-test.mjs
           node scripts/config-test.mjs
           node scripts/java-test.mjs
           node scripts/agent-tools-test.mjs

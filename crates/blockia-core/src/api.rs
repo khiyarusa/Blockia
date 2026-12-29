@@ -348,6 +348,8 @@ pub struct Snapshot {
     pub target: String,
     /// Loader target interface + per-kind capability matrix (stage 46).
     pub target_matrix: crate::target::TargetMatrix,
+    /// Stage 48 migration wizard plan (old pins -> current pins + breaking changes).
+    pub migration_plan: crate::migration::MigrationPlan,
     pub app_name: String,
     pub agent: AgentView,
     pub export: ExportView,
@@ -466,6 +468,23 @@ pub struct GenerateTextureRequest {
     pub generator: String,
     pub seed: u64,
     pub palette: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationApplyRequest {
+    #[serde(default)]
+    pub backup: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationResponse {
+    pub ok: bool,
+    pub message_fa: String,
+    pub plan: crate::migration::MigrationPlan,
+    pub backup_path: Option<String>,
+    pub snapshot: Snapshot,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

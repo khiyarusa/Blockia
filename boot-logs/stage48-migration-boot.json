@@ -1,0 +1,15 @@
+{
+  "state": "passed",
+  "doneSeen": true,
+  "modLoaded": true,
+  "registriesOk": true,
+  "recipeOk": true,
+  "cleanShutdown": true,
+  "durationMs": 56729,
+  "oldTarget": "1.21.4",
+  "newTarget": "26.4.1",
+  "backupOk": true,
+  "backupFile": "/tmp/blockia-migration-boot-project/migration-backup.json",
+  "jarPath": "/tmp/blockia-migration-boot-export/build/libs/firecraft-1.0.0.jar",
+  "messageFa": "تست واقعی سرور درست بود: سرور بالا اومد، ۱ آیتم و ۱ بلوک شناخته شدن، ۱ دستور ساخت لود شد و سرور تمیز خاموش شد."
+}

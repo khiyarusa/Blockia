@@ -35,6 +35,7 @@ pub mod ir;
 pub mod language;
 pub mod loot;
 pub mod machine;
+pub mod migration;
 pub mod neoforge;
 pub mod particle;
 pub mod profession;

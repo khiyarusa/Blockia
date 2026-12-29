@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "planOk": true,
+  "rejectOk": true,
+  "noBackupOk": true,
+  "applyOk": true,
+  "undoOk": true,
+  "restoreOk": true,
+  "exportOk": true,
+  "uiOk": true,
+  "changes": 3,
+  "backupFile": "/tmp/blockia-migration-test-project/migration-backup.json",
+  "ui": {
+    "changesCount": 3,
+    "pinnedAfter": "26.4.1",
+    "restoredUi": "1.21.4"
+  }
+}

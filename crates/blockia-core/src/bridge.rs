@@ -136,6 +136,9 @@ impl Bridge {
         bridge.load_sample_import();
         bridge
     }
+    pub fn new_migration_demo() -> Self {
+        Self::with_project(crate::fixture::migration_project())
+    }
     pub fn new_profession_demo() -> Self {
         Self::with_project(crate::fixture::profession_project())
     }
@@ -287,6 +290,131 @@ impl Bridge {
                 jar_path: self.export.jar_path.clone(),
             },
         }
+    }
+
+    pub(crate) fn handle_migration_apply(&mut self, body: &str) -> (u16, serde_json::Value) {
+        let req: crate::api::MigrationApplyRequest = serde_json::from_str(body).unwrap_or_default();
+        let plan = crate::migration::plan_migration(self.bus.project());
+        if !plan.can_apply {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::api::MigrationResponse {
+                    ok: false,
+                    message_fa: "این پروژه از قبل روی هدف فعلیه؛ کاری برای مهاجرت نیست."
+                        .to_string(),
+                    plan,
+                    backup_path: None,
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        }
+        if req.backup == Some(false) {
+            let snapshot = self.snapshot();
+            return (
+                200,
+                serde_json::to_value(crate::api::MigrationResponse {
+                    ok: false,
+                    message_fa: "مهاجرت بدون نسخهٔ پشتیبان انجام نمی‌شه؛ اول پشتیبان گرفته می‌شه."
+                        .to_string(),
+                    plan,
+                    backup_path: None,
+                    snapshot,
+                })
+                .unwrap(),
+            );
+        }
+        let backup_path =
+            match crate::migration::write_backup(&self.project_dir, self.bus.project()) {
+                Ok(p) => p,
+                Err(e) => {
+                    let snapshot = self.snapshot();
+                    return (
+                        200,
+                        serde_json::to_value(crate::api::MigrationResponse {
+                            ok: false,
+                            message_fa: format!("گرفتن نسخهٔ پشتیبان نشد: {e}"),
+                            plan,
+                            backup_path: None,
+                            snapshot,
+                        })
+                        .unwrap(),
+                    );
+                }
+            };
+        let result = self.bus.apply(
+            crate::command::Command::RetargetProject {
+                pins: crate::migration::current_target_pins(),
+            },
+            crate::command::Actor::Migration,
+        );
+        let (ok, message_fa) = match result {
+            Ok(_) => (
+                true,
+                "مهاجرت انجام شد و نسخهٔ پشتیبان قبلش ذخیره شد. حالا خروجی بگیر و تست سرور واقعی رو اجرا کن.".to_string(),
+            ),
+            Err(err) => (false, err.message_fa.clone()),
+        };
+        let snapshot = self.snapshot();
+        (
+            200,
+            serde_json::to_value(crate::api::MigrationResponse {
+                ok,
+                message_fa,
+                plan,
+                backup_path: Some(backup_path),
+                snapshot,
+            })
+            .unwrap(),
+        )
+    }
+
+    pub(crate) fn handle_migration_restore(&mut self) -> (u16, serde_json::Value) {
+        let backup = match crate::migration::read_backup(&self.project_dir) {
+            Ok(p) => p,
+            Err(e) => {
+                let snapshot = self.snapshot();
+                let plan = snapshot.migration_plan.clone();
+                return (
+                    200,
+                    serde_json::to_value(crate::api::MigrationResponse {
+                        ok: false,
+                        message_fa: format!("نسخهٔ پشتیبان پیدا نشد یا سالم نیست: {e}"),
+                        plan,
+                        backup_path: None,
+                        snapshot,
+                    })
+                    .unwrap(),
+                );
+            }
+        };
+        let backup_path = crate::migration::backup_path(&self.project_dir)
+            .to_string_lossy()
+            .to_string();
+        let result = self.bus.apply(
+            crate::command::Command::RestoreProjectBackup { project: backup },
+            crate::command::Actor::Migration,
+        );
+        let (ok, message_fa) = match result {
+            Ok(_) => (
+                true,
+                "نسخهٔ پشتیبان برگشت؛ هدف و محتوای قبلی پروژه برگشتن.".to_string(),
+            ),
+            Err(err) => (false, err.message_fa.clone()),
+        };
+        let snapshot = self.snapshot();
+        (
+            200,
+            serde_json::to_value(crate::api::MigrationResponse {
+                ok,
+                message_fa,
+                plan: snapshot.migration_plan.clone(),
+                backup_path: Some(backup_path),
+                snapshot,
+            })
+            .unwrap(),
+        )
     }
 
     pub(crate) fn handle_export(&mut self, body: &str) -> (u16, serde_json::Value) {
@@ -649,6 +777,7 @@ impl Bridge {
             can_redo: self.bus.can_redo(),
             target: crate::target_summary(),
             target_matrix: crate::target::capability_matrix_for(self.bus.project()),
+            migration_plan: crate::migration::plan_migration(self.bus.project()),
             app_name: crate::APP_NAME.to_string(),
             agent: self.agent.clone(),
             export: self.export.clone(),
@@ -1051,6 +1180,8 @@ impl Bridge {
                 (200, serde_json::to_value(preview).unwrap())
             }
             ("POST", "/api/export") => self.handle_export(body),
+            ("POST", "/api/migration/apply") => self.handle_migration_apply(body),
+            ("POST", "/api/migration/restore") => self.handle_migration_restore(),
             ("POST", "/api/boot/run") => {
                 let req: BootRunRequest = serde_json::from_str(body).unwrap_or_default();
                 let dir = req

@@ -1841,3 +1841,38 @@ Command Bus transaction). Rule families and codes implemented in Rust:
 - `scripts/target-test.mjs` updated for gated capability statuses + enabled
   NeoForge picker; screenshots `stage47-neoforge-1280x800.png`,
   `stage47-neoforge-1024x640.png` in `screenshots/visual-report.json`.
+
+## Stage 48 — Version migration wizard
+
+- `migration.rs`: `MigrationPlan` + `ApiChange` Persian breaking-change
+  report (target pins old→new, toolchain/Java change, data schema
+  regeneration for recipe/loot/tag/advancement/biome/worldgen/etc present
+  kinds, manual review warning for `direct_java`, IR schema upgrade note),
+  `TargetPins` pin validator with exact Persian field errors, backup helpers
+  (`migration-backup.json` beside project), old-pin fixture
+  `fixture::migration_project()` (slice content pinned to MC 1.21.4 / Loader
+  0.16.0 / Loom 1.7 / Gradle 8.10 / Java 21), legacy schema v0→v1 migration
+  test; `Snapshot.migrationPlan` derived view.
+- Commands `RetargetProject { pins }` (requires exact locked current pins,
+  ensures target updated, inverse `RestoreProjectTarget`) and
+  `RestoreProjectBackup { project }` (full backup restore, inverse restores
+  pre-restore state), both on shared Command Bus with Persian labels and
+  undo/audit; bridge routes `POST /api/migration/apply` (refuses without
+  backup, writes backup first, applies `RetargetProject` as
+  `Actor::Migration`) and `POST /api/migration/restore` (reads backup JSON,
+  applies restore command).
+- `MigrationPanel.svelte` screen «مهاجرت نسخه و هدف خروجی»: old/new pin
+  table, Persian breaking-change cards with «شکستن سازگاری»/«خودکار» vs
+  «بازبینی دستی» badges, backup path/note, apply/restore buttons + message,
+  after-migration steps with export/server-test guidance, schema note;
+  devserver `--migration-demo`.
+- `scripts/migration-test.mjs` (`screenshots/migration-metrics.json`
+  ok:true: plan old pins/breaking list/backup required, exact Persian pin
+  reject, no-backup refusal, apply command + backup file old pins + audit
+  history, undo, restore backup, migrated export pins 26.4.1/Loader 0.20.1/
+  Java 25, UI apply→restore→apply flow); `scripts/migration-boot-test.mjs`
+  (`boot-logs/stage48-migration-boot.json`/`.log`: old-pin project migrated
+  with backup, real Gradle build + headless Fabric 26.4.1 boot passed,
+  registries/recipe/clean shutdown true, backup holds old target).
+- Screenshots `stage48-migration-1280x800.png`,
+  `stage48-migration-1024x640.png` in `screenshots/visual-report.json`.

@@ -22,6 +22,8 @@ import type { BootRunRequest } from './generated/BootRunRequest';
 import type { ExportRequest } from './generated/ExportRequest';
 import type { ExportResponse } from './generated/ExportResponse';
 import type { ExportPreview } from './generated/ExportPreview';
+import type { MigrationApplyRequest } from './generated/MigrationApplyRequest';
+import type { MigrationResponse } from './generated/MigrationResponse';
 import type { GenerateTextureRequest } from './generated/GenerateTextureRequest';
 import type { LootSimRequest } from './generated/LootSimRequest';
 import type { LootSimResponse } from './generated/LootSimResponse';
@@ -92,6 +94,8 @@ export const api = {
     request<SearchResponse>('POST', '/search', { query, kind: kind ?? null }),
   exportPreview: () => request<ExportPreview>('GET', '/export/preview'),
   exportProject: (req: ExportRequest) => request<ExportResponse>('POST', '/export', req),
+  migrationApply: (req: MigrationApplyRequest) => request<MigrationResponse>('POST', '/migration/apply', req),
+  migrationRestore: () => request<MigrationResponse>('POST', '/migration/restore', {}),
   agentSetKey: (req: AgentKeyRequest) => request<AgentKeyResponse>('POST', '/agent/key', req),
   agentClearKey: () => request<AgentKeyResponse>('POST', '/agent/key/clear', {}),
   agentRun: (req: AgentRunRequest) => request<AgentRunResponse>('POST', '/agent/run', req),

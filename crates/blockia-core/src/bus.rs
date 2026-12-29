@@ -4897,6 +4897,47 @@ fn apply_step_inner(
                 label_en: spec.name_en.to_string(),
             })
         }
+        Command::RetargetProject { pins } => {
+            let issues = crate::migration::target_pins_issues(&pins);
+            if let Some(issue) = issues.first() {
+                return Err(BusError::requires(
+                    issue.message_fa.clone(),
+                    Some(issue.field),
+                    issue.technical.clone(),
+                ));
+            }
+            let previous = project.meta.target.clone();
+            project.meta.target = pins.clone();
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreProjectTarget { pins: previous },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreProjectTarget { pins } => {
+            let previous = project.meta.target.clone();
+            project.meta.target = pins;
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreProjectTarget { pins: previous },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
+        Command::RestoreProjectBackup { project: backup } => {
+            let previous = project.clone();
+            *project = backup.clone();
+            let label_fa = forward.label_fa(project);
+            Ok(AppliedStep {
+                command: forward.clone(),
+                inverse: Command::RestoreProjectBackup { project: previous },
+                label_fa,
+                label_en: spec.name_en.to_string(),
+            })
+        }
         Command::SetProjectMeta { update } => {
             let meta = project.meta.clone();
             let inverse_update = match &update {

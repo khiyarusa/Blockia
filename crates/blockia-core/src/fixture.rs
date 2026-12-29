@@ -2636,3 +2636,18 @@ pub fn profession_project() -> ModProject {
         .insert(wanderer.uuid.clone(), Node::Profession(wanderer));
     project
 }
+
+/// Stage 48 fixture: same golden slice content but pinned to an older target
+/// so the migration wizard has a real old-pin project to migrate + boot.
+pub fn migration_project() -> ModProject {
+    let mut project = slice_project();
+    project.meta.target = crate::ir::TargetPins {
+        loader: "0.16.0".to_string(),
+        minecraft: "1.21.4".to_string(),
+        fabric_api: "0.119.0+1.21.4".to_string(),
+        loom: "1.7-SNAPSHOT".to_string(),
+        gradle: "8.10".to_string(),
+        java: 21,
+    };
+    project
+}

@@ -17,6 +17,7 @@ import type { HistoryItem } from "./HistoryItem";
 import type { ImportReport } from "./ImportReport";
 import type { LangReport } from "./LangReport";
 import type { MachinePreview } from "./MachinePreview";
+import type { MigrationPlan } from "./MigrationPlan";
 import type { ModProject } from "./ModProject";
 import type { ParticlePreview } from "./ParticlePreview";
 import type { ProfessionPreview } from "./ProfessionPreview";
@@ -31,7 +32,11 @@ export type Snapshot = { project: ModProject, revision: number, validation: Vali
 /**
  * Loader target interface + per-kind capability matrix (stage 46).
  */
-targetMatrix: TargetMatrix, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
+targetMatrix: TargetMatrix, 
+/**
+ * Stage 48 migration wizard plan (old pins -> current pins + breaking changes).
+ */
+migrationPlan: MigrationPlan, appName: string, agent: AgentView, export: ExportView, boot: BootView, 
 /**
  * UI navigation hint set by the Rust agent tools (open_screen/focus).
  */

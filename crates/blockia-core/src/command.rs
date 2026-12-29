@@ -924,6 +924,19 @@ pub enum Command {
     SetProjectMeta {
         update: ProjectMetaUpdate,
     },
+    /// Stage 48 migration wizard: explicitly retarget the project to a
+    /// supported pinned target (current locked target).
+    RetargetProject {
+        pins: crate::ir::TargetPins,
+    },
+    /// Internal inverse patch: restore the exact previous target pins.
+    RestoreProjectTarget {
+        pins: crate::ir::TargetPins,
+    },
+    /// Restore a full project backup created before a migration.
+    RestoreProjectBackup {
+        project: crate::ir::ModProject,
+    },
     SetLangEntry {
         key: String,
         fa: String,
@@ -1957,6 +1970,32 @@ impl Command {
                 label_fa: "تب کریتیو برگشت",
                 requires: vec!["tab uuid matches"],
                 ensures: vec!["exact previous tab restored"],
+            },
+            Command::RetargetProject { .. } => CommandSpec {
+                name_en: "RetargetProject",
+                label_fa: "هدف پروژه مهاجرت کرد",
+                requires: vec![
+                    "all target pins match the locked current target (Minecraft 26.4.1, Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.20.2, Gradle 9.9.4, Java 25)",
+                ],
+                ensures: vec![
+                    "project.meta.target equals requested pins",
+                    "inverse restores previous target pins",
+                ],
+            },
+            Command::RestoreProjectTarget { .. } => CommandSpec {
+                name_en: "RestoreProjectTarget",
+                label_fa: "هدف قبلی پروژه برگشت",
+                requires: vec!["project exists"],
+                ensures: vec!["exact previous target pins restored"],
+            },
+            Command::RestoreProjectBackup { .. } => CommandSpec {
+                name_en: "RestoreProjectBackup",
+                label_fa: "نسخهٔ پشتیبان پروژه برگشت",
+                requires: vec!["backup project parses and validates"],
+                ensures: vec![
+                    "whole project restored from backup",
+                    "inverse restores pre-restore project",
+                ],
             },
             Command::SetProjectMeta { .. } => CommandSpec {
                 name_en: "SetProjectMeta",
@@ -3113,6 +3152,15 @@ impl Command {
             }
             Command::RestoreCreativeTabState { tab } => {
                 format!("تب «{}» برگشت", tab.display_name())
+            }
+            Command::RetargetProject { pins } => {
+                format!("هدف پروژه به ماینکرفت {} مهاجرت کرد", pins.minecraft)
+            }
+            Command::RestoreProjectTarget { pins } => {
+                format!("هدف قبلی پروژه ({}) برگشت", pins.minecraft)
+            }
+            Command::RestoreProjectBackup { project } => {
+                format!("نسخهٔ پشتیبان پروژهٔ «{}» برگشت", project.meta.name_fa)
             }
             Command::SetProjectMeta { update } => {
                 let field = match update {
