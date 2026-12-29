@@ -5457,9 +5457,9 @@ fn mod_redstone_blocks_java(project: &ModProject) -> String {
         let mut props = format!(
             "BlockBehaviour.Properties.of().strength(1.5f, 3.0f).sound(BlockSoundSets.STONE).mapColor(MapColor.STONE).pushReaction(PushReaction.{})",
             if node.piston_movable {
-                "NORMAL"
+                "PUSH_PULL"
             } else {
-                "BLOCK"
+                "IMMOVEABLE"
             }
         );
         if node.preset == crate::ir::RedstonePreset::Lamp {
@@ -9654,7 +9654,7 @@ mod tests {
         assert!(observer.contains("DirectionalBlock.FACING"));
         let reg = get("src/main/java/com/blockia/firecraft/registry/ModRedstoneBlocks.java");
         assert!(reg.contains("Blockia redstone:"));
-        assert!(reg.contains("pushReaction(PushReaction.NORMAL)"));
+        assert!(reg.contains("pushReaction(PushReaction.PUSH_PULL)"));
         assert!(reg.contains("state.getValue(EmberLampBlock.LIT) ? 15 : 0"));
         let main = get("src/main/java/com/blockia/firecraft/FirecraftMod.java");
         assert!(main.contains("ModRedstoneBlocks.register();"));

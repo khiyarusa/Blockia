@@ -132,21 +132,21 @@
 
   async function saveTooltip() {
     if (!tipItem) return;
-    await app.runCommand({
-      cmd: 'SetItemField',
-      uuid: tipItem.uuid,
-      update: { field: 'tooltipColor', value: tipColorDraft.trim() || null }
-    } as never);
+    const uuid = tipItem.uuid;
+    const color = tipColorDraft.trim() || null;
     const lore = tipLoreDraft
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
-    await app.runCommand({
-      cmd: 'SetItemField',
-      uuid: tipItem.uuid,
-      update: { field: 'lore', value: lore }
-    } as never);
-    app.notify('ok', 'رنگ و توضیحات تولتیپ ذخیره شد.');
+    const res = await app.runTransaction(
+      [
+        { cmd: 'SetItemField', uuid, update: { field: 'tooltipColor', value: color } } as never,
+        { cmd: 'SetItemField', uuid, update: { field: 'lore', value: lore } } as never
+      ],
+      'user',
+      { labelFa: 'رنگ و توضیحات تولتیپ عوض شد', labelEn: 'Tooltip updated' }
+    );
+    if (res) app.notify('ok', 'رنگ و توضیحات تولتیپ ذخیره شد.');
   }
 </script>
 

@@ -179,7 +179,7 @@ async function main() {
         lampJava.includes('THRESHOLD = 1') && lampJava.includes('getBestNeighborSignal') && lampJava.includes('BooleanProperty LIT') &&
         buttonJava.includes('extends ButtonBlock') && buttonJava.includes('BlockSetType.DEFAULT_WOOD, 20') &&
         observerJava.includes('extends ObserverBlock') && observerJava.includes('DirectionalBlock.FACING') &&
-        reg.includes('Blockia redstone:') && reg.includes('pushReaction(PushReaction.NORMAL)') &&
+        reg.includes('Blockia redstone:') && reg.includes('pushReaction(PushReaction.PUSH_PULL)') &&
         reg.includes('state.getValue(EmberLampBlock.LIT) ? 15 : 0') &&
         mainJava.includes('ModRedstoneBlocks.register();') &&
         items.includes('BlockItem(ModRedstoneBlocks.EMBER_LEVER') &&
