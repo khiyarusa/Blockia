@@ -127,6 +127,10 @@ jobs:
         with:
           path: /tmp/blockia-boot-cache
           key: blockia-boot-fabric-26.4.1-0.20.1-v1
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/blockia-boot-cache/neoforge-26.4.1.7-beta-server
+          key: blockia-neoforge-26.4.1.7-beta-v1
       - name: Build Rust devserver
         run: cargo build --workspace
       - name: Export, Gradle build and headless Fabric boot test
@@ -167,6 +171,7 @@ jobs:
           node scripts/standalone-boot-test.mjs
           node scripts/redstone-boot-test.mjs
           node scripts/profession-boot-test.mjs
+          node scripts/neoforge-boot-test.mjs
       - name: Upload boot log evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -244,6 +249,8 @@ jobs:
             boot-logs/stage44-redstone-boot.json
             boot-logs/stage45-profession-boot.log
             boot-logs/stage45-profession-boot.json
+            boot-logs/stage47-neoforge-boot.log
+            boot-logs/stage47-neoforge-boot.json
 
   visual:
     runs-on: ubuntu-latest

@@ -1450,6 +1450,30 @@ const scenarios = [
       const el = document.querySelector('[data-testid="target-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage47-neoforge-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'export',
+    actions: [{ click: '[data-testid="export-loader-neoforge"]' }, { wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="export-loader-select"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
+  },
+  {
+    name: 'stage47-neoforge-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'export',
+    actions: [{ click: '[data-testid="export-loader-neoforge"]' }, { wait: 500 }],
+    eval: () => {
+      const el = document.querySelector('[data-testid="export-loader-select"]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }
   }
 ];
 

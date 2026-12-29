@@ -33,10 +33,27 @@
           <small class="ltr mono">MC {matrix.minecraft} · Loader {matrix.fabricLoader} · API {matrix.fabricApi}</small>
           <small class="ltr mono">Loom {matrix.loom} · Gradle {matrix.gradle} · Java {matrix.java}</small>
         </button>
-        <button class="loader-card pending" disabled data-testid="loader-neoforge" aria-disabled="true">
-          <span class="loader-top"><Icon name="warning" size={13} /> NeoForge</span>
-          <strong>{matrix.neoforgeGatePassed ? 'فعال' : 'به‌زودی — هنوز باز نشده'}</strong>
+        <button
+          class="loader-card"
+          class:active={matrix.neoforgeGatePassed && matrix.projectReadyForNeoforge}
+          class:pending={!matrix.neoforgeGatePassed || !matrix.projectReadyForNeoforge}
+          disabled={!matrix.neoforgeGatePassed || !matrix.projectReadyForNeoforge}
+          data-testid="loader-neoforge"
+          onclick={() => app.open('export')}
+        >
+          <span class="loader-top"><Icon name={matrix.neoforgeGatePassed ? 'check' : 'warning'} size={13} /> NeoForge</span>
+          <strong>
+            {matrix.neoforgeGatePassed
+              ? matrix.projectReadyForNeoforge
+                ? 'فعال — پاریتی تست‌شده'
+                : 'فعال برای نوع‌های پاریتی‌شده'
+              : 'به‌زودی — هنوز باز نشده'}
+          </strong>
           <small>{matrix.neoforgeGateNoteFa}</small>
+          <small data-testid="loader-neoforge-supported">نوع‌های فعال: {matrix.neoforgeSupportedKinds.join('، ') || 'هیچ'}</small>
+          {#if matrix.neoforgeGatePassed && !matrix.projectReadyForNeoforge}
+            <small>این پروژه هنوز این نوع‌ها رو داره: {matrix.projectUnsupportedKinds.join('، ')}</small>
+          {/if}
         </button>
       </div>
       <div class="pills" data-testid="target-summary">

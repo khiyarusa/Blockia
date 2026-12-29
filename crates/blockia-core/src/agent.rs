@@ -1486,6 +1486,7 @@ impl Bridge {
                     dir: None,
                     build: proposal.build,
                     confirm_overwrite: true,
+                    loader: None,
                 };
                 let payload = serde_json::to_string(&req).unwrap_or_default();
                 let (_, value) = self.handle_export(&payload);

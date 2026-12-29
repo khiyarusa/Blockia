@@ -170,6 +170,14 @@ fn dir_is_non_empty(dir: &Path) -> bool {
 /// Build the deterministic export plan and Persian diff summary without
 /// touching disk. Validation always runs before codegen (docs/09).
 pub fn plan_export(project: &ModProject, dir: &Path) -> Result<ExportPlan, ExportFailure> {
+    plan_export_for(project, dir, "fabric")
+}
+
+pub fn plan_export_for(
+    project: &ModProject,
+    dir: &Path,
+    loader: &str,
+) -> Result<ExportPlan, ExportFailure> {
     let report = validate_project(project);
     if !report.errors.is_empty() {
         let first = report
@@ -192,8 +200,24 @@ pub fn plan_export(project: &ModProject, dir: &Path) -> Result<ExportPlan, Expor
             detail,
         ));
     }
-    let generated = crate::codegen::project_files(project)
-        .map_err(|e| ExportFailure::new("ساختن فایل‌های مود از پروژه‌ت نشد.", e))?;
+    let generated = match loader {
+        "neoforge" => {
+            if !crate::target::NEOFORGE_GATE_PASSED {
+                return Err(ExportFailure::new(
+                    "دروازهٔ پاریتی NeoForge هنوز رد نشده؛ فعلاً فقط Fabric خروجی می‌گیره.",
+                    "neoforge parity gate is closed",
+                ));
+            }
+            crate::neoforge::project_files(project).map_err(|e| {
+                ExportFailure::new(
+                    "خروجی NeoForge برای این پروژه آماده نیست؛ فقط نوع‌های پاریتی‌شده ساخته می‌شن.",
+                    e,
+                )
+            })?
+        }
+        _ => crate::codegen::project_files(project)
+            .map_err(|e| ExportFailure::new("ساختن فایل‌های مود از پروژه‌ت نشد.", e))?,
+    };
     let previous_generated = if dir.is_dir() && dir.join(MANIFEST_NAME).is_file() {
         read_manifest(dir)
     } else {
@@ -317,7 +341,16 @@ pub fn export_project(
     dir: &Path,
     confirm_overwrite: bool,
 ) -> Result<ExportAttempt, ExportFailure> {
-    let plan = plan_export(project, dir)?;
+    export_project_for(project, dir, confirm_overwrite, "fabric")
+}
+
+pub fn export_project_for(
+    project: &ModProject,
+    dir: &Path,
+    confirm_overwrite: bool,
+    loader: &str,
+) -> Result<ExportAttempt, ExportFailure> {
+    let plan = plan_export_for(project, dir, loader)?;
     if plan.needs_confirm && !confirm_overwrite {
         return Ok(ExportAttempt::NeedsConfirm(plan));
     }

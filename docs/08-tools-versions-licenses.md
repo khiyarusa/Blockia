@@ -24,6 +24,8 @@ in the same commit. Nothing enters the repo without a row here.
 | Playwright (dev/visual QA only, never shipped) | 1.66.1 + Chromium 161 (`frontend/devDependencies`) | playwright.dev | Apache-2.0 |
 | Three.js | 0.188.0 + `@types/three` 0.188.0 (`frontend/pnpm-lock.yaml`), pinned at stage 00, used in stage 04 | npm | MIT |
 | CodeMirror 6 | current stable, lazy-loaded, exact pin stage 39 | npm | MIT |
+| NeoForge | 26.4.1.7-beta (stage 47 parity gate) | maven.neoforged.net | LGPL-2.1 |
+| ModDevGradle (`net.neoforged.moddev`) | 2.0.152 (stage 47 parity gate) | maven.neoforged.net / Gradle plugin portal | LGPL-2.1 |
 
 Verification notes (2026-12-25): Minecraft 26.4 released 2026-12-08,
 26.4.1 on 2026-12-17; Fabric Loader 0.20.1 stable; Fabric API 0.170.1+26.4.1
@@ -32,6 +34,10 @@ fabric-example-mod default branch is `26.4.1` with Gradle 9.9.4 wrapper.
 26.x requires Java 25 and is non-obfuscated (Loom plugin id without
 `-remap`). NeoForge/Forge had only early 26.4.1 builds at verification time —
 another reason Fabric is primary and NeoForge waits for the parity gate.
+Stage 47 verified NeoForge 26.4.1.7-beta + ModDevGradle 2.0.152 on the real
+headless server for the golden slice project; only parity-proven kinds export
+and every other kind remains visibly gated in the UI. NeoForge 26.4.1.x is
+still a beta line, so Fabric stays the primary tested target.
 
 ## Downloaded and vendored into this repo (2026-12-25)
 

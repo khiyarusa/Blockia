@@ -164,7 +164,10 @@ impl Bridge {
             focus: None,
             focus_nonce: 0,
             project_dir,
-            export: ExportView::default(),
+            export: ExportView {
+                loader_target: "fabric".to_string(),
+                ..ExportView::default()
+            },
             boot: BootView::default(),
             agent,
             saved_revision: 0,
@@ -298,7 +301,30 @@ impl Bridge {
             .as_ref()
             .map(PathBuf::from)
             .unwrap_or_else(|| self.default_export_dir());
-        match crate::export::export_project(self.bus.project(), &dir, req.confirm_overwrite) {
+        let loader = req
+            .loader
+            .as_deref()
+            .unwrap_or("fabric")
+            .trim()
+            .to_ascii_lowercase();
+        if loader != "fabric" && loader != "neoforge" {
+            return (
+                200,
+                serde_json::to_value(ExportResponse {
+                    ok: false,
+                    message_fa: "لودر خروجی فقط می‌تونه Fabric یا NeoForge باشه.".to_string(),
+                    snapshot: self.snapshot(),
+                })
+                .unwrap(),
+            );
+        }
+        self.export.loader_target = loader.clone();
+        match crate::export::export_project_for(
+            self.bus.project(),
+            &dir,
+            req.confirm_overwrite,
+            &loader,
+        ) {
             Ok(crate::export::ExportAttempt::NeedsConfirm(plan)) => {
                 self.export.pending_diff = crate::export::plan_to_diff(&plan);
                 self.export.summary_fa = plan.summary_fa.clone();
@@ -347,7 +373,7 @@ impl Bridge {
                     let outcome = crate::export::run_gradle_build(
                         &plan.dir,
                         &self.bus.project().meta.mod_id,
-                        300,
+                        600,
                     );
                     self.export.build_status = if outcome.ok {
                         "success".to_string()
@@ -622,7 +648,7 @@ impl Bridge {
             can_undo: self.bus.can_undo(),
             can_redo: self.bus.can_redo(),
             target: crate::target_summary(),
-            target_matrix: crate::target::capability_matrix(),
+            target_matrix: crate::target::capability_matrix_for(self.bus.project()),
             app_name: crate::APP_NAME.to_string(),
             agent: self.agent.clone(),
             export: self.export.clone(),

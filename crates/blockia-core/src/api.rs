@@ -119,6 +119,7 @@ pub struct AgentCursor {
 #[derive(Debug, Clone, Serialize, Deserialize, TS, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportView {
+    pub loader_target: String,
     pub last_export_dir: Option<String>,
     pub files_changed: usize,
     pub files_same: usize,
@@ -473,6 +474,8 @@ pub struct ExportRequest {
     pub dir: Option<String>,
     pub build: bool,
     pub confirm_overwrite: bool,
+    #[serde(default)]
+    pub loader: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -2,6 +2,10 @@
 
 Pinned reference target: **Fabric**, Minecraft **26.4.1**, Loader **0.20.1**,
 Fabric API **0.170.1+26.4.1**, Loom **1.20.2**, Gradle **9.9.4**, Java **25**.
+Stage 47 parity gate: NeoForge **26.4.1.7-beta** with ModDevGradle **2.0.152**
+is proven for the golden slice project (`item`, `block`, `texture`, `recipe`,
+`lang_entry`) via a real headless NeoForge server boot; other kinds remain
+labelled «به‌زودی» in the UI until their own parity test exists.
 
 Architecture contract from `crates/blockia-core/src/target.rs`:
 
@@ -17,11 +21,11 @@ Architecture contract from `crates/blockia-core/src/target.rs`:
 
 | Node kind | Shared data | Shared assets | Loader Java | Fabric | NeoForge |
 |---|---|---|---|---|---|
-| item | no | yes | yes | supported | به‌زودی — منتظر تست پاریتی |
-| block | yes | yes | yes | supported | به‌زودی — منتظر تست پاریتی |
-| texture | no | yes | no | supported | به‌زودی — منتظر تست پاریتی |
-| recipe | yes | no | no | supported | به‌زودی — منتظر تست پاریتی |
-| lang_entry | no | yes | no | supported | به‌زودی — منتظر تست پاریتی |
+| item | no | yes | yes | supported | فعال (پاریتی تست‌شده) |
+| block | yes | yes | yes | supported | فعال (پاریتی تست‌شده) |
+| texture | no | yes | no | supported | فعال (پاریتی تست‌شده) |
+| recipe | yes | no | no | supported | فعال (پاریتی تست‌شده) |
+| lang_entry | no | yes | no | supported | فعال (پاریتی تست‌شده) |
 | food_profile | no | yes | yes | supported | به‌زودی — منتظر تست پاریتی |
 | tool_profile | yes | yes | yes | supported | به‌زودی — منتظر تست پاریتی |
 | armor_set | no | yes | yes | supported | به‌زودی — منتظر تست پاریتی |
@@ -52,7 +56,8 @@ Architecture contract from `crates/blockia-core/src/target.rs`:
 Rules:
 
 - The IR never contains loader-specific types.
-- No NeoForge jar is exported until the stage 47 gate proves the same golden
-  mod boots on both loaders; the UI labels every not-yet-supported kind.
+- NeoForge export is enabled only for the kinds proven by the stage 47 parity
+  gate; projects containing other node kinds stay Fabric-only and the UI
+  labels each not-yet-supported kind with a Persian reason.
 - The Fabric golden project output is asserted byte-identical (slice golden
   test unchanged).

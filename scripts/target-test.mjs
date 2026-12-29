@@ -56,15 +56,25 @@ async function main() {
       'redstone', 'profession', 'crop', 'fluid', 'command', 'advancement', 'dimension',
       'config_key', 'direct_java'
     ];
+    const supportedKinds = ['item', 'block', 'texture', 'recipe', 'lang_entry'];
     const matrixOk =
-      m.activeLoader === 'fabric' && m.neoforgeGatePassed === false &&
+      m.activeLoader === 'fabric' && m.neoforgeGatePassed === true &&
       m.minecraft === '26.4.1' && m.fabricLoader === '0.20.1' &&
       m.fabricApi === '0.170.1+26.4.1' && m.java === 25 &&
       m.rows.length === expectedKinds.length &&
       expectedKinds.every((kind) => m.rows.some((r) => r.kind === kind)) &&
-      m.rows.every((r) => r.fabricSupported === true && r.neoforgeSupported === false &&
-        r.neoforgeStatusFa.includes('به‌زودی') && (r.unsupportedNoteFa ?? '').includes('NeoForge')) &&
-      m.unsupportedNeoforgeKinds.length === expectedKinds.length &&
+      m.rows.every((r) => r.fabricSupported === true) &&
+      supportedKinds.every((kind) => {
+        const r = m.rows.find((x) => x.kind === kind);
+        return r?.neoforgeSupported === true && r.unsupportedNoteFa === null && (r.neoforgeStatusFa.includes('فعال') || r.neoforgeStatusFa.includes('پاریتی'));
+      }) &&
+      m.rows.filter((r) => !supportedKinds.includes(r.kind)).every((r) =>
+        r.neoforgeSupported === false && r.neoforgeStatusFa.includes('به‌زودی') &&
+        (r.unsupportedNoteFa ?? '').includes('NeoForge')) &&
+      m.neoforgeSupportedKinds.length === supportedKinds.length &&
+      m.neoforgeSupportedKinds.every((k) => supportedKinds.includes(k)) &&
+      m.unsupportedNeoforgeKinds.length === expectedKinds.length - supportedKinds.length &&
+      m.projectReadyForNeoforge === true && m.projectUnsupportedKinds.length === 0 &&
       m.rows.some((r) => r.sharedData) && m.rows.some((r) => r.sharedAssets) &&
       m.rows.some((r) => r.loaderJava) &&
       m.neoforgeGateNoteFa.includes('پاریتی');
@@ -93,7 +103,7 @@ async function main() {
     const exportedFiles = walk(exportDir).map((p) => relative(exportDir, p).toLowerCase());
     // No NeoForge metadata may appear in the Fabric export.
     const noNeoForgeMetaOk = !exportedFiles.some((f) => f.includes('neoforge.mods.toml') || f.includes('neoforge'));
-    const gateOk = m.neoforgeGatePassed === false && noNeoForgeMetaOk;
+    const gateOk = m.neoforgeGatePassed === true && noNeoForgeMetaOk;
 
     // UI labels unsupported kinds + pending NeoForge.
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'fa-IR', reducedMotion: 'reduce' });
@@ -108,28 +118,37 @@ async function main() {
     const rowCount = await page.locator('[data-testid^="loader-row-"]').count();
     const itemRow = page.locator('[data-testid="loader-row-item"]');
     const itemNeoforge = await itemRow.getAttribute('data-neoforge');
-    const itemNote = await page.locator('[data-testid="loader-unsupported-item"]').innerText();
+    const professionRow = page.locator('[data-testid="loader-row-profession"]');
+    const professionNeoforge = await professionRow.getAttribute('data-neoforge');
+    const professionNote = await page.locator('[data-testid="loader-unsupported-profession"]').innerText();
+    const supportedText = await page.locator('[data-testid="loader-neoforge-supported"]').innerText();
     const unsupportedCount = await page.locator('[data-testid="loader-unsupported-list"] .chip-unsupported').count();
     await page.evaluate(() => window.__blockiaApp.openScreen('export'));
-    await page.locator('[data-testid="export-neoforge-pending"]').waitFor({ timeout: 6000 });
-    const exportPending = await page.locator('[data-testid="export-neoforge-pending"]').innerText();
+    await page.locator('[data-testid="export-neoforge-ready"]').waitFor({ timeout: 6000 });
+    const exportReady = await page.locator('[data-testid="export-neoforge-ready"]').innerText();
+    const neoPick = page.locator('[data-testid="export-loader-neoforge"]');
+    const neoPickEnabled = !(await neoPick.isDisabled());
+    await neoPick.click();
+    const neoPressed = await neoPick.getAttribute('aria-pressed');
     const uiOk =
       sectionText.includes('سازگاری لودرها و ماتریس قابلیت') &&
       sectionText.includes('Fabric') && sectionText.includes('NeoForge') &&
       sectionText.includes('هنوز روی NeoForge پشتیبانی نمی‌شن') &&
       sectionText.includes('به‌زودی') &&
-      neoforgeDisabled && rowCount === expectedKinds.length && itemNeoforge === 'false' &&
-      itemNote.includes('NeoForge') && unsupportedCount === expectedKinds.length &&
-      exportPending.includes('به‌زودی');
+      !neoforgeDisabled && rowCount === expectedKinds.length && itemNeoforge === 'true' &&
+      professionNeoforge === 'false' && professionNote.includes('NeoForge') &&
+      supportedText.includes('item') && supportedText.includes('block') &&
+      unsupportedCount === expectedKinds.length - supportedKinds.length &&
+      exportReady.includes('پاریتی') && neoPickEnabled && neoPressed === 'true';
     Object.assign(metrics, {
       matrixOk, separationOk, fabricGoldenOk, gateOk, uiOk,
       goldenFileCount: goldenFiles.length,
       goldenDiff,
       rowCount,
       unsupportedCount,
-      exportPending
+      exportReady
     });
-    metrics.ok = Object.entries(metrics).filter(([k]) => !['ok', 'goldenDiff', 'goldenFileCount', 'rowCount', 'unsupportedCount', 'exportPending'].includes(k)).every(([, v]) => v === true);
+    metrics.ok = Object.entries(metrics).filter(([k]) => !['ok', 'goldenDiff', 'goldenFileCount', 'rowCount', 'unsupportedCount', 'exportReady'].includes(k)).every(([, v]) => v === true);
     mkdirSync(resolve(root, 'screenshots'), { recursive: true });
     writeFileSync(resolve(root, 'screenshots/target-metrics.json'), JSON.stringify(metrics, null, 2) + '\n');
     console.log(JSON.stringify(metrics, null, 2));

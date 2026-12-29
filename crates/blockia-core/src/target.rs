@@ -7,7 +7,13 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub const ACTIVE_LOADER: &str = "fabric";
-pub const NEOFORGE_GATE_PASSED: bool = false;
+pub const NEOFORGE_GATE_PASSED: bool = true;
+pub const NEOFORGE_SUPPORTED_KINDS: [&str; 5] =
+    ["item", "block", "texture", "recipe", "lang_entry"];
+
+pub fn neoforge_kind_supported(kind: &str) -> bool {
+    NEOFORGE_GATE_PASSED && NEOFORGE_SUPPORTED_KINDS.contains(&kind)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
@@ -43,7 +49,10 @@ pub struct TargetMatrix {
     pub gradle: String,
     pub java: u32,
     pub rows: Vec<TargetCapabilityRow>,
+    pub neoforge_supported_kinds: Vec<String>,
     pub unsupported_neoforge_kinds: Vec<String>,
+    pub project_unsupported_kinds: Vec<String>,
+    pub project_ready_for_neoforge: bool,
     pub summary_fa: String,
 }
 
@@ -55,7 +64,7 @@ fn row(
     shared_assets: bool,
     loader_java: bool,
 ) -> TargetCapabilityRow {
-    let neoforge_supported = false;
+    let neoforge_supported = NEOFORGE_GATE_PASSED && NEOFORGE_SUPPORTED_KINDS.contains(&kind);
     TargetCapabilityRow {
         kind: kind.to_string(),
         label_fa: label_fa.to_string(),
@@ -80,7 +89,7 @@ fn row(
     }
 }
 
-pub fn capability_matrix() -> TargetMatrix {
+pub fn capability_matrix_for(project: &crate::ir::ModProject) -> TargetMatrix {
     let rows = vec![
         row(
             "item",
@@ -331,11 +340,29 @@ pub fn capability_matrix() -> TargetMatrix {
             true,
         ),
     ];
+    let neoforge_supported_kinds: Vec<String> = rows
+        .iter()
+        .filter(|r| r.neoforge_supported)
+        .map(|r| r.kind.clone())
+        .collect();
     let unsupported_neoforge_kinds: Vec<String> = rows
         .iter()
         .filter(|r| !r.neoforge_supported)
         .map(|r| r.kind.clone())
         .collect();
+    let mut present: Vec<String> = project
+        .nodes
+        .values()
+        .map(|n| n.kind_name().to_string())
+        .collect();
+    present.sort();
+    present.dedup();
+    let project_unsupported_kinds: Vec<String> = present
+        .iter()
+        .filter(|k| !neoforge_kind_supported(k))
+        .cloned()
+        .collect();
+    let project_ready_for_neoforge = NEOFORGE_GATE_PASSED && project_unsupported_kinds.is_empty();
     TargetMatrix {
         active_loader: ACTIVE_LOADER.to_string(),
         active_label_fa: "Fabric (خروجی اصلی و تست‌شده)".to_string(),
@@ -353,7 +380,10 @@ pub fn capability_matrix() -> TargetMatrix {
         gradle: crate::TARGET_GRADLE.to_string(),
         java: crate::TARGET_JAVA,
         rows,
+        neoforge_supported_kinds,
         unsupported_neoforge_kinds,
+        project_unsupported_kinds,
+        project_ready_for_neoforge,
         summary_fa: "داده‌ها و بافت‌ها مستقل از لودر زیر data/ و assets/ ساخته می‌شن؛ کد جاوای هر لودر جدا نگه داشته می‌شه. Fabric مرجع اصلیه و NeoForge فقط بعد از تست واقعی پاریتی باز می‌شه.".to_string(),
     }
 }
@@ -364,9 +394,10 @@ mod tests {
 
     #[test]
     fn matrix_covers_all_node_kinds_and_labels_unsupported_neoforge() {
-        let matrix = capability_matrix();
+        let project = crate::fixture::slice_project();
+        let matrix = capability_matrix_for(&project);
         assert_eq!(matrix.active_loader, "fabric");
-        assert!(!matrix.neoforge_gate_passed);
+        assert!(matrix.neoforge_gate_passed);
         for kind in [
             "item",
             "block",
@@ -416,12 +447,16 @@ mod tests {
             assert!(row.neoforge_status_fa.contains("به‌زودی"));
         }
         assert_eq!(matrix.rows.len(), 31);
-        assert_eq!(matrix.unsupported_neoforge_kinds.len(), 31);
+        assert_eq!(matrix.neoforge_supported_kinds.len(), 5);
+        assert_eq!(matrix.unsupported_neoforge_kinds.len(), 26);
+        assert!(matrix.project_ready_for_neoforge);
+        assert!(matrix.project_unsupported_kinds.is_empty());
     }
 
     #[test]
     fn shared_data_and_assets_are_separated_from_loader_java() {
-        let matrix = capability_matrix();
+        let project = crate::fixture::slice_project();
+        let matrix = capability_matrix_for(&project);
         let block = matrix.rows.iter().find(|r| r.kind == "block").unwrap();
         assert!(block.shared_data && block.shared_assets && block.loader_java);
         let texture = matrix.rows.iter().find(|r| r.kind == "texture").unwrap();

@@ -11,6 +11,7 @@
   let showLog = $state(false);
   let showBootLog = $state(false);
   let bootWorking = $state(false);
+  let selectedLoader = $state<'fabric' | 'neoforge'>('fabric');
   let lastMessage = $state('');
   let lastOk = $state<boolean | null>(null);
 
@@ -22,6 +23,8 @@
   const warningsCount = $derived(app.snapshot?.validation.warnings.length ?? 0);
   const logTail = $derived(exp?.logTail ?? []);
   const boot = $derived(app.snapshot?.boot ?? null);
+  const matrix = $derived(app.snapshot?.targetMatrix ?? null);
+  const neoAvailable = $derived(Boolean(matrix?.neoforgeGatePassed && matrix?.projectReadyForNeoforge));
   const bootLog = $derived(boot?.logLines ?? []);
   const jarName = $derived(
     exp?.jarPath ? exp.jarPath.split(/[\\/]/).pop() ?? exp.jarPath : ''
@@ -45,7 +48,7 @@
     lastMessage = '';
     lastOk = null;
     try {
-      const res = await api.exportProject({ dir: null, build, confirmOverwrite: confirm });
+      const res = await api.exportProject({ dir: null, build, confirmOverwrite: confirm, loader: selectedLoader });
       app.handleFocus(res.snapshot);
       lastMessage = res.messageFa;
       lastOk = res.ok;
@@ -102,13 +105,41 @@
   {#if target}
     <div class="target-card">
       <div class="target-head">
-        <span class="pill accent"><Icon name="cube" size={12} /> Fabric</span>
+        <span class="pill accent"><Icon name="cube" size={12} /> {selectedLoader === 'neoforge' ? 'NeoForge' : 'Fabric'}</span>
         <span class="pill ltr mono">Minecraft {target.minecraft}</span>
       </div>
-      <div class="row wrap" data-testid="export-loader-gate">
-        <span class="pill ok">Fabric فعال</span>
-        <span class="pill warn" data-testid="export-neoforge-pending">NeoForge: به‌زودی — منتظر تست پاریتی</span>
+      <div class="row wrap" data-testid="export-loader-select">
+        <button
+          class="pill loader-pick"
+          class:active-pick={selectedLoader === 'fabric'}
+          onclick={() => (selectedLoader = 'fabric')}
+          aria-pressed={selectedLoader === 'fabric'}
+          data-testid="export-loader-fabric"
+        >Fabric</button>
+        <button
+          class="pill loader-pick"
+          class:active-pick={selectedLoader === 'neoforge'}
+          onclick={() => (selectedLoader = 'neoforge')}
+          disabled={!neoAvailable}
+          aria-pressed={selectedLoader === 'neoforge'}
+          data-testid="export-loader-neoforge"
+          title={neoAvailable ? 'خروجی پاریتی‌شدهٔ NeoForge' : 'برای این پروژه هنوز نوع‌های پشتیبانی‌نشده دارد'}
+        >NeoForge</button>
       </div>
+      {#if matrix}
+        <div class="row wrap" data-testid="export-loader-gate">
+          <span class="pill ok">Fabric فعال</span>
+          {#if matrix.neoforgeGatePassed && matrix.projectReadyForNeoforge}
+            <span class="pill ok" data-testid="export-neoforge-ready">NeoForge فعال — پاریتی تست‌شده</span>
+          {:else if matrix.neoforgeGatePassed}
+            <span class="pill warn" data-testid="export-neoforge-pending">
+              NeoForge برای این پروژه آماده نیست: {matrix.projectUnsupportedKinds.join('، ')}
+            </span>
+          {:else}
+            <span class="pill warn" data-testid="export-neoforge-pending">NeoForge: به‌زودی — منتظر تست پاریتی</span>
+          {/if}
+        </div>
+      {/if}
       <div class="pins ltr mono">
         <span>Loader {target.loader}</span>
         <span>API {target.fabricApi}</span>
@@ -242,8 +273,11 @@
           {/if}
         </button>
         <p class="hint">
-          اولین بار برای ساخت jar، Gradle باید کتابخانه‌های Minecraft و Fabric رو از اینترنت بگیره؛ بعدش از حافظهٔ خودش
+          اولین بار برای ساخت jar، Gradle باید کتابخانه‌های Minecraft و {selectedLoader === 'neoforge' ? 'NeoForge' : 'Fabric'} رو از اینترنت بگیره؛ بعدش از حافظهٔ خودش
           سریع‌تر می‌سازه.
+          {#if selectedLoader === 'neoforge'}
+            خروجی NeoForge فقط برای نوع‌های پاریتی‌شده فعاله و تست سرور داخل برنامه فعلاً Fabric رو اجرا می‌کنه؛ تست واقعی NeoForge در CI انجام می‌شه.
+          {/if}
         </p>
       </div>
     {/if}
@@ -385,6 +419,9 @@
     border: 1px solid var(--border);
     background: rgba(255, 255, 255, 0.025);
   }
+  .loader-pick { cursor: pointer; font-family: inherit; }
+  .loader-pick.active-pick { border-color: rgba(110,224,170,0.55); color: #9df0d0; background: rgba(110,224,170,0.1); }
+  .loader-pick:disabled { opacity: 0.5; cursor: not-allowed; }
   .target-card {
     border-color: rgba(255, 180, 84, 0.24);
     background: linear-gradient(180deg, rgba(255, 180, 84, 0.07), rgba(255, 255, 255, 0.012));

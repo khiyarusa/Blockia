@@ -1805,3 +1805,39 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   slice output unchanged.
 - Screenshots `stage46-loaders-1280x800.png`, `stage46-loaders-1024x640.png`
   in `screenshots/visual-report.json`.
+
+
+## Stage 47 — NeoForge codegen parity gate
+
+- `neoforge.rs` loader-specific codegen for parity-proven kinds
+  (`item`, `block`, `texture`, `recipe`, `lang_entry`): copies shared
+  `data/` + `assets/` bytes from the Fabric reference output and emits
+  NeoForge-only `META-INF/neoforge.mods.toml`, main `@Mod` class with
+  `DeferredRegister.Items`/`Blocks` on the mod event bus, block classes with
+  `BlockBehaviour.Properties` operator, `ModBlocks`/`ModItems`, NeoForge
+  `README.md`, `BLOCKIA-APIS.md`, `build.gradle` pinned to ModDevGradle
+  2.0.152 + NeoForge 26.4.1.7-beta, `settings.gradle`, `gradle.properties`;
+  unsupported node kinds and non-cube blocks are rejected with Persian
+  messages instead of emitting a half-broken jar.
+- `ExportRequest.loader` (`fabric` default / `neoforge`), `ExportView.
+  loaderTarget`, `export::plan_export_for`/`export_project_for`, bridge
+  gate enforcement; `target.rs` now reports 5 NeoForge-supported kinds, 26
+  still «به‌زودی», `projectReadyForNeoforge` per project and gate true only
+  after the parity boot; `ExportPanel` loader picker enables NeoForge only
+  when gate + project support hold, `TargetPanel` shows supported kinds and
+  project readiness.
+- NeoForge main class logs a deterministic `Blockia neoforge parity:` line
+  at `ServerStartingEvent` asserting item/block/block-item/recipe/lang
+  presence; golden slice Fabric output remains byte-identical
+  (`golden/slice-mod` unchanged).
+- `scripts/neoforge-boot-test.mjs`: exports + builds the real NeoForge jar
+  (ModDevGradle), verifies shared data/assets byte-identical to
+  `golden/slice-mod`, installs NeoForge 26.4.1.7-beta server into an
+  isolated temp directory, boots with the golden jar, asserts the parity log
+  (all `=true`), clean shutdown and no firecraft errors; writes
+  `boot-logs/stage47-neoforge-boot.json`/`.log`. `docs/NEOFORGE-PARITY-
+  REPORT.md` committed with registry parity table; docs/08 updated with
+  NeoForge/ModDevGradle pins + LGPL-2.1 license notes.
+- `scripts/target-test.mjs` updated for gated capability statuses + enabled
+  NeoForge picker; screenshots `stage47-neoforge-1280x800.png`,
+  `stage47-neoforge-1024x640.png` in `screenshots/visual-report.json`.

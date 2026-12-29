@@ -71,7 +71,7 @@ fn texture_asset_path(
     }
 }
 
-fn pretty_json(value: &serde_json::Value) -> Vec<u8> {
+pub(crate) fn pretty_json(value: &serde_json::Value) -> Vec<u8> {
     let mut s = serde_json::to_string_pretty(value).unwrap_or_default();
     s.push('\n');
     s.into_bytes()
@@ -998,7 +998,7 @@ const GRADLEW_BAT: &[u8] = include_bytes!("../../../tools/vendor/fabric-example-
 const GRADLE_WRAPPER_JAR: &[u8] =
     include_bytes!("../../../tools/vendor/fabric-example-mod/gradle/wrapper/gradle-wrapper.jar");
 
-fn pascal_case(path: &str) -> String {
+pub(crate) fn pascal_case(path: &str) -> String {
     path.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|s| !s.is_empty())
         .map(|seg| {
@@ -1011,7 +1011,7 @@ fn pascal_case(path: &str) -> String {
         .collect()
 }
 
-fn upper_snake(path: &str) -> String {
+pub(crate) fn upper_snake(path: &str) -> String {
     path.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|s| !s.is_empty())
         .map(|s| s.to_ascii_uppercase())
@@ -1027,7 +1027,7 @@ pub fn main_class(mod_id: &str) -> String {
     format!("{}Mod", pascal_case(mod_id))
 }
 
-fn map_color_const(color: &str) -> &'static str {
+pub(crate) fn map_color_const(color: &str) -> &'static str {
     match color.trim().to_ascii_lowercase().as_str() {
         "orange" => "MapColor.COLOR_ORANGE",
         "red" => "MapColor.COLOR_RED",
@@ -1046,7 +1046,7 @@ fn map_color_const(color: &str) -> &'static str {
     }
 }
 
-fn sound_type_const(sound: &str) -> &'static str {
+pub(crate) fn sound_type_const(sound: &str) -> &'static str {
     // 26.4.x replaced SoundType with data-driven BlockSoundSets keys.
     match sound.trim().to_ascii_lowercase().as_str() {
         "wood" => "BlockSoundSets.WOOD",
@@ -1061,7 +1061,7 @@ fn sound_type_const(sound: &str) -> &'static str {
     }
 }
 
-fn rarity_const(rarity: crate::ir::Rarity) -> &'static str {
+pub(crate) fn rarity_const(rarity: crate::ir::Rarity) -> &'static str {
     use crate::ir::Rarity;
     match rarity {
         Rarity::Common => "Rarity.COMMON",
@@ -1071,7 +1071,7 @@ fn rarity_const(rarity: crate::ir::Rarity) -> &'static str {
     }
 }
 
-fn sorted_items(project: &ModProject) -> Vec<&ItemNode> {
+pub(crate) fn sorted_items(project: &ModProject) -> Vec<&ItemNode> {
     let mut items: Vec<&ItemNode> = project
         .nodes
         .values()
@@ -1084,7 +1084,7 @@ fn sorted_items(project: &ModProject) -> Vec<&ItemNode> {
     items
 }
 
-fn sorted_blocks(project: &ModProject) -> Vec<&BlockNode> {
+pub(crate) fn sorted_blocks(project: &ModProject) -> Vec<&BlockNode> {
     let mut blocks: Vec<&BlockNode> = project
         .nodes
         .values()
@@ -1420,7 +1420,7 @@ import net.minecraft.client.core.registries.ClientRegistries;\n",
     )
 }
 
-fn java_float(v: f32) -> String {
+pub(crate) fn java_float(v: f32) -> String {
     format!("{v:.2}f")
 }
 
