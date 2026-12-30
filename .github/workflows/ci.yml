@@ -388,6 +388,8 @@ jobs:
         run: node scripts/release-test.mjs
       - name: Beta program docs, feedback triage and weak-profile timing gate
         run: node scripts/beta-test.mjs
+      - name: v1 hardening audit (budgets, provenance, secrets, screenshots)
+        run: node scripts/audit-v1.mjs
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -399,3 +401,4 @@ jobs:
             release/release-manifest.json
             screenshots/release-metrics.json
             screenshots/beta-metrics.json
+            screenshots/audit-v1.json

@@ -129,3 +129,9 @@ Verified by `scripts/java-test.mjs`: `index-*.js` contains no `cm-scroller` or
 - Linux x64 package: unsigned tarball containing `blockia` release binary, built `dist/`, `launch.sh`, README/CHANGELOG/RELEASES/LICENSE/INSTALL.txt, verified by `scripts/release-test.mjs` (fresh workspace first-run health/UI/API) in CI `release-package` job artifact.
 - Signing status is honest: `signed:false` in `release-manifest.json` and INSTALL.txt; no code signing certificates exist, so no signed installer is claimed. Tauri updater remains check-only-notify until signed artifacts exist; no self-update is performed.
 - Checksums: SHA-256 per artifact (`*.sha256` and `SHA256SUMS`) plus `release-manifest.json` with per-file hashes and sizes.
+
+## Final v1.0.0 pins
+
+- Blockia version: 1.0.0 (Cargo workspace, frontend package, Tauri config).
+- Minecraft 26.4.1, Fabric Loader 0.20.1, Fabric API 0.170.1+26.4.1, Loom 1.20.2, Gradle 9.9.4, Java 25, Rust 1.101.0, Node 24.24.0, pnpm 10.28.0.
+- Release package: `blockia-1.0.0-linux-x64.tar.gz`, `signed:false`, SHA-256 in `SHA256SUMS` and `release-manifest.json`; updater check-only.

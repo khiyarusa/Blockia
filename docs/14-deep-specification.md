@@ -2179,3 +2179,19 @@ Command Bus transaction). Rule families and codes implemented in Rust:
   triage/rollback text, manifest `signed:false`, fresh packaged install health
   and weak-profile startup within 15-minute beginner budget; writes
   `screenshots/beta-metrics.json` (uploaded in release artifact).
+
+## Stage 59 — Hardening and v1.0.0
+
+- Version 1.0.0 across workspace/frontend/Tauri + Cargo.lock; `CHANGELOG.md`
+  1.0.0 entry, `RELEASES.md`, `docs/V1-RELEASE-NOTES.md`,
+  `docs/SECURITY-REVIEW.md`, `docs/ASSET-AUDIT.md`.
+- `scripts/audit-v1.mjs` in release-package CI job checks weak-PC budgets
+  from `screenshots/perf-metrics.json` (validation 7.05ms<100,
+  codegen 255.49ms<2000, command 1.94ms<5, generated 113KB<20MB, 502
+  objects), release/playtest metrics, bundle <1.5MB gzip, visual report all
+  pass + final screenshots, asset provenance/no-Mojang path/fixture binaries
+  documented/license files, secrets scan, version pins; writes
+  `screenshots/audit-v1.json`.
+- Final screenshots `stage59-final-1280x800.png`, `stage59-final-1024x640.png`
+  in visual report; tag `v1.0.0` on green CI commit with public GitHub release
+  assets + SHA-256 checksums + manifest `signed:false`.

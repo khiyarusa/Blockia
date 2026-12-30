@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-30
+
+### Added
+- Stable v1.0.0 milestone after full hardening audit: weak-PC budgets measured, asset provenance audit clean, security review complete, final screenshots at 1280x800 and 1024x640, unsigned release package with SHA-256 checksums and manifest `signed:false`.
+- Public release notes `docs/V1-RELEASE-NOTES.md`, audit reports `docs/SECURITY-REVIEW.md` and `docs/ASSET-AUDIT.md`, beta program/rollback docs.
+
+### Changed
+- Workspace/frontend/Tauri version bumped to 1.0.0; release artifact renamed `blockia-1.0.0-linux-x64.tar.gz`.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
@@ -20,5 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - API keys and publish tokens live only in the OS keyring; logs, exports and problem reports redact secrets and personal paths.
 
-[Unreleased]: https://github.com/khiyarusa/Blockia/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/khiyarusa/Blockia/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/khiyarusa/Blockia/releases/tag/v1.0.0
 [0.1.0]: https://github.com/khiyarusa/Blockia/releases/tag/v0.1.0

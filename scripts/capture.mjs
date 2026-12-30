@@ -1752,6 +1752,24 @@ const scenarios = [
       const el = document.querySelector('[data-testid="playtest-section"]');
       if (el) el.scrollIntoView({ block: 'start' });
     }
+  },
+  {
+    name: 'stage59-final-1280x800',
+    width: 1280,
+    height: 800,
+    demo: true,
+    screen: 'objects',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 400 }]
+  },
+  {
+    name: 'stage59-final-1024x640',
+    width: 1024,
+    height: 640,
+    demo: true,
+    screen: 'objects',
+    select: 'firecraft:ember_shard',
+    actions: [{ wait: 400 }]
   }
 ];
 

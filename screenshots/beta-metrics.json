@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "docsOk": true,
+  "triageOk": true,
+  "rollbackOk": true,
+  "signingOk": true,
+  "freshInstallOk": true,
+  "startupMs": 36,
+  "timingBudgetMs": 900000,
+  "withinBeginnerBudget": true,
+  "feedbackCycles": 2,
+  "knownIssues": 4,
+  "crashFixturesClassified": 6
+}
