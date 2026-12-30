@@ -20,6 +20,7 @@ Use the form fields in `scripts/beta-test.mjs` / `docs/BETA-FEEDBACK-TEMPLATE.md
 - First cycle done: 6 golden crash fixtures classified (`missing_dependency`, `java_version`, `out_of_memory`, `mod_init`, `missing_asset`, `map_color` with one safe undoable fix); feedback template completed with example cycle row and known-issues link.
 
 ## Known issues and rollback
+- First feedback cycle logged as B-001 (preview cache minor, verified) and B-002 (missing_asset major, confirmed) in `docs/BETA-FEEDBACK-TEMPLATE.md`; rollback steps stay ready for blocker builds.
 - Known issues live in `docs/KNOWN-ISSUES.md`.
 - Rollback plan: keep previous beta artifact name + SHA-256; if a blocker is found, stop promoting the new build, restore previous `release-manifest.json`/artifact, delete/replace only the new `workspace/` subfolder in the user's Blockia project (autosave/recovery backups stay untouched), and publish a new beta version after the golden boot suite is green.
 - Scope rule: beta feedback creates bugs/hardening tasks, not new features, until v1.
