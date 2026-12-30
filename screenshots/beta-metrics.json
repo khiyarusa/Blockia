@@ -5,7 +5,7 @@
   "rollbackOk": true,
   "signingOk": true,
   "freshInstallOk": true,
-  "startupMs": 36,
+  "startupMs": 40,
   "timingBudgetMs": 900000,
   "withinBeginnerBudget": true,
   "feedbackCycles": 2,

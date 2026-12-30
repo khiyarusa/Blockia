@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "version": "1.0.0",
+  "budgetsOk": true,
+  "detach": {
+    "validationMs": 7.05,
+    "codegenMs": 255.49,
+    "commandApplyMs": 1.94,
+    "totalGeneratedBytes": 113210,
+    "projectObjects": 502,
+    "bundleBytes": 536048
+  },
+  "releaseOk": true,
+  "playtestOk": true,
+  "bundleOk": true,
+  "visualOk": true,
+  "shotsExist": true,
+  "finalScenarios": [
+    "stage59-final-1280x800",
+    "stage59-final-1024x640"
+  ],
+  "assetOk": true,
+  "noMojangDir": true,
+  "fixturesDocumented": true,
+  "fixtureBinaryCount": 7,
+  "fontLicense": true,
+  "vendorOk": true,
+  "skillLicensesOk": true,
+  "secretsOk": true,
+  "securityDocsOk": true,
+  "versionOk": true
+}

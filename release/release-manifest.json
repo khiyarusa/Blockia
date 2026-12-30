@@ -1,0 +1,74 @@
+{
+  "product": "Blockia",
+  "version": "1.0.0",
+  "target": "linux-x64",
+  "artifact": "blockia-1.0.0-linux-x64.tar.gz",
+  "artifactSha256": "581b8fdbc253a95d20e1e92957b823905798a0f15ff8e26beb720d3a837fa224",
+  "artifactBytes": 3310429,
+  "signed": false,
+  "signingNoteFa": "این بسته امضای کد ندارد (signed:false)؛ سیستم‌عامل ممکن است هنگام اجرا هشدار بدهد. هش SHA-256 را قبل از اجرا چک کن.",
+  "updater": "check-only-unsigned",
+  "builtBy": "scripts/release-package.mjs",
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 2173,
+      "sha256": "cbe78c5f93c5c5918e75ba08b6c73fa57aa52f2b54a97ece1f9efcceaf352f9d"
+    },
+    {
+      "path": "INSTALL.txt",
+      "bytes": 270,
+      "sha256": "ceeb2b472d9c79c6d18a1fffa22579709791d6317f22ee609aeaca016d8b9b34"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1064,
+      "sha256": "351fede649682c6cb6d459e3ca137f330b1e3b7d24be84dab4f633f6f504a928"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1640,
+      "sha256": "bd374d4bed069f32781e8513ac8d11757b56480321ed65a10af7347e93801bb0"
+    },
+    {
+      "path": "RELEASES.md",
+      "bytes": 1095,
+      "sha256": "328b4904c4ab919bb9ea67c4d9c47b8276c349fd0e8de2d22bb31462bb8b88c8"
+    },
+    {
+      "path": "blockia",
+      "bytes": 7754336,
+      "sha256": "b57548ca334d35829ff50c9a331a4cf5dffd2c09a06e19804f130310bd14597f"
+    },
+    {
+      "path": "dist/assets/Vazirmatn-Variable-BeciDpKm.woff2",
+      "bytes": 111152,
+      "sha256": "4e3fa217d38fdafc1fea4414ceb58ca5e662cf0ab5fa735a8c8c20e8b42cad92"
+    },
+    {
+      "path": "dist/assets/index-BMhAvkvo.css",
+      "bytes": 198164,
+      "sha256": "55109938b432aff91d431ced07346b7c9b21bb0983c3b47cb35cc59df9560044"
+    },
+    {
+      "path": "dist/assets/index-CPCNxXm7.js",
+      "bytes": 1538465,
+      "sha256": "224cc7eac7a886a1f771d5970fe67a02357a5bca3f72979b6f962d958a29d28a"
+    },
+    {
+      "path": "dist/assets/javaEditor-DJ7ryVkk.js",
+      "bytes": 360320,
+      "sha256": "8d923aca5789490df99486122c7dfb29b6c55810ce7d1a974ad01e3a9dd4ab1f"
+    },
+    {
+      "path": "dist/index.html",
+      "bytes": 406,
+      "sha256": "8660113845df200cbd22c76470838e4ecd1573d6af0c4ccd3c3037f1a9dfcf0f"
+    },
+    {
+      "path": "launch.sh",
+      "bytes": 282,
+      "sha256": "6ff87b4df5d140de93c4a5ebf707d61fc4e6f21f3769b7a1a5c9c52cfc62cedf"
+    }
+  ]
+}
